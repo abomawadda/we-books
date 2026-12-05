@@ -141,23 +141,25 @@ function poDriftBox(dr) {
 }
 
 // ============================================================ لوحة القيادة
-const FLOW = [["Open", "الحجز", "calendar-check"], ["Closed", "إغلاق الحجز", "lock"], ["Ordered", "طلب التوريد", "clipboard-list"], ["Receiving", "الاستلام والجرد", "truck"], ["Delivering", "التوزيع والتسليم", "package-check"], ["Completed", "الإغلاق", "circle-check"]];
+const FLOW = [["Open", "الحجز", "calendar-check", "/a/res"], ["Closed", "إغلاق الحجز", "lock", "/a/res"], ["Ordered", "طلب التوريد", "clipboard-list", "/a/po"], ["Receiving", "الاستلام والجرد", "truck", "/a/receive"], ["Delivering", "التوزيع والتسليم", "package-check", "/a/delivery"], ["Completed", "الإغلاق", "circle-check", "/a/close"]];
 const NEXT = {
   Draft: ["افتح الحجز للموظفين", "SET_PHASE_STATUS", "Open"], Scheduled: ["الحجز سيبدأ تلقائياً في موعده", null], Open: ["أغلق الحجز ثم جمّد الحصر", "SET_PHASE_STATUS", "Closed"],
   Closed: ["جمّد الحصر وأرسل طلب التوريد", "go", "/a/po"], Ordered: ["أدخل فاتورة المكتبة ونتيجة الجرد", "go", "/a/receive"], Receiving: ["شغّل التوزيع حسب وقت الحجز", "go", "/a/alloc"],
   Delivering: ["سلّم الكتب وحصّل المقدمات", "go", "/a/dday"], Completed: ["المرحلة مكتملة — راجع التصفية", "go", "/a/reports"]
 };
+let DASH_TAB = "analytics";
+on("dashTab", t => { DASH_TAB = t || "analytics"; Shell.rerender(); });
 /* ---------- ملخصات عامة (لا تحتاج مرحلة): جاهزية الأسعار، الأعضاء، صحة المهام الليلية ---------- */
 const STAGE_ORDER = () => [...new Set(((A().catalog || {}).grades || []).map(g => g.stage))];
 function overviewKpis() {
   const d = A(), bk = d.books.filter(x => x.Book_Status !== "Discontinued");
   const pricing = bk.filter(x => x.Book_Status === "Pricing").length, priced = bk.length - pricing;
   const active = d.employees.filter(e => !/موقوف|Suspended|Inactive/i.test(e.Employment_Status || "")).length;
-  return `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-6">
-    ${UI.kpi("أعضاء المبادرة", fmt(d.employees.length), { icon: "users", tone: "brand", foot: `${fmt(active)} نشط · مزامنة يومية من قاعدة بيانات النقابة (Supabase)` })}
-    ${UI.kpi("الكتب في الدليل", fmt(bk.length), { icon: "library-big", tone: "gray", foot: `${fmt(new Set(bk.map(x => x.Publisher)).size)} ناشر · ${fmt(new Set(bk.map(x => x.Subject)).size)} مادة` })}
-    ${UI.kpi("كتب مسعّرة", fmt(priced), { icon: "badge-check", tone: priced === bk.length ? "green" : "brand", pct: bk.length ? priced / bk.length * 100 : 0, foot: bk.length ? Math.round(priced / bk.length * 100) + "% من الدليل" : "" })}
-    ${UI.kpi("جاري التسعير", fmt(pricing), { icon: "hourglass", tone: pricing ? "amber" : "green", foot: pricing ? `<a href="#/a/books" data-act="goPricing" class="text-brand-700 font-semibold">سعّرها الآن ←</a>` : "كل الكتب مسعّرة" })}
+  return `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-5">
+    ${UI.kpi("أعضاء المبادرة", fmt(d.employees.length), { icon: "users", tone: "brand", href: "/a/employees", foot: `${fmt(active)} نشط · مزامنة من النقابة` })}
+    ${UI.kpi("الكتب في الدليل", fmt(bk.length), { icon: "library-big", tone: "gray", href: "/a/books", foot: `${fmt(new Set(bk.map(x => x.Publisher)).size)} ناشر · ${fmt(new Set(bk.map(x => x.Subject)).size)} مادة` })}
+    ${UI.kpi("كتب مسعّرة", fmt(priced), { icon: "badge-check", tone: priced === bk.length ? "green" : "brand", href: "/a/books", pct: bk.length ? priced / bk.length * 100 : 0, foot: bk.length ? Math.round(priced / bk.length * 100) + "% من الدليل" : "" })}
+    ${UI.kpi("جاري التسعير", fmt(pricing), { icon: "hourglass", tone: pricing ? "amber" : "green", href: "/a/books", foot: pricing ? "تحتاج استكمال التسعير" : "كل الكتب مسعّرة" })}
   </div>`;
 }
 function pricingByStage() {
@@ -194,18 +196,32 @@ on("syncNow", async () => {
 const pillTxt = (t, c) => `<span class="text-[11.5px] font-bold rounded-full px-2.5 py-1 ${c === "green" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">${t}</span>`;
 on("goPricing", () => { Q.bookF = { st: "Pricing" }; Router.go("/a/books"); });
 function overviewSections() {
-  return `<div class="grid gap-4 sm:gap-6 lg:grid-cols-2 mt-4 sm:mt-6">
+  return `<div class="grid gap-4 sm:gap-5 lg:grid-cols-2 mt-4 sm:mt-5">
     ${UI.section(`${ic("badge-check", "text-brand-600")} جاهزية الأسعار`, "نسبة الكتب المسعّرة في كل مرحلة دراسية", pricingByStage(), can("SAVE_BOOK") ? `<a href="#/a/books" data-act="goPricing" class="btn btn-ghost btn-sm">الكتب ${ic("chevron-left")}</a>` : "")}
     ${UI.section(`${ic("activity", "text-brand-600")} صحة المنظومة`, "المهام الليلية خلال آخر 26 ساعة", healthBox())}
-  </div>
-  <div class="mt-4 sm:mt-6">${UI.section(`${ic("megaphone", "text-brand-600")} الإعلانات للموظفين`, "إشعارات الموظفين: أخبار المرحلة ومواعيد الحجز والتسليم — تظهر في رئيسيته وجرس الإشعارات", annList(), lockedBtn("POST_ANNOUNCEMENT", `<button class="btn btn-primary btn-sm" data-act="annNew">${ic("plus")} إعلان جديد</button>`))}</div>`;
+  </div>`;
+}
+function dashQuickActions() {
+  const acts = [
+    ["/a/res", "notebook-pen", "bg-brand-50 text-brand-700", "الحجوزات", "متابعة وتعديل"],
+    ["/a/dday", "scan-line", "bg-emerald-50 text-emerald-700", "يوم التسليم", "مسح وتسليم سريع"],
+    ["/a/collect", "hand-coins", "bg-amber-50 text-amber-700", "التحصيل والفواتير", "تسجيل سداد"],
+    ["/a/books", "library-big", "bg-sky-50 text-sky-700", "الكتب والأسعار", "الدليل والتسعير"],
+    ["/a/reports", "chart-column", "bg-violet-50 text-violet-700", "التقارير والتصفية", "تحليل وتصدير"]
+  ];
+  return `<div class="adm-quick-grid mt-4">${acts.map(a => `<a href="#${a[0]}" class="adm-quick-tile group">
+    <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${a[2]}">${ic(a[1])}</span>
+    <span class="min-w-0 flex-1"><span class="block font-bold text-[13px] text-slate-900 truncate">${a[3]}</span><span class="block text-[11px] text-slate-500 truncate">${a[4]}</span></span>
+    <span class="text-slate-300 group-hover:text-brand-600 transition">${ic("chevron-left", "!w-4 !h-4")}</span>
+  </a>`).join("")}</div>`;
 }
 
 Router.add("/a/dash", view => {
   if (!APP.phaseId) {
-    view.innerHTML = `<section class="hero text-white rounded-4xl p-5 sm:p-7 shadow-lift"><div class="text-brand-200 text-sm">لوحة القيادة</div><h1 class="text-2xl font-bold mt-0.5">لا توجد مرحلة حجز بعد</h1>
-      <p class="text-brand-200 text-[13px] mt-1">جهّز الأسعار ثم أنشئ أول مرحلة حجز.</p>${can("SAVE_PHASE") ? `<button class="btn btn-gold btn-sm mt-4" data-act="phaseForm">${ic("plus")} مرحلة جديدة</button>` : ""}</section>`
-      + overviewKpis() + overviewSections();
+    view.innerHTML = `<section class="adm-hero text-white p-5 sm:p-7"><div class="text-brand-200 text-xs font-bold">لوحة القيادة التنفيذية</div><h1 class="text-2xl font-bold mt-1">لا توجد مرحلة حجز بعد</h1>
+      <p class="text-brand-200 text-[13px] mt-1">جهّز الأسعار ثم أنشئ أول مرحلة حجز لبدء الموسم.</p>${can("SAVE_PHASE") ? `<button class="btn btn-gold btn-sm mt-4" data-act="phaseForm">${ic("plus")} مرحلة جديدة</button>` : ""}</section>`
+      + dashQuickActions() + overviewKpis() + overviewSections()
+      + `<div class="mt-4 sm:mt-5">${UI.section(`${ic("megaphone", "text-brand-600")} الإعلانات للموظفين`, "إشعارات الموظفين: أخبار المرحلة ومواعيد الحجز والتسليم — تظهر في رئيسيته وجرس الإشعارات", annList(), lockedBtn("POST_ANNOUNCEMENT", `<button class="btn btn-primary btn-sm" data-act="annNew">${ic("plus")} إعلان جديد</button>`))}</div>`;
     return;
   }
   const d = A(), ph = phaseObj(), items = phaseItems(), { b } = maps();
@@ -244,52 +260,69 @@ Router.add("/a/dash", view => {
   const so = STAGE_ORDER(), byStage = Object.keys(sAgg).sort((x, y) => so.indexOf(x) - so.indexOf(y)).map(k => ({ label: k, value: sAgg[k] }));
   const dAgg = {}; [...new Set(items.map(i => i.Emp_ID))].forEach(id => { const k = (e[id] || {}).Department || "غير محدد"; dAgg[k] = (dAgg[k] || 0) + 1; });
   const byDept = Object.keys(dAgg).sort((x, y) => dAgg[y] - dAgg[x]).slice(0, 8).map(k => ({ label: k, value: dAgg[k], tone: "bg-sky-500" }));
+  const annCnt = (d.announcements || []).filter(a => a.Active !== false).length;
+
+  const tabBody = DASH_TAB === "system"
+    ? overviewKpis() + overviewSections()
+    : DASH_TAB === "ann"
+      ? `<div class="mt-4">${UI.section(`${ic("megaphone", "text-brand-600")} الإعلانات للموظفين`, "إشعارات الموظفين: أخبار المرحلة ومواعيد الحجز والتسليم — تظهر في رئيسيته وجرس الإشعارات", annList(), lockedBtn("POST_ANNOUNCEMENT", `<button class="btn btn-primary btn-sm" data-act="annNew">${ic("plus")} إعلان جديد</button>`))}</div>`
+      : `<div class="grid gap-4 sm:gap-5 lg:grid-cols-2 mt-4">
+          ${UI.section(`${ic("wallet", "text-brand-600")} التحصيل حسب الوسيلة`, "توزيع المبالغ المحصّلة في المرحلة", Object.keys(byM).length ? UI.ring(Object.keys(byM).map(k => ({ label: ar(k), value: byM[k], color: MCOL[k] || "#94a3b8" })), `<div class="text-lg font-bold num">${fmt(sum(Object.values(byM), x => x))}</div><div class="text-[11px] text-slate-500">ج.م</div>`) : UI.empty("wallet", "لا تحصيلات بعد"))}
+          ${UI.section(`${ic("receipt", "text-brand-600")} آخر الإيصالات`, "أحدث 5 عمليات تحصيل", recent.length ? `<ul class="divide-y divide-slate-100">${recent.map(p => `<li class="flex items-center gap-3 py-2.5">${UI.avatar(empName(e, p.Emp_ID), "w-9 h-9 text-xs")}<div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] truncate">${empLink(p.Emp_ID, empName(e, p.Emp_ID))}</div><div class="text-[11.5px] text-slate-400 num">${esc(p.Receipt_No)} · ${esc(ar(p.Payment_Method))} · ${esc(dt(p.Payment_Date))}</div></div><div class="font-bold num text-emerald-600">${fmt(p.Amount)}</div></li>`).join("")}</ul>` : UI.empty("receipt", "لا إيصالات بعد"), `<a href="#/a/cash" class="btn btn-ghost btn-sm">الكل ${ic("chevron-left")}</a>`)}
+        </div>
+        <div class="grid gap-4 sm:gap-5 lg:grid-cols-2 mt-4 sm:mt-5">
+          ${UI.section(`${ic("graduation-cap", "text-brand-600")} الحجز حسب المرحلة الدراسية`, "عدد النسخ المحجوزة", byStage.length ? UI.bars(byStage) : UI.empty("graduation-cap", "لا حجوزات بعد"))}
+          ${UI.section(`${ic("building-2", "text-brand-600")} أكثر جهات العمل حجزاً`, "عدد الموظفين الحاجزين", byDept.length ? UI.bars(byDept) : UI.empty("building-2", "لا حجوزات بعد"))}
+        </div>`;
 
   view.innerHTML = `
-  <section class="hero text-white rounded-4xl p-5 sm:p-7 shadow-lift relative overflow-hidden">
-    <div class="absolute -left-20 -top-24 w-72 h-72 rounded-full bg-white/5"></div>
+  <section class="adm-hero text-white p-5 sm:p-7">
     <div class="relative flex flex-wrap items-start justify-between gap-4">
-      <div><div class="text-brand-200 text-sm">المرحلة الحالية</div><h1 class="text-2xl sm:text-[28px] font-bold mt-0.5">${esc(ph.Phase_Name)}</h1>
-        <div class="text-brand-200 text-[13px] mt-1 num">${esc(day(ph.Start_DateTime))} ← ${esc(day(ph.End_DateTime))}${ph.Delivery_Start_Date ? ` · التسليم من ${esc(day(ph.Delivery_Start_Date))}` : ""}</div></div>
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-bold text-gold-300"><span class="w-2 h-2 rounded-full ${st === "Open" ? "bg-emerald-400 animate-pulse" : "bg-gold-400"}"></span>المرحلة الحالية · ${esc(ar(st))}</div>
+        <h1 class="text-2xl sm:text-[28px] font-bold mt-1 tracking-tight">${esc(ph.Phase_Name)}</h1>
+        <div class="text-brand-200/90 text-[13px] mt-1 num">${esc(day(ph.Start_DateTime))} ← ${esc(day(ph.End_DateTime))}${ph.Delivery_Start_Date ? ` · التسليم من ${esc(day(ph.Delivery_Start_Date))}` : ""}</div>
+      </div>
       <div class="flex flex-wrap gap-2">${nx[1] === "go" ? `<a href="#${nx[2]}" class="btn btn-gold btn-sm">${esc(nx[0])} ${ic("chevron-left")}</a>` : nx[1] && can(nx[1]) ? `<button class="btn btn-gold btn-sm" data-act="setStatus" data-id="${nx[2]}">${esc(nx[0])}</button>` : nx[0] ? `<span class="text-sm text-brand-200">${esc(nx[0])}</span>` : ""}
         ${pxToggleBtn(true)}${can("SET_PHASE_STATUS") ? `<button class="btn btn-sm bg-white/10 text-white hover:bg-white/20" data-act="statusMenu">${ic("sliders-horizontal")} الحالة</button>` : ""}</div>
     </div>
-    <ol class="relative mt-7 grid grid-cols-6 gap-1">${FLOW.map((s, i) => `<li class="flex flex-col items-center text-center">
+    <ol class="relative mt-6 grid grid-cols-3 sm:grid-cols-6 gap-1">${FLOW.map((s, i) => `<li><a href="#${s[3]}" class="adm-pipe-step" title="الانتقال إلى ${s[1]}">
       <div class="w-full flex items-center"><span class="h-0.5 flex-1 ${i && i <= cur ? "bg-gold-400" : i ? "bg-white/15" : "bg-transparent"}"></span>
-      <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 ${i < cur ? "bg-gold-400 text-brand-950" : i === cur ? "bg-white text-brand-800 ring-4 ring-white/20" : "bg-white/10 text-brand-200"}">${ic(i < cur ? "check" : s[2])}</span>
+      <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition ${i < cur ? "bg-gold-400 text-brand-950" : i === cur ? "bg-white text-brand-800 ring-4 ring-white/20 shadow-md" : "bg-white/10 text-brand-200"}">${ic(i < cur ? "check" : s[2])}</span>
       <span class="h-0.5 flex-1 ${i < FLOW.length - 1 && i < cur ? "bg-gold-400" : i < FLOW.length - 1 ? "bg-white/15" : "bg-transparent"}"></span></div>
-      <span class="mt-2 text-[10.5px] sm:text-xs font-semibold leading-tight ${i <= cur ? "text-white" : "text-brand-300"}">${s[1]}</span></li>`).join("")}</ol>
+      <span class="mt-2 text-[10.5px] sm:text-xs font-semibold leading-tight ${i <= cur ? "text-white" : "text-brand-200/75"}">${s[1]}</span></a></li>`).join("")}</ol>
   </section>
 
+  ${dashQuickActions()}
   ${todayStrip()}${typeof cancelReqBox === "function" ? cancelReqBox() : ""}${typeof retReqBox === "function" ? retReqBox() : ""}${readinessBox()}${pricingPriority()}${watchBox()}
-  <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-6">
-    ${UI.kpi("الموظفون الحاجزون", fmt(people), { icon: "users", tone: "brand", foot: `${fmt(d.employees.length)} موظف مسجل` })}
-    ${UI.kpi("النسخ المحجوزة", fmt(req), { icon: "book-open", tone: "blue", foot: `مخصص ${fmt(al)} · مُسلَّم ${fmt(dl)}`, pct: req ? dl / req * 100 : 0 })}
-    ${UI.kpi("في قائمة الانتظار", fmt(waiting), { icon: "hourglass", tone: waiting ? "amber" : "green" })}
-    ${UI.kpi("أقساط متأخرة", money(overdue), { icon: "triangle-alert", tone: overdue ? "red" : "green", foot: "كل المراحل" })}
-    ${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", foot: `${invs.length} فاتورة` })}
-    ${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", pct: billed ? paid / billed * 100 : 0 })}
-    ${UI.kpi("المتبقي على الموظفين", money(rem), { icon: "hand-coins", tone: "amber" })}
-    ${UI.kpi("الكتب في الكتالوج", fmt(d.books.length), { icon: "library-big", tone: "gray", foot: `${fmt(d.suppliers.length)} مكتبة متعاقدة` })}
+
+  <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-5">
+    ${UI.kpi("الموظفون الحاجزون", fmt(people), { icon: "users", tone: "brand", href: "/a/res", foot: `من ${fmt(d.employees.length)} موظف مسجل` })}
+    ${UI.kpi("النسخ المحجوزة", fmt(req), { icon: "book-open", tone: "blue", href: "/a/delivery", foot: `مخصص ${fmt(al)} · مُسلَّم ${fmt(dl)}`, pct: req ? dl / req * 100 : 0 })}
+    ${UI.kpi("في قائمة الانتظار", fmt(waiting), { icon: "hourglass", tone: waiting ? "amber" : "green", href: "/a/alloc", foot: waiting ? "تحتاج توزيع أو ترحيل" : "لا يوجد انتظار" })}
+    ${UI.kpi("الكتب في الكتالوج", fmt(d.books.length), { icon: "library-big", tone: "gray", href: "/a/books", foot: `${fmt(d.suppliers.length)} مكتبة متعاقدة` })}
+    ${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", href: "/a/collect", foot: `${fmt(invs.length)} فاتورة صادرة` })}
+    ${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", href: "/a/cash", pct: billed ? paid / billed * 100 : 0, foot: billed ? `نسبة التحصيل ${Math.round(paid / billed * 100)}%` : "" })}
+    ${UI.kpi("المتبقي على الموظفين", money(rem), { icon: "hand-coins", tone: "amber", href: "/a/collect", foot: "أرصدة مفتوحة" })}
+    ${UI.kpi("أقساط متأخرة", money(overdue), { icon: "triangle-alert", tone: overdue ? "red" : "green", href: "/a/collect", foot: "إجمالي كل المراحل" })}
   </div>
 
-  <div class="grid gap-4 sm:gap-6 lg:grid-cols-3 mt-4 sm:mt-6">
+  <div class="grid gap-4 sm:gap-5 lg:grid-cols-3 mt-4 sm:mt-5">
     ${UI.section(`${ic("chart-pie", "text-brand-600")} موقف التحصيل`, "صافي فواتير المرحلة", billed ? UI.ring([{ label: "محصَّل", value: paid, color: "#059669" }, { label: "متبقٍ غير متأخر", value: Math.max(0, rem - overdue), color: "#c4b0e3" }, { label: "متأخر", value: Math.min(overdue, rem), color: "#e11d48" }], `<div class="text-xl font-bold num text-slate-900">${billed ? Math.round(paid / billed * 100) : 0}%</div><div class="text-[11px] text-slate-500">محصَّل</div>`) : UI.empty("receipt", "لم تصدر فواتير بعد", "تصدر بعد التوزيع."))}
-    ${UI.section(`${ic("trending-up", "text-brand-600")} الأكثر طلباً`, "بعدد النسخ المحجوزة", top.length ? UI.bars(top) : UI.empty("book-open", "لا حجوزات بعد"))}
-    ${UI.section(`${ic("triangle-alert", "text-amber-500")} يحتاج إجراء`, "", alerts.length ? `<ul class="space-y-2">${alerts.map(a => `<li><a href="#${a[4]}" class="flex items-start gap-3 rounded-2xl p-3 ring-1 ring-slate-100 hover:bg-slate-50 transition">
+    ${UI.section(`${ic("triangle-alert", "text-amber-500")} يحتاج إجراء`, `${alerts.length ? fmt(alerts.length) + " تنبيهات نشطة" : "الوضع مستقر"}`, alerts.length ? `<ul class="space-y-2">${alerts.map(a => `<li><a href="#${a[4]}" class="flex items-start gap-3 rounded-2xl p-3 ring-1 ring-slate-100 hover:bg-slate-50 hover:ring-brand-200 transition">
       <span class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${{ amber: "bg-amber-50 text-amber-600", red: "bg-rose-50 text-rose-600", blue: "bg-sky-50 text-sky-600" }[a[1]]}">${ic(a[0])}</span>
       <span class="flex-1"><span class="block font-semibold text-[13.5px] text-slate-800">${esc(a[2])}</span><span class="block text-[12px] text-slate-500 mt-0.5">${esc(a[3])}</span></span>${ic("chevron-left", "text-slate-300 mt-2")}</a></li>`).join("")}</ul>` : `<div class="rounded-2xl bg-emerald-50 text-emerald-700 p-4 flex items-center gap-3 font-semibold text-sm">${ic("circle-check", "text-xl")} كل شيء على ما يرام</div>`)}
+    ${UI.section(`${ic("trending-up", "text-brand-600")} الأكثر طلباً`, "بعدد النسخ المحجوزة", top.length ? UI.bars(top) : UI.empty("book-open", "لا حجوزات بعد"))}
   </div>
-  <div class="grid gap-4 sm:gap-6 lg:grid-cols-2 mt-4 sm:mt-6">
-    ${UI.section(`${ic("wallet", "text-brand-600")} التحصيل حسب الوسيلة`, "", Object.keys(byM).length ? UI.ring(Object.keys(byM).map(k => ({ label: ar(k), value: byM[k], color: MCOL[k] || "#94a3b8" })), `<div class="text-lg font-bold num">${fmt(sum(Object.values(byM), x => x))}</div><div class="text-[11px] text-slate-500">ج.م</div>`) : UI.empty("wallet", "لا تحصيلات بعد"))}
-    ${UI.section(`${ic("receipt", "text-brand-600")} آخر الإيصالات`, "", recent.length ? `<ul class="divide-y divide-slate-100">${recent.map(p => `<li class="flex items-center gap-3 py-2.5">${UI.avatar(empName(e, p.Emp_ID), "w-9 h-9 text-xs")}<div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] truncate">${empLink(p.Emp_ID, empName(e, p.Emp_ID))}</div><div class="text-[11.5px] text-slate-400 num">${esc(p.Receipt_No)} · ${esc(ar(p.Payment_Method))} · ${esc(dt(p.Payment_Date))}</div></div><div class="font-bold num text-emerald-600">${fmt(p.Amount)}</div></li>`).join("")}</ul>` : UI.empty("receipt", "لا إيصالات بعد"), `<a href="#/a/cash" class="btn btn-ghost btn-sm">الكل ${ic("chevron-left")}</a>`)}
+
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+    <div class="adm-tabs" role="tablist" aria-label="أقسام لوحة القيادة">
+      <button type="button" class="adm-tab" role="tab" aria-selected="${DASH_TAB === "analytics"}" data-act="dashTab" data-id="analytics">${ic("chart-column", "!w-4 !h-4")} التحليلات والتوزيع</button>
+      <button type="button" class="adm-tab" role="tab" aria-selected="${DASH_TAB === "system"}" data-act="dashTab" data-id="system">${ic("activity", "!w-4 !h-4")} المنظومة والجاهزية</button>
+      <button type="button" class="adm-tab" role="tab" aria-selected="${DASH_TAB === "ann"}" data-act="dashTab" data-id="ann">${ic("megaphone", "!w-4 !h-4")} الإعلانات ${annCnt ? `<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-700 num">${annCnt}</span>` : ""}</button>
+    </div>
   </div>
-  <div class="grid gap-4 sm:gap-6 lg:grid-cols-2 mt-4 sm:mt-6">
-    ${UI.section(`${ic("graduation-cap", "text-brand-600")} الحجز حسب المرحلة الدراسية`, "عدد النسخ المحجوزة", byStage.length ? UI.bars(byStage) : UI.empty("graduation-cap", "لا حجوزات بعد"))}
-    ${UI.section(`${ic("building-2", "text-brand-600")} أكثر جهات العمل حجزاً`, "عدد الموظفين الحاجزين", byDept.length ? UI.bars(byDept) : UI.empty("building-2", "لا حجوزات بعد"))}
-  </div>
-  <h2 class="text-lg font-bold text-slate-800 mt-8">ملخص المنظومة</h2>
-  ${overviewKpis()}${overviewSections()}`;
+  ${tabBody}`;
 });
 on("setStatus", async st => { const lbl = (FLOW.find(f => f[0] === st) || [, ar(st)])[1]; await act("SET_PHASE_STATUS", { phaseId: APP.phaseId, status: st }, { title: "تغيير حالة المرحلة", message: `تغيير حالة «${phaseObj().Phase_Name}» إلى: ${lbl}؟` }); });
 on("statusMenu", async () => {
