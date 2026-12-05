@@ -154,7 +154,7 @@ function overviewKpis() {
   const pricing = bk.filter(x => x.Book_Status === "Pricing").length, priced = bk.length - pricing;
   const active = d.employees.filter(e => !/موقوف|Suspended|Inactive/i.test(e.Employment_Status || "")).length;
   return `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-6">
-    ${UI.kpi("أعضاء المبادرة", fmt(d.employees.length), { icon: "users", tone: "brand", foot: `${fmt(active)} نشط · مزامنة يومية من MyNekaba` })}
+    ${UI.kpi("أعضاء المبادرة", fmt(d.employees.length), { icon: "users", tone: "brand", foot: `${fmt(active)} نشط · مزامنة يومية من قاعدة بيانات النقابة (Supabase)` })}
     ${UI.kpi("الكتب في الدليل", fmt(bk.length), { icon: "library-big", tone: "gray", foot: `${fmt(new Set(bk.map(x => x.Publisher)).size)} ناشر · ${fmt(new Set(bk.map(x => x.Subject)).size)} مادة` })}
     ${UI.kpi("كتب مسعّرة", fmt(priced), { icon: "badge-check", tone: priced === bk.length ? "green" : "brand", pct: bk.length ? priced / bk.length * 100 : 0, foot: bk.length ? Math.round(priced / bk.length * 100) + "% من الدليل" : "" })}
     ${UI.kpi("جاري التسعير", fmt(pricing), { icon: "hourglass", tone: pricing ? "amber" : "green", foot: pricing ? `<a href="#/a/books" data-act="goPricing" class="text-brand-700 font-semibold">سعّرها الآن ←</a>` : "كل الكتب مسعّرة" })}
@@ -173,7 +173,7 @@ function healthBox() {
 }
 async function loadHealth() {
   const el = $("#sysHealth"); if (!el) return;
-  const NAMES = { SYNC_MEMBERS: ["مزامنة الأعضاء من MyNekaba", "refresh-cw"], DAILY_JOB: ["المهمة اليومية (الأقساط والحالات)", "calendar-clock"], SNAPSHOT: ["النسخة الاحتياطية اليومية", "database"] };
+  const NAMES = { SYNC_MEMBERS: ["مزامنة الأعضاء من قاعدة بيانات النقابة (Supabase)", "refresh-cw"], DAILY_JOB: ["المهمة اليومية (الأقساط والحالات)", "calendar-clock"], SNAPSHOT: ["النسخة الاحتياطية اليومية", "database"] };
   let h = null;
   try { h = await (await fetch(API_URL + (API_URL.includes("?") ? "&" : "?") + "health")).json(); } catch (_) {}
   if (!$("#sysHealth")) return;
@@ -183,10 +183,10 @@ async function loadHealth() {
     <span class="flex-1"><span class="block font-semibold text-[13.5px] text-slate-800">${NAMES[k][0]}</span><span class="block text-[12px] text-slate-500 num">${j.last ? "آخر تشغيل: " + esc(dt(j.last)) : "لم تعمل بعد"}</span></span>
     ${j.ok ? pillTxt("سليمة", "green") : pillTxt("تحتاج مراجعة", "red")}${k === "SYNC_MEMBERS" ? syncBtn("btn-xs") : ""}</li>`; }).join("")}</ul>`;
 }
-/** مزامنة يدوية للموظفين من MyNekaba (مدير المنظومة فقط؛ الخادم يتحقق أيضاً) */
-const syncBtn = cls => APP.user && APP.user.role === "Admin" ? `<button class="btn btn-outline ${cls}" data-act="syncNow" title="مزامنة الموظفين الآن من MyNekaba">${ic("refresh-cw")}<span class="${cls === "btn-xs" ? "hidden sm:inline" : ""}">مزامنة الآن</span></button>` : "";
+/** مزامنة يدوية للموظفين من قاعدة بيانات النقابة (Supabase) (مدير المنظومة فقط؛ الخادم يتحقق أيضاً) */
+const syncBtn = cls => APP.user && APP.user.role === "Admin" ? `<button class="btn btn-outline ${cls}" data-act="syncNow" title="مزامنة الموظفين الآن من قاعدة بيانات النقابة (Supabase)">${ic("refresh-cw")}<span class="${cls === "btn-xs" ? "hidden sm:inline" : ""}">مزامنة الآن</span></button>` : "";
 on("syncNow", async () => {
-  if (!await UI.confirm({ title: "مزامنة الموظفين", message: "جلب أحدث بيانات الأعضاء من MyNekaba الآن (إضافة الجدد وتحديث بيانات الموجودين). لا تُحذف حجوزات أو فواتير.", ok: "مزامنة" })) return;
+  if (!await UI.confirm({ title: "مزامنة الموظفين", message: "جلب أحدث بيانات الأعضاء من قاعدة بيانات النقابة (Supabase) الآن (إضافة الجدد وتحديث بيانات الموجودين). لا تُحذف حجوزات أو فواتير.", ok: "مزامنة" })) return;
   const r = await call("SYNC_MEMBERS", {}, { block: true });
   toast(r.message || (r.success ? "تمت المزامنة." : "تعذرت المزامنة."), r.success ? "success" : "danger");
   if (r.success) { await Admin.load(); loadHealth(); }
