@@ -45,7 +45,14 @@ Router.add("/a/reports", view => {
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-[290px_1fr] items-start">
     <nav class="no-print lg:sticky lg:top-24 min-w-0">
       <div class="lg:hidden -mx-4 px-4 flex gap-2 overflow-x-auto snap-x pb-2" id="repStrip">${REPORTS.map(tile).join("")}</div>
-      <div class="hidden lg:block card p-2 max-h-[calc(100dvh-8rem)] overflow-y-auto space-y-3">${cats.map(c => { const list = REPORTS.filter(r => (REP_CAT[r[0]] || "ana") === c); return list.length ? `<div><div class="flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-bold text-slate-500"><span class="w-2 h-2 rounded-full ${REP_TONE[c].dot}"></span>${REP_TONE[c].n}</div><div class="space-y-1.5">${list.map(tile).join("")}</div></div>` : ""; }).join("")}</div>
+      <div class="hidden lg:block card p-2 max-h-[calc(100dvh-8rem)] overflow-y-auto space-y-3">${(() => {
+        const CORE_IDS = ["R00", "R01", "R07", "R08", "R14", "R18"];
+        const core = CORE_IDS.map(id => REPORTS.find(r => r[0] === id)).filter(Boolean);
+        const rest = REPORTS.filter(r => !CORE_IDS.includes(r[0]));
+        const restOpen = rest.some(r => r[0] === Rep.sel);
+        return `<div><div class="flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-bold text-brand-700">⭐ التقارير الأساسية (${core.length})</div><div class="space-y-1.5">${core.map(tile).join("")}</div></div>
+          <details ${restOpen ? "open" : ""} class="pt-1 border-t border-slate-100"><summary class="cursor-pointer px-2 py-1.5 text-[11.5px] font-bold text-slate-500 hover:text-brand-700">تقارير تفصيلية أخرى (${rest.length})</summary><div class="space-y-1.5 pt-1.5">${rest.map(tile).join("")}</div></details>`;
+      })()}</div>
     </nav>
     <section class="card min-w-0 overflow-hidden">
       <div class="h-1.5 bg-gradient-to-l ${t.g}"></div>

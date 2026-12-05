@@ -1373,8 +1373,22 @@ const OperationsEngine = {
         list.unshift({ id: "REV-" + pid, title: "🧾 صدرت الفاتورة النهائية لمرحلة «" + ph.Phase_Name + "»", body: "انتهى التوزيع وأصبحت أسعار كتبك وتفاصيل فاتورتك النهائية ظاهرة الآن في «حجوزاتي» و«مدفوعاتي».", tone: "green", phaseId: pid, until: until, pinned: true, at: nowRev, by: Util.actor(session) });
         this.upsertSettingRow_(session, "ANNOUNCEMENTS", JSON.stringify(list.slice(0, 30)), "JSON", "إعلانات المنظومة للموظفين");
       } catch (e) {}
-      DB_Engine.logAudit(session.userId, session.role, "Pricing", "REVEAL_PHASE_PRICES", pid, null, { items: items.length, unpriced: noPrice.length });
-      return { success: true, message: "تم إصدار الفواتير النهائية لـ «" + ph.Phase_Name + "» وإرسال إشعار للأعضاء." };
+      // فحص تحذيري لمن تجاوز الحد الائتماني في التقسيط بعد ظهور الأسعار
+      const st = getSettings_(), emps = {}, otherRem = {}, hdrs = {};
+      DB_Engine.getAllRecords(S.EMPLOYEES).forEach(e => emps[Util.str(e.Emp_ID)] = e);
+      DB_Engine.getAllRecords(S.RES_HEADER).filter(h => Util.str(h.Phase_ID) === pid).forEach(h => hdrs[Util.str(h.Emp_ID)] = h);
+      DB_Engine.getAllRecords(S.EMP_INVOICES).forEach(v => { if (Util.str(v.Phase_ID) !== pid) otherRem[Util.str(v.Emp_ID)] = (otherRem[Util.str(v.Emp_ID)] || 0) + Math.max(0, Util.num(v.Remaining_Balance)); });
+      const overLimit = [];
+      DB_Engine.getAllRecords(S.EMP_INVOICES).filter(v => Util.str(v.Phase_ID) === pid).forEach(v => {
+        const eid = Util.str(v.Emp_ID), e = emps[eid] || {}, h = hdrs[eid] || {};
+        if (Util.str(h.Payment_Method_Selected) !== "INSTALLMENT") return;
+        const lim = Util.num(e.Max_Credit_Limit) || Util.num(st.DEFAULT_CREDIT_LIMIT) || 0;
+        const tot = Math.max(0, Util.num(v.Remaining_Balance)) + (otherRem[eid] || 0);
+        if (lim > 0 && tot > lim + 0.01) overLimit.push({ empId: eid, name: Util.str(e.Full_Name), total: FinancialEngine.roundCurrency(tot), limit: lim });
+      });
+      const warns = overLimit.length ? ["⚠️ تنبيه للمالية: " + overLimit.length + " عضو تجاوزوا الحد الائتماني في التقسيط بعد الإصدار (منهم: " + overLimit.slice(0, 3).map(x => x.name + " " + x.total + "/" + x.limit).join("، ") + ")."] : [];
+      DB_Engine.logAudit(session.userId, session.role, "Pricing", "REVEAL_PHASE_PRICES", pid, null, { items: items.length, unpriced: noPrice.length, overLimit: overLimit.length });
+      return { success: true, warnings: warns, overLimit: overLimit, message: "تم إصدار الفواتير النهائية لـ «" + ph.Phase_Name + "» وإرسال إشعار للأعضاء." };
     });
   },
 
