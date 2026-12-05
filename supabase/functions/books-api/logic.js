@@ -1322,9 +1322,10 @@ const OperationsEngine = {
   /** يحذف الأسعار من بيانات بوابة العضو للمراحل المخفية (من الخادم نفسه — لا تصل للمتصفح أصلاً) */
   maskPortalPrices_: function(out, active, opts) {
     if (opts && opts.admin) { out.pricesHidden = false; return out; }
-    const map = this.hiddenPricePhases_(), hid = {};
-    Object.keys(map).forEach(k => { if (map[k] && map[k].hidden && !map[k].revealedAt) hid[k] = 1; });
+    const map = this.hiddenPricePhases_(), hid = {}, rev = {};
+    Object.keys(map).forEach(k => { if (map[k] && map[k].hidden && !map[k].revealedAt) hid[k] = 1; else if (map[k] && map[k].revealedAt) rev[k] = map[k].revealedAt; });
     out.hiddenPricePhases = Object.keys(hid);
+    out.revealedPhases = rev;
     out.pricesHidden = !!(active && hid[Util.str(active.Phase_ID)]);
     if (!out.hiddenPricePhases.length) return out;
     const isHid = r => !!hid[Util.str(r.Phase_ID)];
@@ -1361,10 +1362,19 @@ const OperationsEngine = {
       Util.require(!noPrice.length || Util.bool(payload.force), "فيه " + noPrice.length + " بند بدون سعر (كتب لسه «جاري التسعير») — سعّرها الأول أو أكّد الإصدار رغم ذلك.");
       this.syncEmployeeInvoicesForPhase_(pid);
       const map = this.hiddenPricePhases_();
-      map[pid] = Object.assign({ hidden: true }, map[pid] || {}, { revealedAt: Util.now(), revealedBy: Util.actor(session) });
+      const nowRev = Util.now();
+      map[pid] = Object.assign({ hidden: true }, map[pid] || {}, { revealedAt: nowRev, revealedBy: Util.actor(session) });
       this.upsertSettingRow_(session, "HIDE_PRICES_PHASES", JSON.stringify(map), "JSON", "مراحل أسعارها مخفية عن العضو حتى إصدار الفاتورة النهائية");
+      // إعلان تلقائي للأعضاء في المرحلة بأن الفاتورة النهائية صدرت
+      try {
+        const list = this.announcements_().filter(a => a.id !== "REV-" + pid);
+        const d14 = new Date(Date.now() + 14 * 86400000);
+        const until = d14.getFullYear() + "-" + String(d14.getMonth() + 1).padStart(2, "0") + "-" + String(d14.getDate()).padStart(2, "0");
+        list.unshift({ id: "REV-" + pid, title: "🧾 صدرت الفاتورة النهائية لمرحلة «" + ph.Phase_Name + "»", body: "انتهى التوزيع وأصبحت أسعار كتبك وتفاصيل فاتورتك النهائية ظاهرة الآن في «حجوزاتي» و«مدفوعاتي».", tone: "green", phaseId: pid, until: until, pinned: true, at: nowRev, by: Util.actor(session) });
+        this.upsertSettingRow_(session, "ANNOUNCEMENTS", JSON.stringify(list.slice(0, 30)), "JSON", "إعلانات المنظومة للموظفين");
+      } catch (e) {}
       DB_Engine.logAudit(session.userId, session.role, "Pricing", "REVEAL_PHASE_PRICES", pid, null, { items: items.length, unpriced: noPrice.length });
-      return { success: true, message: "تم إصدار الفواتير النهائية لـ «" + ph.Phase_Name + "» وأصبحت الأسعار ظاهرة للأعضاء." };
+      return { success: true, message: "تم إصدار الفواتير النهائية لـ «" + ph.Phase_Name + "» وإرسال إشعار للأعضاء." };
     });
   },
 

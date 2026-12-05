@@ -42,6 +42,8 @@ ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'alloc');
 ok(api('REVEAL_PHASE_PRICES', { phaseId: 'PH-01' }, coord), 'reveal');
 p = ok(api('GET_EMPLOYEE_PORTAL_DATA', { phaseId: 'PH-01' }, e1), 'portal revealed');
 assert.strictEqual(p.pricesHidden, false);
+assert.ok(p.revealedPhases && p.revealedPhases['PH-01'], 'revealedPhases populated');
+assert.ok((p.announcements || []).some(a => a.id === 'REV-PH-01'), 'auto announcement posted');
 assert.ok(p.myReservationItems.some(i => Number(i.Unit_Emp_Price) > 0)); passed++;
 
 // 3) تصفير أسعار التيرم
