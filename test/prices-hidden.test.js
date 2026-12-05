@@ -38,13 +38,19 @@ fail(api('REVEAL_PHASE_PRICES', { phaseId: 'PH-01' }, coord), 'reveal while open
 ok(api('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Closed' }, coord), 'close booking');
 fail(api('REVEAL_PHASE_PRICES', { phaseId: 'PH-01' }, coord), 'reveal before alloc', /التوزيع/);
 ok(api('GENERATE_PO_SNAPSHOT', { phaseId: 'PH-01' }, coord), 'freeze');
-ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'alloc');
-ok(api('REVEAL_PHASE_PRICES', { phaseId: 'PH-01' }, coord), 'reveal');
-p = ok(api('GET_EMPLOYEE_PORTAL_DATA', { phaseId: 'PH-01' }, e1), 'portal revealed');
+ok(api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplierInvoiceNo: 'INV-HIDE-1', items: [{ bookId: 'BK-101', receivedQty: 1, coverPrice: 150, discountPct: 20 }] }, coord), 'supply');
+const allocRes = ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'alloc auto-reveals');
+assert.strictEqual(allocRes.autoRevealed, true, 'prices auto-revealed when invoices issued');
+p = ok(api('GET_EMPLOYEE_PORTAL_DATA', { phaseId: 'PH-01' }, e1), 'portal auto-revealed');
 assert.strictEqual(p.pricesHidden, false);
 assert.ok(p.revealedPhases && p.revealedPhases['PH-01'], 'revealedPhases populated');
 assert.ok((p.announcements || []).some(a => a.id === 'REV-PH-01'), 'auto announcement posted');
 assert.ok(p.myReservationItems.some(i => Number(i.Unit_Emp_Price) > 0)); passed++;
+// مرونة الإدارة: إعادة إخفاء الأسعار ثم إظهارها في أي وقت
+ok(api('SET_PHASE_PRICE_VISIBILITY', { phaseId: 'PH-01', hide: true }, coord), 'flex re-hide');
+assert.strictEqual(ok(api('GET_EMPLOYEE_PORTAL_DATA', { phaseId: 'PH-01' }, e1), 're-hidden').pricesHidden, true); passed++;
+ok(api('SET_PHASE_PRICE_VISIBILITY', { phaseId: 'PH-01', hide: false }, coord), 'flex re-show');
+assert.strictEqual(ok(api('GET_EMPLOYEE_PORTAL_DATA', { phaseId: 'PH-01' }, e1), 're-shown').pricesHidden, false); passed++;
 
 // 3) تصفير أسعار التيرم
 fail(api('RESET_TERM_PRICES', { academicYear: '2026/2027', term: 'الترم الأول', confirm: 'لا' }, coord), 'reset needs confirm', /تصفير/);

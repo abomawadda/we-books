@@ -252,7 +252,7 @@ Router.add("/a/dash", view => {
       <div><div class="text-brand-200 text-sm">المرحلة الحالية</div><h1 class="text-2xl sm:text-[28px] font-bold mt-0.5">${esc(ph.Phase_Name)}</h1>
         <div class="text-brand-200 text-[13px] mt-1 num">${esc(day(ph.Start_DateTime))} ← ${esc(day(ph.End_DateTime))}${ph.Delivery_Start_Date ? ` · التسليم من ${esc(day(ph.Delivery_Start_Date))}` : ""}</div></div>
       <div class="flex flex-wrap gap-2">${nx[1] === "go" ? `<a href="#${nx[2]}" class="btn btn-gold btn-sm">${esc(nx[0])} ${ic("chevron-left")}</a>` : nx[1] && can(nx[1]) ? `<button class="btn btn-gold btn-sm" data-act="setStatus" data-id="${nx[2]}">${esc(nx[0])}</button>` : nx[0] ? `<span class="text-sm text-brand-200">${esc(nx[0])}</span>` : ""}
-        ${can("SET_PHASE_STATUS") ? `<button class="btn btn-sm bg-white/10 text-white hover:bg-white/20" data-act="statusMenu">${ic("sliders-horizontal")} الحالة</button>` : ""}</div>
+        ${pxToggleBtn(true)}${can("SET_PHASE_STATUS") ? `<button class="btn btn-sm bg-white/10 text-white hover:bg-white/20" data-act="statusMenu">${ic("sliders-horizontal")} الحالة</button>` : ""}</div>
     </div>
     <ol class="relative mt-7 grid grid-cols-6 gap-1">${FLOW.map((s, i) => `<li class="flex flex-col items-center text-center">
       <div class="w-full flex items-center"><span class="h-0.5 flex-1 ${i && i <= cur ? "bg-gold-400" : i ? "bg-white/15" : "bg-transparent"}"></span>
@@ -1083,6 +1083,7 @@ Router.add("/a/books", view => {
   view.innerHTML = UI.pageHead("الكتب والأسعار", `${d.books.length} كتاب · خصم الموظف ${fmt(d.settingsMap.UNIFIED_EMP_DISCOUNT_PCT)}%`,
     lockedBtn("SAVE_BOOK", `<button class="btn btn-primary btn-sm" data-act="bookForm">${ic("plus")} كتاب / سلسلة</button>`)
     + lockedBtn("BULK_PRICE_BOOKS", `<button class="btn btn-gold btn-sm" data-act="bulkPrice">${ic("badge-percent")} تسعير جماعي</button>`)
+    + pxToggleBtn(false)
     + lockedBtn("RESET_TERM_PRICES", `<button class="btn btn-outline btn-sm text-rose-700" data-act="resetTermPrices">${ic("history")} تصفير أسعار تيرم</button>`)
     + lockedBtn("SAVE_BOOK", `<button class="btn btn-outline btn-sm" data-act="catalogMgr">${ic("book-open")} القوائم</button>`)
     + moreMenu)
@@ -3558,14 +3559,22 @@ on("allocF", v => { Q.allocF = v; Shell.rerender(); });
 // ---------------------------------------------------------------- إخفاء الأسعار عن العضو حتى الفاتورة النهائية
 const pxHiddenMap = () => { try { return JSON.parse(String((A().settingsMap || {}).HIDE_PRICES_PHASES || "{}")) || {}; } catch (e) { return {}; } };
 const pxState = pid => { const h = pxHiddenMap()[pid]; return !h || !h.hidden ? "shown" : h.revealedAt ? "revealed" : "hidden"; };
+function pxToggleBtn(hero) {
+  if (!APP.phaseId || !can("SET_PHASE_PRICE_VISIBILITY")) return "";
+  const hid = pxState(APP.phaseId) === "hidden";
+  const cls = hero
+    ? (hid ? "btn btn-sm bg-amber-400 text-brand-950 font-bold" : "btn btn-sm bg-white/10 text-white hover:bg-white/20")
+    : (hid ? "btn btn-sm bg-amber-100 text-amber-900 ring-1 ring-amber-300 font-bold" : "btn btn-outline btn-sm");
+  return `<button class="${cls}" data-act="pxToggle" title="إظهار أو إخفاء الأسعار للأعضاء في هذه المرحلة في أي وقت">${ic(hid ? "eye" : "eye-off")} ${hid ? "الأسعار مخفية — إظهار" : "إخفاء الأسعار"}</button>`;
+}
 function pxVisBtns() {
   const st = pxState(APP.phaseId);
   return (st === "hidden" ? lockedBtn("REVEAL_PHASE_PRICES", `<button class="btn btn-gold btn-sm" data-act="pxReveal">${ic("receipt")} إصدار الفاتورة النهائية وإظهار الأسعار</button>`) : "")
-    + lockedBtn("SET_PHASE_PRICE_VISIBILITY", `<button class="btn btn-outline btn-sm" data-act="pxToggle">${ic(st === "hidden" ? "eye" : "eye-off")} ${st === "hidden" ? "الأسعار مخفية — إظهارها" : st === "revealed" ? "الأسعار ظاهرة (صدرت الفاتورة)" : "إخفاء الأسعار عن الأعضاء"}</button>`);
+    + pxToggleBtn(false);
 }
 on("pxToggle", () => { const st = pxState(APP.phaseId), hide = st !== "hidden";
   act("SET_PHASE_PRICE_VISIBILITY", { phaseId: APP.phaseId, hide: hide }, { title: hide ? "إخفاء الأسعار عن الأعضاء" : "إظهار الأسعار للأعضاء",
-    message: hide ? `الأعضاء في «${phaseObj().Phase_Name}» هيحجزوا من غير ما يشوفوا أي سعر أو إجمالي أو فاتورة، لحد ما تشغّل التوزيع وتضغط «إصدار الفاتورة النهائية».` : "الأسعار والفواتير هتظهر للأعضاء فوراً في هذه المرحلة.", ok: hide ? "إخفاء" : "إظهار" }); });
+    message: hide ? `ستُخفى الأسعار والفواتير عن الأعضاء في «${phaseObj().Phase_Name}» الآن — يمكنك إظهارها مجدداً في أي وقت، كما ستظهر تلقائياً فور التوزيع وإصدار الفواتير.` : `ستظهر الأسعار للأعضاء فوراً في «${phaseObj().Phase_Name}» — ويمكنك إخفاؤها مرة أخرى في أي وقت.`, ok: hide ? "إخفاء الآن" : "إظهار الآن" }); });
 on("pxReveal", async () => {
   const r = await act("REVEAL_PHASE_PRICES", { phaseId: APP.phaseId }, { title: "إصدار الفاتورة النهائية", message: "هيُعاد حساب فواتير كل الأعضاء بالأسعار الحالية حسب ما اتوزّع، وبعدها الأسعار والفواتير تظهر لهم. تأكد إن التوزيع اتشغّل والكتب مسعّرة.", ok: "إصدار" });
   if (r && !r.success && /بدون سعر/.test(r.message || "") && await UI.confirm({ title: "إصدار رغم وجود كتب غير مسعّرة؟", message: r.message, ok: "إصدار رغم ذلك" })) await act("REVEAL_PHASE_PRICES", { phaseId: APP.phaseId, force: true });
