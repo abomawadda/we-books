@@ -162,14 +162,14 @@
             ${canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="bpAddTrackPrice" data-id="${esc(cur.Price_List_ID)}">${ic("plus")} إضافة سعر خاص بشعبة</button>` : ""}
           </div>`;
 
-    const dirtyBar = dirtyKeys.length ? `
+    const dirtyBar = `<div id="bpDirtyBar">${dirtyKeys.length ? `
       <div class="mb-3 rounded-2xl bg-brand-50 ring-1 ring-brand-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span class="font-bold text-brand-900">لديك ${fmt(dirtyKeys.length)} سعر معدّل غير محفوظ في المسودة</span>
         <div class="flex items-center gap-2">
           <button type="button" class="btn btn-primary btn-xs" data-act="bpSaveDirty">${ic("check")} حفظ الأسعار (${fmt(dirtyKeys.length)})</button>
           <button type="button" class="btn btn-outline btn-xs" data-act="bpDiscardDirty">${ic("x")} تراجع</button>
         </div>
-      </div>` : "";
+      </div>` : ""}</div>`;
 
     const shown = filtered.slice(0, 100);
     const tblRows = shown.map(({ it, bk }) => {
@@ -485,6 +485,8 @@
     };
     cur[f] = inp.value;
     BP.dirty[key] = cur;
+    const bar = document.getElementById("bpDirtyBar"), cnt = Object.keys(BP.dirty).length;
+    if (bar) bar.innerHTML = cnt ? `<div class="mb-3 rounded-2xl bg-brand-50 ring-1 ring-brand-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-bold text-brand-900">لديك ${fmt(cnt)} سعر معدّل غير محفوظ في المسودة</span><div class="flex items-center gap-2"><button type="button" class="btn btn-primary btn-xs" data-act="bpSaveDirty">${ic("check")} حفظ الأسعار (${fmt(cnt)})</button><button type="button" class="btn btn-outline btn-xs" data-act="bpDiscardDirty">${ic("x")} تراجع</button></div></div>` : "";
   });
 
   on("bpDiscardDirty", () => { BP.dirty = {}; Router.render(); });

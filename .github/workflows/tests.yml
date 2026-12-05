@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: تثبيت
-        run: cd test && npm install --no-audit --no-fund
-      - name: سيناريوهات منطق العمل (61 فحصاً)
-        run: cd test && node scenarios.test.js
+        run: npm install --no-audit --no-fund
+      - name: سيناريوهات منطق العمل
+        run: node test/scenarios.test.js && node test/prices-hidden.test.js && node test/books-pro.test.js
       - name: اختبار الواجهة
-        run: cd test && node web.smoke.js
+        run: node test/web.smoke.js

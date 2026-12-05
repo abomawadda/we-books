@@ -37,6 +37,7 @@ language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
   perform pg_advisory_xact_lock(7001);
+  perform set_config('books.core_sync', 'on', true);
   if not exists (select 1 from books.daily_snapshot where day = p_day) then raise exception 'لا توجد نسخة بتاريخ %', p_day; end if;
   delete from books.records where p_tbl is null or tbl = p_tbl;
   insert into books.records (tbl, id, ord, emp_id, data)

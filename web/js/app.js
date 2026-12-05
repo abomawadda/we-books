@@ -8,8 +8,8 @@ const ACL = {
   SAVE_SETTING: [], RESET_OPERATIONAL_DATA: [], SAVE_SUPPLIER: ["Coordinator"], DELETE_SUPPLIER: ["Coordinator"], SAVE_BOOK: ["Coordinator"], DELETE_BOOK: ["Coordinator"], BULK_IMPORT_BOOKS: ["Coordinator"], BULK_PRICE_BOOKS: ["Coordinator"], BULK_IMPORT_EMPLOYEES: ["Coordinator"],
   SAVE_PHASE: ["Coordinator"], DELETE_PHASE: ["Coordinator"], SET_PHASE_STATUS: ["Coordinator"], GENERATE_PO_SNAPSHOT: ["Coordinator"], CANCEL_PO_BACKORDER: ["Coordinator"],
   SUBMIT_SUPPLIER_INVOICE: ["Coordinator", "Warehouse"], RUN_ALLOCATION_ENGINE: ["Coordinator", "Warehouse"], RESET_TERM_PRICES: ["Coordinator", "Finance"], SET_PHASE_PRICE_VISIBILITY: ["Coordinator"], REVEAL_PHASE_PRICES: ["Coordinator", "Finance"], MANUAL_ALLOCATION_OVERRIDE: ["Coordinator"], CARRY_WAITLIST_TO_PHASE: ["Coordinator"],
-  EXECUTE_BOOK_DELIVERY: ["Warehouse", "Coordinator"], TOGGLE_PARCEL_PACKED: ["Coordinator", "Warehouse", "Store"], CANCEL_UNDELIVERED_QTY: ["Warehouse", "Coordinator"], RECORD_BOOK_RETURN: ["Warehouse", "Coordinator"], RECORD_STOCK_ADJUSTMENT: ["Warehouse"],
-  RECORD_EMPLOYEE_PAYMENT: ["Finance"], REVIEW_PAYMENT_CLAIM: ["Finance"], VOID_EMPLOYEE_PAYMENT: [], REFUND_EMPLOYEE_CREDIT: ["Finance"], TRANSFER_EMPLOYEE_CREDIT: ["Finance"], SAVE_PO_TRACKING: ["Coordinator", "Store", "Finance"], CUSTOMIZE_EMP_INSTALLMENTS: ["Finance"], ADJUST_EMP_INVOICE: ["Finance"], DELETE_EMP_INVOICE: [], GET_AUDIT_LOG: ["Coordinator"], POST_ANNOUNCEMENT: ["Coordinator"],
+  EXECUTE_BOOK_DELIVERY: ["Warehouse", "Coordinator"], TOGGLE_PARCEL_PACKED: ["Coordinator", "Warehouse"], CANCEL_UNDELIVERED_QTY: ["Warehouse", "Coordinator"], RECORD_BOOK_RETURN: ["Warehouse", "Coordinator"], RECORD_STOCK_ADJUSTMENT: ["Warehouse"],
+  RECORD_EMPLOYEE_PAYMENT: ["Finance"], REVIEW_PAYMENT_CLAIM: ["Finance"], VOID_EMPLOYEE_PAYMENT: [], REFUND_EMPLOYEE_CREDIT: ["Finance"], TRANSFER_EMPLOYEE_CREDIT: ["Finance"], SAVE_PO_TRACKING: ["Coordinator", "Warehouse", "Finance"], CUSTOMIZE_EMP_INSTALLMENTS: ["Finance"], ADJUST_EMP_INVOICE: ["Finance"], DELETE_EMP_INVOICE: [], GET_AUDIT_LOG: ["Coordinator"], POST_ANNOUNCEMENT: ["Coordinator"],
   RECORD_SUPPLIER_PAYMENT: ["Finance"], RECORD_INITIATIVE_EXPENSE: ["Finance"], CLOSE_CASH_DAY: ["Finance"], SUBMIT_OR_UPDATE_RESERVATION: ["Coordinator"], ARCHIVE_PHASE: [], EXPORT_FULL_BACKUP: [], CREATE_SUPPLIER_LINK: ["Coordinator"]
 };
 // الصلاحيات الفعلية تأتي من الخادم (بعد تخصيص المدير)، والجدول أعلاه احتياطي
@@ -264,6 +264,8 @@ async function logout(silent) {
   if (APP.token && !silent) { call("LOGOUT"); try { Offline.prune(); } catch (_) {} }
   APP.token = null; APP.user = null; APP.emp = null; APP.adm = null; APP.cart = {}; APP.phaseId = null;
   store.set("session", null); store.set("cache", null);
+  try { localStorage.removeItem("wb_outbox"); } catch (_) {}
+  try { if (typeof wzClear === "function") wzClear(); if (typeof WZ !== "undefined") WZ._loaded = false; if (typeof BAG !== "undefined") { BAG._for = ""; BAG.rows = []; } if (typeof Emp !== "undefined") { Emp.filter = { grade: "", type: "", track: "", q: "" }; Emp.ben = ""; Emp.browseGrades = []; Emp._dupOk = {}; } } catch (_) {}
   while (UI._stack.length) UI.close(UI._stack[UI._stack.length - 1], true);
   Shell.type = null;
   if (silent) toast("انتهت الجلسة، سجّل الدخول مرة أخرى.", "warning");

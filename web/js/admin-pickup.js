@@ -114,7 +114,7 @@ Router.add("/a/slots", view => {
 });
 const slRe = () => rerenderList("slBody", slBody);
 on("slAdd", () => { const l = SL.sc.slots[SL.sc.slots.length - 1]; SL.sc.slots.push({ date: l && l.date ? addDays(l.date, 1) : (dayKey(phaseObj().Delivery_Start_Date) || todayKey()), from: (l && l.from) || "09:00", to: (l && l.to) || "14:00", cap: (l && l.cap) || 0 }); slRe(); });
-on("slDel", i => { i = Number(i); SL.sc.slots.splice(i, 1); Object.keys(SL.sc.depts).forEach(d => { const v = Number(SL.sc.depts[d]); if (v === i) delete SL.sc.depts[d]; else if (v > i) SL.sc.depts[d] = v - 1; }); slRe(); });
+on("slDel", i => { i = Number(i); SL.sc.slots.splice(i, 1); Object.keys(SL.sc.depts).forEach(d => { const v = Number(SL.sc.depts[d]); if (v === i) delete SL.sc.depts[d]; else if (v > i) SL.sc.depts[d] = v - 1; }); if (SL.sc.bookings) Object.keys(SL.sc.bookings).forEach(e => { const b = SL.sc.bookings[e], v = Number(b && b.slot !== undefined ? b.slot : b); if (v === i) delete SL.sc.bookings[e]; else if (v > i) { if (typeof b === "object") b.slot = v - 1; else SL.sc.bookings[e] = v - 1; } }); slRe(); });
 on("slSet", (v, el) => { const [i, k] = el.dataset.id.split("|"); SL.sc.slots[Number(i)][k] = k === "cap" ? (parseInt(v, 10) || 0) : v; });
 on("slMeta", (v, el) => { SL.sc[el.dataset.id] = v; });
 on("slDept", (v, el) => { if (v === "") delete SL.sc.depts[el.dataset.id]; else SL.sc.depts[el.dataset.id] = Number(v); slRe(); });
@@ -130,7 +130,7 @@ on("slAuto", async () => {
 });
 on("slSave", async () => {
   if (SL.sc.slots.some(s => !s.date)) return toast("حدّد تاريخ كل موعد", "warning");
-  const r = await call("SAVE_SETTING", { key: "PICKUP_SCHEDULE", value: JSON.stringify(SL.sc) }, { block: true });
+  const live = (() => { try { return JSON.parse((A().settingsMap || {}).PICKUP_SCHEDULE || "{}") || {}; } catch (_) { return {}; } })(); const out = Object.assign({}, SL.sc, { bookings: Object.assign({}, live.bookings || {}, SL.sc.bookings || {}), packed: Object.assign({}, live.packed || {}, SL.sc.packed || {}) }); const r = await call("SAVE_SETTING", { key: "PICKUP_SCHEDULE", value: JSON.stringify(out) }, { block: true });
   toast(r.success ? "اتنشرت المواعيد — كل موظف هيشوف موعده ويقدر يحجز فترته" : r.message, r.success ? "success" : "danger");
   if (r.success) { SL.sc = null; await Admin.load(); }
 });

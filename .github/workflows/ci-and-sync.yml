@@ -18,11 +18,13 @@ jobs:
           node-version: "22"
       - name: JS Syntax Check (All Frontend & Backend Modules)
         run: |
-          for f in web/js/*.js web/sw.js supabase/functions/books-api/logic.js; do
+          for f in web/js/*.js web/sw.js supabase/functions/books-api/logic.js supabase/functions/books-api/engine.js; do
             node --check "$f"
           done
       - name: Run Full Scenario Tests
-        run: node test/scenarios.test.js | tail -n 10
+        run: set -o pipefail; node test/scenarios.test.js | tail -n 10
+      - name: Run Price Visibility & Term Reset Tests
+        run: node test/prices-hidden.test.js
       - name: Run Books-Pro & Enterprise Tests
         run: node test/books-pro.test.js
 

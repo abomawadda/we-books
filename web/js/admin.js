@@ -119,7 +119,7 @@ function poDrift(phaseId) {
   const frozenAt = snaps.map(p => String(p.Frozen_At || "")).sort().pop();
   const frozen = {}; snaps.forEach(p => { frozen[p.Book_ID] = (frozen[p.Book_ID] || 0) + n(p.Total_Requested_Qty); });
   const now = {}; d.resItems.filter(i => i.Phase_ID === phaseId && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward")
-    .forEach(i => { now[i.Book_ID] = (now[i.Book_ID] || 0) + Math.max(0, n(i.Requested_Qty) - n(i.Allocated_Qty)); });
+    .forEach(i => { now[i.Book_ID] = (now[i.Book_ID] || 0) + n(i.Requested_Qty); });
   const rows = [...new Set([...Object.keys(frozen), ...Object.keys(now)])].map(k => ({ id: k, frozen: frozen[k] || 0, now: now[k] || 0, diff: (now[k] || 0) - (frozen[k] || 0) })).filter(r => r.diff !== 0)
     .sort((a, b) => b.diff - a.diff);
   const changed = d.resHeaders.filter(h => h.Phase_ID === phaseId && String(h.Last_Modified_At || "").slice(0, 19) > frozenAt.slice(0, 19));

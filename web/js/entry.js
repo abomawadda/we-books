@@ -228,10 +228,12 @@ if (typeof document !== "undefined") {
   document.addEventListener("input", e => {
     const t = e.target; if (!t) return;
     if (t.id === "lgNat") {
-      t.value = t.value.replace(/\D/g, "").slice(0, 4);
+      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 4);
       if (t.value.length === 4) { const mob = document.getElementById("lgMob"); if (mob) mob.focus(); }
     } else if (t.id === "lgMob" || t.id === "regMob") {
       t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 11);
+    } else if (t.id === "lgEmp") {
+      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
     } else if (t.id === "regNat") {
       t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 14);
       const cnt = document.getElementById("regNatCnt");

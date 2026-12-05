@@ -14,7 +14,7 @@ const r2 = v => Math.round(n(v) * 100) / 100;
 const ceil = v => { const x = Number(v); return isNaN(x) || x <= 0 ? 0 : Math.ceil(Math.round(x * 10000) / 10000); };
 const fmt = v => r2(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
 // إخفاء الأسعار عن العضو (إعداد المرحلة من الإدارة): شاشات الحجز تعرض «🔒 بعد التوزيع» بدل أي مبلغ حتى إصدار الفاتورة النهائية
-const PRICE_MASK_ROUTES = ["/e/home", "/e/books", "/e/cart", "/e/wiz", "/e/orders"];
+const PRICE_MASK_ROUTES = ["/e/home", "/e/books", "/e/cart", "/e/wiz", "/e/orders", "/e/pay"];
 const priceMasked = () => !!(APP.emp && APP.emp.pricesHidden && !APP.adm && (typeof Router === "undefined" || !Router.current || PRICE_MASK_ROUTES.indexOf(Router.current) !== -1));
 const PRICE_HIDDEN_HTML = `<span class="price-hidden inline-flex items-center gap-1 text-[12px] font-bold text-amber-700 whitespace-nowrap" title="السعر النهائي يظهر في الفاتورة بعد التوزيع">🔒 بعد التوزيع</span>`;
 const PRICE_HIDDEN_TXT = "🔒 بعد التوزيع";
@@ -160,13 +160,13 @@ async function act(action, payload, confirmOpts) {
 }
 /** حزمة الإدارة تُحمَّل عند دخول الإدارة فقط — الموظف على موبايل ضعيف لا يحمّل ~250 ك.ب لا يحتاجها */
 const ADMIN_BUNDLE = ["js/admin.js", "js/reports.js", "js/insights.js", "js/admin-pickup.js", "js/close.js", "js/books-pro.js"];
-let adminBundleP = null;
+let adminBundleP = null, adminBundleReady = false;
 function loadAdminBundle() {
-  if (typeof Admin !== "undefined") return Promise.resolve();
+  if (adminBundleReady || (typeof Admin !== "undefined" && typeof Rep !== "undefined" && typeof BP !== "undefined")) return Promise.resolve();
   if (adminBundleP) return adminBundleP;
   const me = document.querySelector('script[src*="js/core.js"]'), v = me ? (me.getAttribute("src").split("?")[1] || "") : "";
   const one = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src + (v ? "?" + v : ""); s.async = false; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.appendChild(s); });
-  adminBundleP = ADMIN_BUNDLE.reduce((p, f) => p.then(() => one(f)), Promise.resolve()).catch(e => { adminBundleP = null; toast("تعذر تحميل لوحة الإدارة — تأكد من الإنترنت وحدّث الصفحة", "danger"); throw e; });
+  adminBundleP = ADMIN_BUNDLE.reduce((p, f) => p.then(() => one(f)), Promise.resolve()).then(() => { adminBundleReady = true; if (typeof Shell !== "undefined" && Shell.type === "ADMIN") Shell.build("ADMIN"); }).catch(e => { adminBundleP = null; toast("تعذر تحميل لوحة الإدارة — تأكد من الإنترنت وحدّث الصفحة", "danger"); throw e; });
   return adminBundleP;
 }
 async function reloadData() {
@@ -309,7 +309,7 @@ const UI = {
     root.innerHTML = `<div data-bd class="absolute inset-0 bg-ink-950/50 backdrop-blur-[2px] animate-fade-in"></div>
       <div role="dialog" aria-modal="true" class="relative w-full ${opts.xl ? "sm:max-w-6xl" : opts.wide ? "sm:max-w-3xl" : "sm:max-w-lg"} max-h-[92vh] flex flex-col bg-white rounded-t-4xl sm:rounded-3xl shadow-lift animate-sheet-up sm:animate-pop-in safe-b">
         <div class="sm:hidden flex justify-center pt-2.5"><div class="w-10 h-1.5 rounded-full bg-slate-200"></div></div>
-        ${opts.title ? `<div class="flex items-center justify-between gap-3 px-5 pt-3 sm:pt-5 pb-3 border-b border-slate-100"><div><h3 class="text-[17px] font-bold text-slate-900">${opts.title}</h3>${opts.sub ? `<p class="text-xs text-slate-500 mt-0.5">${opts.sub}</p>` : ""}</div><button data-close class="icon-btn -ml-2" aria-label="إغلاق">${ic("x")}</button></div>` : ""}
+        ${opts.title ? `<div class="flex items-center justify-between gap-3 px-5 pt-3 sm:pt-5 pb-3 border-b border-slate-100"><div><h3 class="text-[17px] font-bold text-slate-900">${esc(opts.title)}</h3>${opts.sub ? `<p class="text-xs text-slate-500 mt-0.5">${esc(opts.sub)}</p>` : ""}</div><button data-close class="icon-btn -ml-2" aria-label="إغلاق">${ic("x")}</button></div>` : ""}
         <div data-body class="overflow-y-auto px-5 py-4 flex-1">${html}</div>
         ${opts.footer ? `<div data-foot class="px-5 py-3.5 border-t border-slate-100 bg-white rounded-b-3xl">${opts.footer}</div>` : ""}
       </div>`;

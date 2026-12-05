@@ -242,6 +242,8 @@ on("discardDraft", async () => {
   if (!await UI.confirm({ title: had ? "تراجع عن التعديلات" : "إلغاء الطلب", message: had ? "هنرجّع حجزك زي ما كان محفوظ آخر مرة." : "هنفضّي السلة ومش هيتسجل أي حجز.", ok: "أيوه", tone: "danger" })) return;
   if (Emp._cartSheet) { Emp._cartSheet.close(); Emp._cartSheet = null; }
   Emp.resetCart(); try { wzClear(); } catch (_) {} Emp.wzManual = false;
+  if (APP.emp && APP.emp.employee) APP.emp.employee.cartDraft = null;
+  call("SAVE_CART_DRAFT", { phaseId: APP.phaseId, cart: null }).catch(() => {});
   Router.go("/e/home");
   toast(had ? "رجعنا حجزك زي ما كان 👌" : "اتلغى الطلب — ولا يهمك 🌷", "success");
 });
@@ -471,7 +473,7 @@ function relYou(rel) {
   return w.concat(last).join(" ");
 }
 // ---------------------------------------------------------------- فاتورة منفصلة لكل ابن/قريب
-const isFam = k => String(k).startsWith("ben:");
+const isFam = k => String(k).startsWith("ben:") && !/ — (?:ابن|بنت)$/.test(String(k));
 function personLines(key) {
   const r = APP.emp, bm = Emp.bookMap(), m = k => key === "grp:kids" ? !isFam(k) : key === "grp:fam" ? isFam(k) : k === key;
   return (r.myReservationItems || []).filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward").filter(i => m(personOf(i, bm[i.Book_ID] || {}).key));
@@ -894,7 +896,7 @@ on("repeatAdd", v => { const x = repeatSuggestions().find(s => s.ix === +v); if 
 const BUDGET_KEY = g => "wb_budget_" + (g === "rel" ? "rel_" : "") + ((APP.user && APP.user.empId) || "");
 const budgetGet = g => { try { return n(localStorage.getItem(BUDGET_KEY(g))); } catch (_) { return 0; } };
 /** صافي السلة لكل مجموعة: fam = كتب ولادك، rel = كتب الأقارب */
-const budgetSpent = () => { const bm = Emp.bookMap(), o = { fam: 0, rel: 0 }; Object.keys(APP.cart || {}).forEach(k => { o[bn(k) ? "rel" : "fam"] += n(APP.cart[k]) * n((bm[bk(k)] || {}).Emp_Selling_Price); }); return o; };
+const budgetSpent = () => { const bm = Emp.bookMap(), o = { fam: 0, rel: 0 }; Object.keys(APP.cart || {}).forEach(k => { const b = bn(k), isRel = b && !/ — (?:ابن|بنت)$/.test(b); o[isRel ? "rel" : "fam"] += n(APP.cart[k]) * n((bm[bk(k)] || {}).Emp_Selling_Price); }); return o; };
 on("setBudget", async () => {
   const hasRel = relOn();
   const v = await UI.form({ title: "ميزانية الكتب", intro: "حط أقصى مبلغ عايز تصرفه المرحلة دي — هننبهك لو السلة عدّته. محفوظة على موبايلك بس، وسيب الخانة فاضية عشان تشيلها.",
@@ -910,7 +912,7 @@ function budgetBar(g, label, emoji, spent) {
     <div class="mt-2 h-2 rounded-full bg-white overflow-hidden"><div class="h-full rounded-full ${over ? "bg-rose-500" : pct > 85 ? "bg-amber-500" : "bg-emerald-500"}" style="width:${pct}%"></div></div><div class="text-[11px] text-slate-500 mt-1 num">${fmt(spent)} من ${fmt(bud)} ج.م</div></div>`;
 }
 if (typeof cartHTML === "function") { const _cartHTML2 = cartHTML; cartHTML = function () {
-  const html = _cartHTML2(); if (cartPostDelivery() || Emp._noList || !Emp.open() || (Emp.cartStep && Emp.cartStep !== "list")) return html;
+  const html = _cartHTML2(); if (priceMasked() || cartPostDelivery() || Emp._noList || !Emp.open() || (Emp.cartStep && Emp.cartStep !== "list")) return html;
   const sp = budgetSpent(), bars = budgetBar("fam", "ميزانية الأسرة", "👨‍👩‍👧", sp.fam) + budgetBar("rel", "ميزانية الأقارب", "🧒", sp.rel);
   const hasRel = Object.keys(APP.cart || {}).some(k => bn(k)), missing = !budgetGet("fam") && !budgetGet("rel"); // مفيش ميزانية خالص ← رابط صغير بس
   return (bars ? `<div class="mb-1">${bars}</div>` : "") + html + (missing ? `<button class="w-full text-center text-[12px] text-slate-500 hover:text-brand-700 font-semibold mt-3" data-act="setBudget">${ic("piggy-bank", "inline -mt-0.5")} ${hasRel ? "حط ميزانية لأولادك وللأقارب (اختياري)" : "حط ميزانية لأولادك (اختياري)"}</button>` : (bars ? `<button class="w-full text-center text-[11.5px] text-slate-400 hover:text-brand-700 mt-2" data-act="setBudget">${ic("pencil", "inline -mt-0.5 !w-3 !h-3")} تعديل الميزانية</button>` : ""));
@@ -989,7 +991,7 @@ on("wlToCart", async () => {
   if (Emp._wlM) { Emp._wlM.close(); Emp._wlM = null; }
   toast(`🎉 تم تحويل ${booksWord(added)} من قائمتك إلى سلة الحجز — راجع وأكّد الآن`, "success");
   Router.go("/e/books");
-  setTimeout(() => { if (typeof openCart === "function") openCart(); }, 120);
+  setTimeout(() => { if (ACTIONS && typeof ACTIONS.openCart === "function") ACTIONS.openCart(); }, 120);
 });
 on("wlOpen", () => {
   const st = wlStats(), open = Emp.open();
@@ -997,8 +999,8 @@ on("wlOpen", () => {
     : `<div class="space-y-3">
       <div class="grid grid-cols-3 gap-2 text-center">
         <div class="rounded-xl bg-brand-50 p-2.5"><div class="text-[11px] text-brand-700">الكتب</div><b class="num text-[16px] text-brand-900">${fmt(st.count)}</b></div>
-        <div class="rounded-xl bg-slate-50 p-2.5"><div class="text-[11px] text-slate-500">صافي السعر</div><b class="num text-[16px] text-slate-900">${fmt(st.net)}</b></div>
-        <div class="rounded-xl bg-emerald-50 p-2.5"><div class="text-[11px] text-emerald-700">توفيرك</div><b class="num text-[16px] text-emerald-700">${fmt(st.save)}</b></div>
+        <div class="rounded-xl bg-slate-50 p-2.5"><div class="text-[11px] text-slate-500">صافي السعر</div><b class="num text-[16px] text-slate-900">${moneyTxt(st.net)}</b></div>
+        <div class="rounded-xl bg-emerald-50 p-2.5"><div class="text-[11px] text-emerald-700">توفيرك</div><b class="num text-[16px] text-emerald-700">${moneyTxt(st.save)}</b></div>
       </div>
       <ul class="divide-y divide-slate-100 rounded-2xl ring-1 ring-slate-200 px-3 max-h-[45vh] overflow-y-auto">${st.items.map(({ b, q }) => `<li class="py-2.5 flex items-center gap-2 text-[13px]">
         <div class="flex-1 min-w-0"><b class="block text-slate-900 truncate">${esc(b.Book_Name)}</b><span class="text-[11.5px] text-slate-500">${esc(b.Subject || "")} · ${esc(gradeShort(b.Grade || ""))} · ×${q}</span></div>
