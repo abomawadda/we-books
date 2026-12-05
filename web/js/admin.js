@@ -3570,7 +3570,7 @@ function allocTable() {
   return UI.table([
     { t: "الكتاب", v: i => `<b>${esc(bookName(b, i.Book_ID))}</b>${carriedTag(i)}${bookSub(b, i.Book_ID)}` },
     { t: "الموظف", v: i => `${esc(empName(e, i.Emp_ID))} <span class="text-slate-400 text-xs">(${esc(i.Emp_ID)})</span>` },
-    { t: "وقت الحجز", cls: "num", v: i => `<span dir="ltr" class="text-xs">${esc(i.Priority_Timestamp)}</span>${n(i.Tranche_No) > 1 ? ` <span class="pill pill-gray">ش${esc(i.Tranche_No)}</span>` : ""}${i.Carried_From_Item_ID ? ` <span class="pill pill-blue">مُرحَّل</span>` : ""}` },
+    { t: "وقت الحجز", cls: "num", v: i => `<span dir="ltr" class="text-xs font-semibold text-slate-600">${esc(dt(i.Priority_Timestamp))}</span>${n(i.Tranche_No) > 1 ? ` <span class="pill pill-gray">ش${esc(i.Tranche_No)}</span>` : ""}${i.Carried_From_Item_ID ? ` <span class="pill pill-blue">مُرحَّل</span>` : ""}` },
     { t: "محجوز", cls: "num", v: i => fmt(i.Requested_Qty) }, { t: "مخصص", cls: "num", v: i => `<b class="text-brand-800">${fmt(i.Allocated_Qty)}</b>` }, { t: "مُسلَّم", cls: "num", v: i => fmt(i.Delivered_Qty) },
     { t: "الحالة", v: i => pill(i.Allocation_Status) + (i.Unallocated_Reason ? `<div class="text-[11px] text-slate-400 mt-1">${esc(i.Unallocated_Reason)}</div>` : "") + (isTrue(i.Is_Manual_Exception) ? `<div class="mt-1">${pill("", "استثناء: " + i.Exception_Reason, "blue")}</div>` : "") },
     { t: "", actions: true, v: i => can("MANUAL_ALLOCATION_OVERRIDE") ? `<button class="act-ic act-ic-edit" data-act="override" data-id="${esc(i.Res_Item_ID)}" title="تعديل التخصيص يدوياً" aria-label="تعديل التخصيص يدوياً">${ic("pencil")}</button>` : "" }
@@ -4205,7 +4205,7 @@ on("resEdit", empId => {
     method: h.Payment_Method_Selected || "INSTALLMENT", count: n(h.Installment_Count) || n(st.DEFAULT_INSTALLMENT_COUNT) || 2,
     downType: h.Down_Payment_Type || "PERCENTAGE", down: h.Down_Payment_Input !== undefined && h.Down_Payment_Input !== "" ? n(h.Down_Payment_Input) : n(st.MIN_DOWN_PAYMENT_PCT) || 20 };
   const { e } = maps(), emp = e[empId] || {};
-  Ed.m = UI.open(`<div id="edBody">${edBody()}</div>`, { title: (h.Res_ID ? "تعديل حجز " : "حجز جديد لـ ") + esc(emp.Full_Name || empId), sub: `<span class="num">${esc(empId)}</span> · ${esc(emp.Department || "")} · ${esc(phaseObj().Phase_Name || "")}`, wide: true,
+  Ed.m = UI.open(`<div id="edBody">${edBody()}</div>`, { title: (h.Res_ID ? "تعديل حجز " : "حجز جديد لـ ") + (emp.Full_Name || empId), sub: [empId, emp.Department, phaseObj().Phase_Name].filter(Boolean).join(" · "), wide: true,
     footer: `<div class="flex flex-wrap items-center justify-between gap-3"><div id="edTotal" class="text-sm"></div><button class="btn btn-primary" data-act="edSave">${ic("check")} حفظ الحجز</button></div>` });
   edTotals();
 });
@@ -4285,7 +4285,7 @@ function itemChildLabel(kids, book, item) {
   return kids.filter(k => !k.rel && k.grade === grade).map(k => k.label).filter(Boolean).join(" و");
 }
 on("empProfile", id => { Q.epTab = Q.epTab || "info"; Q.epId = id; const e = maps().e[id] || {};
-  Q.epM = UI.open(`<div id="epBody">${epBody(id)}</div>`, { title: esc(e.Full_Name || id), sub: `<span class="num">${esc(id)}</span>${e.Department ? " · " + esc(e.Department) : ""}${e.Job_Title ? " · " + esc(e.Job_Title) : ""}`, wide: true }); });
+  Q.epM = UI.open(`<div id="epBody">${epBody(id)}</div>`, { title: e.Full_Name || id, sub: [id, e.Department, e.Job_Title].filter(Boolean).join(" · "), wide: true }); });
 on("epTab", t => { Q.epTab = t; const el = $("#epBody"); if (el) el.innerHTML = epBody(Q.epId); });
 function epBody(id) {
   const d = A(), { b } = maps(), e = maps().e[id] || {}, ph = by(d.phases, "Phase_ID");

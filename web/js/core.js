@@ -203,8 +203,9 @@ const UI = {
   kpi(label, value, opts) {
     opts = opts || {};
     const tones = { brand: "bg-brand-50 text-brand-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", red: "bg-rose-50 text-rose-600", blue: "bg-sky-50 text-sky-600", gray: "bg-slate-100 text-slate-500" };
+    const tone = opts.tone || "brand";
     const tag = opts.href ? `a href="#${opts.href}"` : "div", closeTag = opts.href ? "a" : "div";
-    return `<${tag} class="kpi">
+    return `<${tag} class="kpi" data-tone="${esc(tone)}">
       <div class="flex items-start justify-between gap-2"><div class="text-[12.5px] font-semibold text-slate-500 leading-snug">${esc(label)}</div>
       <div class="kpi-ic w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${tones[opts.tone || "brand"]}">${ic(opts.icon || "chart-column")}</div></div>
       <div class="mt-2.5 flex items-baseline justify-between gap-2"><div class="kpi-val text-[22px] font-bold text-slate-900 num leading-tight">${value}</div>${opts.href ? `<span class="kpi-arrow text-brand-500">${ic("chevron-left", "!w-4 !h-4")}</span>` : ""}</div>
