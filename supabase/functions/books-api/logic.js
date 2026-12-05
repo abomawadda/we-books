@@ -1348,7 +1348,7 @@ const OperationsEngine = {
       if (hide) map[pid] = { hidden: true, revealedAt: "", by: Util.actor(session), at: Util.now() }; else delete map[pid];
       this.upsertSettingRow_(session, "HIDE_PRICES_PHASES", JSON.stringify(map), "JSON", "مراحل أسعارها مخفية عن العضو حتى إصدار الفاتورة النهائية");
       DB_Engine.logAudit(session.userId, session.role, "Pricing", hide ? "HIDE_PHASE_PRICES" : "SHOW_PHASE_PRICES", pid, null, map[pid] || null);
-      return { success: true, message: hide ? "الأسعار مخفية عن الأعضاء في «" + ph.Phase_Name + "» — هتظهر لهم بعد التوزيع وإصدار الفاتورة النهائية." : "الأسعار ظاهرة للأعضاء في «" + ph.Phase_Name + "»." };
+      return { success: true, message: hide ? "الأسعار مخفية عن الأعضاء في «" + ph.Phase_Name + "» — يمكنك إظهارها في أي وقت، وستظهر تلقائياً عند إصدار الفواتير." : "الأسعار ظاهرة للأعضاء الآن في «" + ph.Phase_Name + "» — يمكنك إخفاؤها مجدداً في أي وقت." };
     });
   },
   /** إصدار الفاتورة النهائية: بعد التوزيع فقط — يعيد حساب الفواتير بالأسعار الحالية ثم يُظهر الأسعار للعضو */
@@ -3651,11 +3651,27 @@ const OperationsEngine = {
 
       DB_Engine.overwriteTableData(S.RES_ITEMS, all);
       this.syncEmployeeInvoicesForPhase_(phaseId);
+      let autoRevealed = false;
+      const pid = Util.str(phase.Phase_ID);
+      if (this.isPriceHidden_(pid) && DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Phase_ID) === pid)) {
+        const map = this.hiddenPricePhases_(), nowRev = Util.now();
+        map[pid] = Object.assign({ hidden: true }, map[pid] || {}, { revealedAt: nowRev, revealedBy: Util.actor(session) });
+        this.upsertSettingRow_(session, "HIDE_PRICES_PHASES", JSON.stringify(map), "JSON", "مراحل أسعارها مخفية عن العضو حتى إصدار الفاتورة النهائية");
+        try {
+          const list = this.announcements_().filter(a => a.id !== "REV-" + pid);
+          const d14 = new Date(Date.now() + 14 * 86400000);
+          const until = d14.getFullYear() + "-" + String(d14.getMonth() + 1).padStart(2, "0") + "-" + String(d14.getDate()).padStart(2, "0");
+          list.unshift({ id: "REV-" + pid, title: "🧾 صدرت الفاتورة النهائية لمرحلة «" + phase.Phase_Name + "»", body: "انتهى التوزيع وأصبحت أسعار كتبك وتفاصيل فاتورتك النهائية ظاهرة الآن في «حجوزاتي» و«مدفوعاتي».", tone: "green", phaseId: pid, until: until, pinned: true, at: nowRev, by: Util.actor(session) });
+          this.upsertSettingRow_(session, "ANNOUNCEMENTS", JSON.stringify(list.slice(0, 30)), "JSON", "إعلانات المنظومة للموظفين");
+        } catch (e) {}
+        DB_Engine.logAudit(session.userId, session.role, "Pricing", "AUTO_REVEAL_ON_INVOICE", pid, null, stats);
+        autoRevealed = true;
+      }
       if (["Ordered", "Receiving", "Closed"].indexOf(phase.Phase_Status) !== -1) {
         DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", phase.Phase_ID, { Phase_Status: "Delivering", Delivery_Start_Date: phase.Delivery_Start_Date || Util.today(), Manual_Override: false });
       }
       DB_Engine.logAudit(session.userId, session.role, "Allocation", "RUN_FIFO", phaseId, null, stats);
-      return { success: true, message: "تم التوزيع بالأسبقية: مكتمل " + stats.full + " | جزئي " + stats.partial + " | انتظار " + stats.waiting + ". وتم تحديث فواتير الموظفين." };
+      return { success: true, autoRevealed: autoRevealed, message: "تم التوزيع بالأسبقية: مكتمل " + stats.full + " | جزئي " + stats.partial + " | انتظار " + stats.waiting + ". وتم إصدار فواتير الموظفين" + (autoRevealed ? " وإظهار الأسعار للأعضاء تلقائياً." : ".") };
     });
   },
 
