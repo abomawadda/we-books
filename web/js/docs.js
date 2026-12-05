@@ -82,6 +82,13 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   title() { return (APP && APP.title) || "مبادرة الكتب الخارجية"; },
   money(v) { const x = Math.round(n(v) * 100) / 100; return x.toLocaleString("en-US", { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }); },
   date(v) { const s = String(v || ""); return s ? s.slice(0, 10) : new Date().toISOString().slice(0, 10); },
+  dateTime(v) {
+    if (!v) return "—";
+    const d = new Date(v);
+    if (isNaN(d.getTime())) { const s = String(v).replace("T", " "); return s.slice(0, 16) || "—"; }
+    const p = x => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  },
   now() { const d = new Date(), p = x => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
   /** المبلغ بالحروف (جنيه مصري) */
   words(v) {
@@ -121,9 +128,9 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   shortGrade(v) { const ORD = { "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4, "الخامس": 5, "السادس": 6 }; let t = String(v || "").replace(/^الصف\s+/, "");
     Object.keys(ORD).forEach(k => { t = t.replace(new RegExp("^" + k + "\\s+"), ORD[k] + " "); }); return t.replace(/\s+ال(ابتدائي|إعدادي|ثانوي)/, " $1"); },
   /** أعمدة الكتاب بلا تكرار: الكود | الناشر | المادة · الجزء · الصف (+ المستفيد) */
-  bookCells(l, ben) {
+  bookCells(l, ben, noGrade) {
     const b = Doc.bk(l.code), pub = l.publisher || b.Publisher, subj = l.subject || b.Subject;
-    const parts = [subj, b.Book_Part, Doc.shortGrade(l.grade || b.Grade)].filter(Boolean);
+    const parts = [subj, b.Book_Part, noGrade ? "" : Doc.shortGrade(l.grade || b.Grade)].filter(Boolean);
     const info = pub || subj ? parts.map(v => `<bdi>${esc(v)}</bdi>`).join("<i>·</i>") : esc(l.name);
     return `<td class="code num">${esc(l.code)}</td><td class="bk"><b>${esc(pub || "—")}</b></td><td class="info">${info}${ben && l.ben ? `<div class="ben">لـ ${esc(l.ben)}</div>` : ""}</td>`;
   },
@@ -144,7 +151,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   sumStrip(items, words) {
     return `<div class="strip">${items.map(([l, v, k]) => `<div class="${k || ""}"><span>${esc(l)}</span><b class="num">${Doc.money(v)}</b></div>`).join("")}</div>${words ? `<div class="strip-w">${words}</div>` : ""}`;
   },
-  /** طلب حجز: d = {no,date,phase,status,emp:{name,id,dept,mobile},lines:[{code,name,grade,ben,qty,cover,price}],plan:{method,down,count,per,last}} */
+  /** طلب حجز: d = {no,date,phase,status,emp:{name,id,dept,mobile},lines:[{code,name,grade,ben,qty,cover,price,ts}],plan:{method,down,count,per,last}} */
   reservation(d) {
     // التجميع: حسب الابن وصفه (l.grp) إن وُجد، وإلا حسب المستفيد
     const gk = l => l.grp !== undefined ? l.grp : (l.ben || "");
@@ -155,12 +162,13 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     let i = 0;
     const hideP = typeof priceMasked === "function" && priceMasked();
     const sub = k => { const g = groups[k], c = g.reduce((a, l) => a + l.qty, 0), v = g.reduce((a, l) => a + l.qty * n(l.price), 0); return `<span style="float:left">${booksWord(c).replace(/^(\d+)/, '<span class="num">$1</span>')}${hideP ? "" : ` · <span class="num">${Doc.money(v)}</span> ج.م`}</span>`; };
-    const rows = keys.map(k => `${byGrp ? `<tr class="grp"><td colspan="8">${esc(k)}${sub(k)}</td></tr>` : keys.length > 1 || k ? `<tr class="grp"><td colspan="8">${k ? "لـ " + esc(k) : "للعضو وأبنائه"}</td></tr>` : ""}${groups[k].map(l => `<tr><td class="c num">${++i}</td>${Doc.bookCells(l)}<td class="c num">${l.qty}</td><td class="l num"><span class="sub">${hideP ? "—" : Doc.money(l.cover)}</span></td><td class="l num">${hideP ? "بعد التوزيع" : Doc.money(l.price)}</td><td class="l num"><b>${hideP ? "—" : Doc.money(l.qty * n(l.price))}</b></td></tr>`).join("")}`).join("");
+    const rows = keys.map(k => `${byGrp ? `<tr class="grp"><td colspan="9">${esc(k)}${sub(k)}</td></tr>` : keys.length > 1 || k ? `<tr class="grp"><td colspan="9">${k ? "لـ " + esc(k) : "للعضو وأبنائه"}</td></tr>` : ""}${groups[k].map(l => `<tr><td class="c num">${++i}</td>${Doc.bookCells(l, false, byGrp)}<td class="c num sub" style="font-size:.8em">${esc(Doc.dateTime(l.ts))}</td><td class="c num">${l.qty}</td><td class="l num"><span class="sub">${hideP ? "—" : Doc.money(l.cover)}</span></td><td class="l num">${hideP ? "بعد التوزيع" : Doc.money(l.price)}</td><td class="l num"><b>${hideP ? "—" : Doc.money(l.qty * n(l.price))}</b></td></tr>`).join("")}`).join("");
+    const resHead = `<th class="c" style="width:10%">الكود</th><th style="width:16%">الناشر</th><th>${byGrp ? "المادة" : "المادة والصف"}</th><th class="c" style="width:16%">التاريخ والوقت</th>`;
     const p = d.plan || {};
     return Doc.page(`${Doc.head(d.title || "طلب حجز كتب", d.no, `<div style="margin-top:1mm"><span class="badge ${d.status === "مؤكد" ? "g" : "a"}">${esc(d.status || "")}</span></div>`)}
       <div class="meta"><div class="box"><h4>بيانات العضو</h4>${Doc.kv("الاسم", esc(d.emp.name))}${Doc.kv("الرقم الوظيفي", `<span class="num">${esc(d.emp.id)}</span>`)}${d.emp.dept ? Doc.kv("جهة العمل", esc(d.emp.dept)) : ""}${d.emp.mobile ? Doc.kv("الموبايل", `<span class="num">${esc(d.emp.mobile)}</span>`) : ""}</div>
         <div class="box"><h4>بيانات الطلب</h4>${Doc.kv("المرحلة", esc(d.phase))}${Doc.kv("تاريخ الطلب", `<span class="num">${esc(Doc.date(d.date))}</span>`)}${Doc.kv("عدد الكتب", `<span class="num">${cnt}</span>`)}${Doc.kv("طريقة السداد", esc(Doc.methodAr(p.method)))}</div></div>
-      <table><thead><tr><th class="c" style="width:5%">#</th>${Doc.bookHead}<th class="c" style="width:6%">العدد</th><th class="l" style="width:10%">قبل الخصم</th><th class="l" style="width:10%">سعرك</th><th class="l" style="width:11%">القيمة</th></tr></thead><tbody>${rows}</tbody></table>
+      <table><thead><tr><th class="c" style="width:4%">#</th>${resHead}<th class="c" style="width:5%">العدد</th><th class="l" style="width:9%">قبل الخصم</th><th class="l" style="width:9%">سعرك</th><th class="l" style="width:11%">القيمة</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tot"><div>
         <div class="note">${d.note ? d.note : `• الأسعار بعد خصم العاملين، ويُحتسب التوزيع حسب وقت حجز كل كتاب.<br>• هذا طلب حجز وليس فاتورة؛ تصدر الفاتورة عند جاهزية الكتب للتسليم.`}</div></div>
         <div class="sum">${hideP ? `<div class="kv big"><span>الأسعار</span><b>تظهر في الفاتورة النهائية بعد التوزيع</b></div>` : `${Doc.kv("قبل الخصم", `<span class="num sub">${Doc.money(cover)}</span>`)}<div class="kv save"><span>توفيرك</span><b class="num">${Doc.money(cover - net)}</b></div><div class="kv big"><span>الإجمالي (ج.م)</span><b class="num">${Doc.money(net)}</b></div>`}</div></div>

@@ -489,7 +489,7 @@ on("printPerson", key => {
   const grp = key.startsWith("grp:"), names = [...new Set(its.map(i => personOf(i, bm[i.Book_ID] || {}).name))];
   const pr = grp ? { label: key === "grp:kids" ? "ولادك" : "عيلتك", name: names.join(" و") } : personOf(its[0], bm[its[0].Book_ID] || {}), billedQ = i => Math.max(0, Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)) - n(i.Returned_Qty));
   const anyBilled = its.some(i => billedQ(i) > 0);
-  const lines = its.map(i => { const b = bm[i.Book_ID] || {}; return { ben: grp ? personOf(i, b).name : i.Beneficiary, code: i.Book_ID, name: b.Book_Name || i.Book_ID, grade: b.Grade, qty: anyBilled ? billedQ(i) : n(i.Requested_Qty), cover: n(i.Unit_Cover_Price) || n(b.Cover_Price), price: n(i.Unit_Emp_Price) || n(b.Emp_Selling_Price) }; }).filter(l => l.qty > 0);
+  const lines = its.map(i => { const b = bm[i.Book_ID] || {}; return { ben: grp ? personOf(i, b).name : i.Beneficiary, code: i.Book_ID, name: b.Book_Name || i.Book_ID, grade: b.Grade, qty: anyBilled ? billedQ(i) : n(i.Requested_Qty), cover: n(i.Unit_Cover_Price) || n(b.Cover_Price), price: n(i.Unit_Emp_Price) || n(b.Emp_Selling_Price), ts: i.Priority_Timestamp || "" }; }).filter(l => l.qty > 0);
   const phases = [...new Set(its.map(i => i.Phase_ID))].map(id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id).join(" + ");
   const who = `${pr.label} ${pr.name}`;
   const e = { name: APP.user.fullName, id: APP.user.empId, dept: APP.user.department || "", mobile: APP.user.mobile || "" };
@@ -708,7 +708,7 @@ on("printLeftoverE", () => {
   const next = ((r.phases || []).find(p => p.Phase_Status === "Open") || {}).Phase_Name || "المرحلة التالية";
   Doc.show("طلب الحجز بالمتبقي", Doc.reservation({ title: "طلب حجز بالمتبقي", no: (APP.user.empId || "") + "-REM", date: new Date().toISOString(), phase: next, status: "متبقي",
     emp: { name: APP.user.fullName, id: APP.user.empId, dept: APP.user.department || "", mobile: APP.user.mobile || "" },
-    lines: lo.map(i => { const b = bm[i.Book_ID] || {}; return { code: i.Book_ID, name: b.Book_Name, grade: b.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: b.Cover_Price, price: b.Emp_Selling_Price }; }),
+    lines: lo.map(i => { const b = bm[i.Book_ID] || {}; return { code: i.Book_ID, name: b.Book_Name, grade: b.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: b.Cover_Price, price: b.Emp_Selling_Price, ts: i.Priority_Timestamp || "" }; }),
     note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بوقت الحجز الأصلي.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
     plan: { method: "", down: 0, count: 0, per: 0 } }), { file: "طلب-المتبقي-" + (APP.user.empId || "") });
 });
