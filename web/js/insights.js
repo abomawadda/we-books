@@ -138,7 +138,7 @@ function pplBody() {
     if (PPL.skipped.error) return UI.empty("circle-alert", PPL.skipped.error);
     const s = PPL.skipped.rows, q = PPL.q.trim(), rows = q ? s.filter(r => (r.name + " " + r.job_id + " " + r.workplace).includes(q)) : s;
     const cnt = {}; s.forEach(r => { cnt[r.missing] = (cnt[r.missing] || 0) + 1; });
-    return `<div class="rounded-2xl bg-sky-50 ring-1 ring-sky-100 text-sky-900 p-3 text-[13px] mb-3 flex gap-2">${ic("info", "mt-0.5")}<span>هؤلاء أعضاء في MyNekaba لا يستطيعون الدخول للمبادرة لأن بياناتهم ناقصة هناك. أكمل الناقص في MyNekaba وستضيفهم المزامنة الليلية تلقائياً (أو اضغط «مزامنة الآن»).
+    return `<div class="rounded-2xl bg-sky-50 ring-1 ring-sky-100 text-sky-900 p-3 text-[13px] mb-3 flex gap-2">${ic("info", "mt-0.5")}<span>هؤلاء أعضاء في قاعدة بيانات النقابة (Supabase) لا يستطيعون الدخول للمبادرة لأن بياناتهم ناقصة هناك. أكمل الناقص وستضيفهم المزامنة الليلية تلقائياً (أو اضغط «مزامنة الآن»).
       ${PPL.skipped.at ? `<span class="block text-[11.5px] text-sky-700 num mt-1">آخر مزامنة: ${esc(dt(PPL.skipped.at))}</span>` : ""}</span></div>
       <div class="flex flex-wrap gap-2 mb-3">${Object.keys(cnt).map(k => `<span class="rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200 px-3 py-1 text-[12.5px] font-semibold">ينقصه ${esc(k)}: <b class="num">${fmt(cnt[k])}</b></span>`).join("")}</div>`
       + UI.table([{ t: "العضو", v: r => `<b>${esc(r.name || "—")}</b><div class="text-[11px] text-slate-400 num">${esc(r.job_id || "")}</div>` }, { t: "جهة العمل", v: r => esc(r.workplace || "") }, { t: "الناقص", v: r => `<span class="text-amber-700 font-semibold">${esc(r.missing)}</span>` }], rows, { empty: "لا أحد — كل الأعضاء بياناتهم مكتملة 🎉", emptyIcon: "users" });
@@ -167,7 +167,7 @@ async function loadSkipped() {
 }
 Router.add("/a/people", view => {
   const nb = nonBookers(), nbKids = nb.filter(e => empKids(e).length > 0).length;
-  view.innerHTML = UI.pageHead("متابعة الأعضاء", "من لم يحجز بعد (للتذكير)، ومن لا يستطيع الدخول لنقص بياناته في MyNekaba", `${syncBtn("btn-sm")}<button class="btn btn-outline btn-sm" data-act="pplCsv">${ic("file-spreadsheet")} Excel</button>`)
+  view.innerHTML = UI.pageHead("متابعة الأعضاء", "من لم يحجز بعد (للتذكير)، ومن لا يستطيع الدخول لنقص بياناته في قاعدة بيانات النقابة (Supabase)", `${syncBtn("btn-sm")}<button class="btn btn-outline btn-sm" data-act="pplCsv">${ic("file-spreadsheet")} Excel</button>`)
   + `<div class="card p-3 mb-3 flex flex-wrap items-center gap-2">
       <button class="btn btn-sm ${PPL.tab === "none" ? "btn-primary" : "btn-outline"}" data-act="pplTab" data-id="none">${ic("user-x")} لم يحجزوا <span class="num">(${fmt(nb.length)})</span></button>
       <button class="btn btn-sm ${PPL.tab === "kids" ? "btn-primary" : "btn-outline"}" data-act="pplTab" data-id="kids">${ic("sparkles")} سجّلوا أبناءهم ولم يحجزوا <span class="num">(${fmt(nbKids)})</span></button>
