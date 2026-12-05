@@ -117,6 +117,10 @@ async function verify(token: string) {
   if (t.s && t.s.userType === 'ADMIN') {
     const [u] = await sql`select data->>'Is_Active' as a, data->>'Role' as r from books.records where tbl = '02_Users_Roles' and data->>'User_ID' = ${String(t.s.userId)} limit 1`;
     if (!u || String(u.a).toLowerCase() !== 'true' || u.r !== t.s.role) return null;
+  } else if (t.s && t.s.userType === 'EMPLOYEE') {
+    const [e] = await sql`select data->>'Employment_Status' as es, data->>'Member_State' as ms from books.records where tbl = '03_Employees' and data->>'Emp_ID' = ${String(t.s.empId)} limit 1`;
+    const st = `${e?.es || ''} ${e?.ms || ''}`;
+    if (!e || /موقوف|وفاة|متوفى/.test(st)) return null;
   }
   return t.s;
 }
@@ -208,9 +212,10 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
   const rt = await runtime();
   if (action === 'LOGOUT') return { success: true };
   // المهمة اليومية (pg_cron): محمية بمفتاح في books.config لا يعرفه إلا قاعدة البيانات
+  const safeEq = (a: string, b: string) => { const ba = Buffer.from(a), bb = Buffer.from(b); return ba.length === bb.length && timingSafeEqual(ba, bb); };
   if (action === 'DAILY_JOB') {
     const k = await sql`select value from books.config where key = 'cron_key'`;
-    if (!k.length || !payload || typeof payload.key !== 'string' || payload.key !== k[0].value) return { success: false, message: 'غير مصرح.' };
+    if (!k.length || !payload || typeof payload.key !== 'string' || !safeEq(payload.key, String(k[0].value))) return { success: false, message: 'غير مصرح.' };
     try { await rt.run(store, 'DAILY_JOB', (g: any) => { g.dailyMaintenanceJob(); return { success: true }; }); }
     catch (e) { await logJob('DAILY_JOB', false, String(e?.message || e)); throw e; }
     await logJob('DAILY_JOB', true, 'تم');
@@ -219,7 +224,7 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
   // مزامنة الأعضاء: من الجدولة الليلية (مفتاح cron) أو يدوياً من حساب Admin
   if (action === 'SYNC_MEMBERS') {
     const k = await sql`select value from books.config where key = 'cron_key'`;
-    const byCron = k.length && payload && typeof payload.key === 'string' && payload.key === k[0].value;
+    const byCron = k.length && payload && typeof payload.key === 'string' && safeEq(payload.key, String(k[0].value));
     const s: any = byCron ? null : await verify(token);
     if (!byCron && !(s && s.userType === 'ADMIN' && s.role === 'Admin')) return { success: false, message: 'هذه العملية لمدير المنظومة فقط.' };
     try { const r = await syncMembers(); await logJob('SYNC_MEMBERS', true, r.message); return r; }
@@ -255,6 +260,9 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     if (!m) return { success: false, message: 'صيغة الصورة غير مدعومة.' };
     const ext = m[1] === 'jpeg' ? 'jpg' : 'webp', obj = objOf(ext), bytes = Buffer.from(m[2], 'base64');
     if (bytes.length > 350 * 1024) return { success: false, message: 'حجم الصورة كبير (الحد 350 ك.ب).' };
+    const isJpg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp = bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP';
+    if ((ext === 'jpg' && !isJpg) || (ext === 'webp' && !isWebp)) return { success: false, message: 'محتوى الملف ليس صورة صالحة.' };
     const up = await fetch(obj, { method: 'POST', headers: { Authorization: `Bearer ${key}`, apikey: key, 'Content-Type': 'image/' + m[1], 'x-upsert': 'true', 'Cache-Control': 'max-age=31536000' }, body: bytes });
     if (!up.ok) { console.error('cover upload', up.status, await up.text()); return { success: false, message: 'تعذر رفع الصورة. حاول مرة أخرى.' }; }
     await del(ext === 'jpg' ? 'webp' : 'jpg'); // صورة واحدة لكل كتاب
@@ -345,7 +353,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   await ready;
   if (req.method === 'GET' && new URL(req.url).searchParams.has('health')) { const h = await health(); return reply(h, h.success ? 200 : 503); }
-  if (req.method !== 'POST') return reply({ success: true, service: 'we-books', version: (await runtime()).E.SYSTEM_CONFIG.VERSION, db: dbMode });
+  if (req.method !== 'POST') return reply({ success: true, service: 'we-books', version: (await runtime()).E.SYSTEM_CONFIG.VERSION });
   const ip = (req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',').pop() || '').trim();
   let body: any;
   try { body = JSON.parse(await req.text()); } catch { return reply({ success: false, message: 'طلب غير صالح.' }, 400); }
