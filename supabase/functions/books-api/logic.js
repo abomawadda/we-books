@@ -1237,8 +1237,9 @@ const OperationsEngine = {
     const S = this.S(), lists = SYSTEM_CONFIG.CATALOG, grades = this.gradesList_();
     Util.require(Array.isArray(kids) && kids.length <= 12, "الحد الأقصى 12 (أبناء وأقارب).");
     // rel = صلة القرابة لقريب (كتبه تُسجَّل باسمه كمستفيد)، وفارغة لأبناء الموظف
-    const clean = kids.map(k => ({ name: Util.str(k.name).replace(/[|<>—]/g, " ").slice(0, 30), gender: k.gender === "g" ? "g" : "b",
-      grade: Util.str(k.grade), type: Util.str(k.type), track: Util.str(k.track).slice(0, 40), rel: Util.str(k.rel).replace(/[|<>—]/g, " ").slice(0, 20) }));
+    const clean = kids.map(k => { const o = { name: Util.str(k.name).replace(/[|<>—]/g, " ").slice(0, 30), gender: k.gender === "g" ? "g" : "b",
+      grade: Util.str(k.grade), type: Util.str(k.type), track: Util.str(k.track).slice(0, 40), rel: Util.str(k.rel).replace(/[|<>—]/g, " ").slice(0, 20) };
+      if (k.coreId && !o.rel) o.coreId = Util.str(k.coreId).slice(0, 40); return o; });
     clean.forEach((k, i) => Util.require(!k.rel || k.name, "اكتب اسم القريب رقم " + (i + 1) + "."));
     clean.forEach((k, i) => { Util.require(grades.some(g => g.label === k.grade), "اختر صف الابن رقم " + (i + 1) + "."); Util.require(!k.type || lists.SCHOOL_TYPES.indexOf(k.type) !== -1, "نوع مدرسة غير صحيح."); });
     const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(e => Util.str(e.Emp_ID) === Util.str(empId));
@@ -3143,7 +3144,8 @@ const OperationsEngine = {
         grade: Util.str(k && k.grade).slice(0, 40),
         type: Util.str((k && (k.type || k.schoolType)) || "").slice(0, 30),
         track: Util.str(k && k.track).slice(0, 40),
-        rel: Util.str(k && k.rel).replace(/[|<>—]/g, " ").slice(0, 30)
+        rel: Util.str(k && k.rel).replace(/[|<>—]/g, " ").slice(0, 30),
+        coreId: (k && k.coreId && !Util.str(k.rel)) ? Util.str(k.coreId).slice(0, 40) : ""
       })).filter(k => k.name || k.grade);
       DB_Engine.updateRecordByPK(S.EMPLOYEES, "Emp_ID", id, { Kids_JSON: JSON.stringify({ y: this.schoolYear_(), kids: clean }), Updated_At: Util.now() });
       DB_Engine.logAudit(session.userId, session.role, "Employees", "SAVE_EMPLOYEE_FAMILY", id, { count: this.kidsOf_(emp).length }, { count: clean.length });
