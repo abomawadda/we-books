@@ -3887,9 +3887,14 @@ on("printInvA", id => { const d = invoiceData(id); if (d) Doc.show("فاتورة
 on("printResA", empId => {
   const d = A(), h = d.resHeaders.find(x => x.Phase_ID === APP.phaseId && x.Emp_ID === empId); if (!h) return toast("لا حجز لهذا الموظف في المرحلة", "info");
   const { e, b } = maps(), emp = e[empId] || {}, lines = resLines(empId);
+  const tsMap = {};
+  d.resItems.filter(x => x.Res_ID === h.Res_ID && !String(x.Allocation_Status).startsWith("Cancelled") && x.Allocation_Status !== "Carried_Forward").forEach(x => {
+    const k = x.Book_ID + SEP + (x.Beneficiary || ""), t = x.Priority_Timestamp || "";
+    if (t && (!tsMap[k] || t < tsMap[k])) tsMap[k] = t;
+  });
   Doc.show("طلب حجز " + h.Res_ID, Doc.reservation({ no: h.Res_ID, date: h.Created_At, phase: phaseObj().Phase_Name, status: h.Res_Status === "Cancelled" ? "ملغي" : "مؤكد",
     emp: { name: emp.Full_Name || empId, id: empId, dept: emp.Department, mobile: emp.Mobile },
-    lines: Object.entries(lines).map(([k, q]) => { const bk = b[k.split(SEP)[0]] || {}; return { code: bk.Book_ID || k.split(SEP)[0], name: bk.Book_Name, grade: bk.Grade, ben: k.split(SEP)[1], qty: q, cover: bk.Cover_Price, price: bk.Emp_Selling_Price }; }),
+    lines: Object.entries(lines).map(([k, q]) => { const bk = b[k.split(SEP)[0]] || {}; return { code: bk.Book_ID || k.split(SEP)[0], name: bk.Book_Name, grade: bk.Grade, ben: k.split(SEP)[1], qty: q, cover: bk.Cover_Price, price: bk.Emp_Selling_Price, ts: tsMap[k] || "" }; }),
     plan: { method: h.Payment_Method_Selected, down: h.Calculated_Down_Payment, count: n(h.Installment_Count), per: h.Installment_Value } }), { file: h.Res_ID, ref: h.Res_ID });
 });
 /** أوامر التوريد للمكتبات (A4، صفحة لكل مكتبة) */

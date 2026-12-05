@@ -1954,6 +1954,9 @@ on("printRes", () => {
   const r = APP.emp, bm = Emp.bookMap(), h = r.myReservations.find(x => x.Phase_ID === APP.phaseId) || {};
   const lines = cartLines();
   if (!lines.length) return toast("السلة فاضية", "info");
+  const tsMap = {};
+  Emp.activeItems().forEach(i => { const k = ck(i.Book_ID, i.Beneficiary || ""), t = i.Priority_Timestamp || ""; if (t && (!tsMap[k] || t < tsMap[k])) tsMap[k] = t; });
+  lines.forEach(l => { l.ts = tsMap[l.key] || ""; });
   // تقسيم الطلب حسب الابن وصفه
   resGroups(lines).forEach((g, gi) => g.lines.forEach(l => { l.grp = g.emoji + " " + g.title + (g.sub ? " — " + g.sub : ""); l._g = gi; }));
   lines.sort((a, b) => a._g - b._g);

@@ -537,7 +537,7 @@ on("printLeftover", id => {
   const next = (d.phases.find(p => p.Phase_Status === "Open") || {}).Phase_Name || "المرحلة التالية";
   Doc.show("طلب بالمتبقي " + id, Doc.reservation({ title: "طلب حجز بالمتبقي", no: id + "-REM", date: new Date().toISOString(), phase: next, status: "متبقي",
     emp: { name: emp.Full_Name || id, id, dept: emp.Department, mobile: emp.Mobile },
-    lines: lo.map(i => { const bk = b[i.Book_ID] || {}; return { code: i.Book_ID, name: bk.Book_Name, grade: bk.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: bk.Cover_Price, price: bk.Emp_Selling_Price }; }),
+    lines: lo.map(i => { const bk = b[i.Book_ID] || {}; return { code: i.Book_ID, name: bk.Book_Name, grade: bk.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: bk.Cover_Price, price: bk.Emp_Selling_Price, ts: i.Priority_Timestamp || "" }; }),
     note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بوقت الحجز الأصلي.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
     plan: { method: "", down: 0, count: 0, per: 0 } }), { file: "متبقي-" + id });
 });
