@@ -1349,9 +1349,19 @@ const wzName = (m, i) => m._temp ? gradeTitle(m.grade) : kidName(m, m._ix);
 function wzFocus(m) { Emp.filter.grade = m.grade; Emp.filter.type = m.type || ""; Emp.filter.track = m.track || ""; Emp.filter.q = ""; Emp.ben = kidBen(m); if (Emp.ben && !Emp.bens.includes(Emp.ben)) Emp.bens.push(Emp.ben); }
 const wzGo = (step, i) => { WZ.step = step; if (i !== undefined) WZ.i = i; wzSave(); if (Router.current !== "/e/wiz") Router.go("/e/wiz"); else Shell.rerender(); scrollTo({ top: 0 }); };
 
-function wzSteps() {
+function bagProgHTML() {
+  const nSub = (BAG.rows || []).length; if (!nSub) return "";
+  const nOn = BAG.rows.filter(r => r.on).length;
+  const copies = BAG.rows.reduce((a, r) => a + Object.keys(r.sel).reduce((b, id) => b + r.sel[id], 0), 0);
+  const pct = Math.round(nOn / nSub * 100);
+  return `<div class="mt-2 pt-2 border-t border-white/15">
+    <div class="flex items-center justify-between text-[11.5px] text-brand-100 mb-1"><span>تم اختيار <b class="num text-white">${nOn}</b> من <span class="num">${nSub}</span> مادة</span><span>${copies ? `<b class="num text-gold-300">${copies}</b> نسخة` : ""}</span></div>
+    <div class="h-1.5 rounded-full bg-white/15 overflow-hidden"><span class="block h-full rounded-full bg-gold-400 transition-all" style="width:${pct}%"></span></div>
+  </div>`;
+}
+function wzSteps(compact) {
   const ms = wzMembers(), steps = [["family", "العائلة"], ["member", "الكتب"], ["review", "المراجعة"], ["pay", "السداد"]], cur = steps.findIndex(s => s[0] === WZ.step);
-  return `<ol class="flex items-center gap-1.5 mb-4">${steps.map((s, k) => `<li class="flex-1"><div class="h-1.5 rounded-full ${k <= cur ? "bg-brand-600" : "bg-slate-200"}"></div><div class="text-[11px] mt-1 font-semibold ${k === cur ? "text-brand-800" : "text-slate-400"}">${s[1]}${s[0] === "member" && ms.length > 1 && WZ.step === "member" ? ` <span class="num">${WZ.i + 1}/${ms.length}</span>` : ""}</div></li>`).join("")}</ol>`;
+  return `<ol class="flex items-center gap-1.5 ${compact ? "mb-2" : "mb-4"}">${steps.map((s, k) => `<li class="flex-1"><div class="h-1.5 rounded-full ${k <= cur ? "bg-brand-600" : "bg-slate-200"}"></div><div class="text-[11px] mt-1 font-semibold ${k === cur ? "text-brand-800" : "text-slate-400"}">${s[1]}${s[0] === "member" && ms.length > 1 && WZ.step === "member" ? ` <span class="num">${WZ.i + 1}/${ms.length}</span>` : ""}</div></li>`).join("")}</ol>`;
 }
 
 const wzGuideKey = () => "wb_wz_guide_off_" + ((APP.user && APP.user.empId) || "");
@@ -1444,15 +1454,22 @@ function wzMember() {
   const ms = wzMembers(), m = ms[WZ.i]; if (!m) return wzReviewHTML();
   wzFocus(m);
   const mode = WZ.mode[WZ.i];
-  const head = `<div class="rounded-3xl p-4 mb-4 text-white flex items-center gap-3 shadow-sm" style="background:linear-gradient(135deg,#6a3aa0,#381c62)">
-    <span class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-[28px] shrink-0">${m._temp ? "📚" : kidEmoji(m)}</span>
-    <div class="flex-1 min-w-0">
-      <div class="text-[11.5px] font-bold text-gold-200 flex items-center gap-1.5"><span>📌 ${gTxt("أنت تحجز الآن لـ", "أنتِ تحجزين الآن لـ")}</span>${ms.length > 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10.5px]">${WZ.i + 1} من ${ms.length}</span>` : ""}</div>
-      <div class="font-display font-bold text-[19px] leading-tight truncate mt-0.5">${esc(wzName(m))}${m.rel ? ` <span class="text-[13px] text-brand-200">(${esc(m.rel)})</span>` : ""}</div>
-      <div class="text-[12.5px] text-brand-100">${m._temp ? "" : esc(gradeTitle(m.grade))}${m.type ? " · مدارس " + esc(m.type) : ""}${m.track ? " · " + esc(m.track) : ""}</div>
+  const mkHead = withBagProg => `<div class="sticky top-16 z-20 -mx-4 px-4 pt-2 pb-2.5 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">
+    ${wzSteps(true)}
+    <div class="rounded-2xl p-3 text-white shadow-sm" style="background:linear-gradient(135deg,#6a3aa0,#381c62)">
+      <div class="flex items-center gap-2.5">
+        <span class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-[22px] shrink-0">${m._temp ? "📚" : kidEmoji(m)}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11px] font-bold text-gold-200 flex items-center gap-1.5"><span>📌 ${gTxt("أنت تحجز الآن لـ", "أنتِ تحجزين الآن لـ")}</span>${ms.length > 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px]">${WZ.i + 1} من ${ms.length}</span>` : ""}</div>
+          <div class="font-display font-bold text-[17px] leading-tight truncate">${esc(wzName(m))}${m.rel ? ` <span class="text-[12.5px] text-brand-200">(${esc(m.rel)})</span>` : ""}</div>
+          <div class="text-[11.5px] text-brand-100 truncate">${m._temp ? "" : esc(gradeTitle(m.grade))}${m.type ? " · مدارس " + esc(m.type) : ""}${m.track ? " · " + esc(m.track) : ""}</div>
+        </div>
+        <button type="button" data-act="wzToFamily" class="text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white shrink-0">تغيير</button>
+      </div>
+      ${withBagProg ? `<div id="wzBagProg">${bagProgHTML()}</div>` : ""}
     </div>
-    <button type="button" data-act="wzToFamily" class="text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white shrink-0">تغيير</button>
   </div>`;
+  const head = mkHead(false);
   if (!mode) return head + `<h2 class="font-bold text-slate-900 text-[16px] mb-1">${gTxt(`تحب نحجز كتب ${esc(wzName(m))} إزاي؟`, `تحبي نحجز كتب ${esc(wzName(m))} إزاي؟`)}</h2>
     <p class="text-[12.5px] text-slate-500 mb-3">${gTxt("اختر الطريقة الأريح لك، أو أجّله لبعدين لو لسه معرفتش الكتب.", "اختاري الطريقة الأريح لكِ، أو أجّليه لبعدين لو لسه معرفتيش الكتب.")}</p>
     <button class="w-full text-right rounded-2xl p-4 ring-2 bg-emerald-50 ring-emerald-400 flex items-center gap-3 active:scale-[.98] transition shadow-soft" data-act="wzMode" data-id="guided">
@@ -1488,7 +1505,7 @@ function wzMember() {
     if (mode === "series") BAG.rows.forEach(r => { const o = r.opts.find(x => x.Publisher === WZ.pub[WZ.i]); if (o && !r.on) r.sel[o.Book_ID] = 1; });
   }
   BAG.inline = true;
-  return head + (BAG.rows.length ? `<div id="wzBag">${bagHTML()}</div>` : Art.empty("books", "لا توجد كتب مسعّرة لهذا الصف بعد", gTxt("تقدر تكمل لباقي الأفراد", "تقدري تكمّلي لباقي الأفراد")))
+  return mkHead(BAG.rows.length > 0) + (BAG.rows.length ? `<div id="wzBag">${bagHTML()}</div>` : Art.empty("books", "لا توجد كتب مسعّرة لهذا الصف بعد", gTxt("تقدر تكمل لباقي الأفراد", "تقدري تكمّلي لباقي الأفراد")))
     + `<div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 mt-4 grid grid-cols-[auto_1fr] gap-2 bg-slate-50/90 backdrop-blur py-2">
       <button class="btn btn-outline" data-act="wzModeReset">${ic("arrow-right")} طريقة أخرى</button>
       <button class="btn btn-primary btn-lg" data-act="wzNext">${ic("check")} إضافة للسلة والمتابعة ←</button></div>`;
@@ -1753,10 +1770,11 @@ Router.add("/e/wiz", view => {
   if (!APP.emp.activePhase || !Emp.open()) { view.innerHTML = Art.empty("calendar", "الحجز مغلق حالياً", "تابع الإشعارات لمعرفة موعد الحجز القادم"); return; }
   if (!WZ._loaded) { wzLoad(); WZ._loaded = true; }
   const body = WZ.step === "member" ? wzMember() : WZ.step === "afterMember" ? wzAfterMemberHTML() : WZ.step === "review" ? wzReviewHTML() : WZ.step === "pay" ? wzPayHTML() : wzFamily();
-  view.innerHTML = `<div class="max-w-xl mx-auto">${wzSteps()}${body}<div class="h-6"></div></div>`;
+  const topSteps = WZ.step === "member" ? "" : `<div class="sticky top-16 z-20 -mx-4 px-4 pt-2 pb-1 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">${wzSteps(true)}</div>`;
+  view.innerHTML = `<div class="max-w-xl mx-auto">${topSteps}${body}<div class="h-6"></div></div>`;
   if (WZ.step === "pay") refreshCartViews();
 });
-const bagRenderInline = () => { const el = $("#wzBag"); if (el) el.innerHTML = bagHTML(); };
+const bagRenderInline = () => { const el = $("#wzBag"); if (el) el.innerHTML = bagHTML(); const pr = $("#wzBagProg"); if (pr) pr.innerHTML = bagProgHTML(); };
 on("wizStart", () => { if (!Emp.open()) { toast("الحجز مغلق حالياً", "info"); return Router.go("/e/books"); } if (!wzLoad()) { wzClear(); if (Emp.activeItems().length) WZ.step = "review"; } Router.go("/e/wiz"); });
 on("wzHideGuide", () => { wzMarkGuideOff(); WZ.forceGuide = false; Shell.rerender(); });
 on("wzGuidePick", v => { wzMarkGuideOff(); WZ.forceGuide = false; if (v === "kids") { Shell.rerender(); KD._addRel = false; kidsEditor(false); } else if (v === "skip") { Shell.rerender(); gbOpen(); } else { Shell.rerender(); } });
