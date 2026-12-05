@@ -113,7 +113,7 @@ Router.add("/a/gap", view => {
     `<button class="btn btn-outline btn-sm" data-act="gapCsv">${ic("file-spreadsheet")} Excel</button>`)
   + `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4">
       ${UI.kpi("كتب محجوزة", fmt(rows.filter(r => r.res).length), { icon: "book-open", tone: "brand", foot: `${fmt(sum(rows, "res"))} نسخة` })}
-      ${UI.kpi("كتب بها نقص", fmt(short.length), { icon: "triangle-alert", tone: short.length ? "red" : "green", foot: `${fmt(-short.reduce((s, r) => s + r.gap, 0))} نسخة ناقصة` })}
+      ${UI.kpi("كتب بها نقص", fmt(short.length), { icon: "triangle-alert", tone: short.length ? "red" : "green", foot: `${fmt(Math.abs(short.reduce((s, r) => s + r.gap, 0)))} نسخة ناقصة` })}
       ${UI.kpi("كتب بها زيادة", fmt(over.length), { icon: "package-plus", tone: over.length ? "amber" : "green", foot: `${fmt(over.reduce((s, r) => s + r.gap, 0))} نسخة زائدة` })}
       ${UI.kpi("نسبة التسليم", (sum(rows, "res") ? Math.round(sum(rows, "dl") / sum(rows, "res") * 100) : 0) + "%", { icon: "package-check", tone: "green", pct: sum(rows, "res") ? sum(rows, "dl") / sum(rows, "res") * 100 : 0 })}
     </div>

@@ -1,22 +1,23 @@
 /* ============================================================================
  * Executive Admin Design System (we-books) — Scoped to .adm-shell
- * Refined visual hierarchy, modern enterprise tables, interactive KPIs,
- * comfortable obsidian-plum sidebar, glass topbar, and Command Palette.
+ * High-contrast visual hierarchy, executive page headers, tonal KPI cards,
+ * rich plum-tinted enterprise tables with opaque sticky action columns,
+ * obsidian-plum sidebar with live badges, glass topbar, and Command Palette.
  * ========================================================================== */
 
 /* ------------------------------------------------------------------ Canvas */
 .adm-shell {
-  background-color: #f4f6fb;
+  background-color: #eef1f8;
   background-image:
-    radial-gradient(ellipse 75% 45% at 88% 0%, rgba(124, 75, 182, 0.06), transparent 62%),
-    radial-gradient(ellipse 50% 40% at 10% 100%, rgba(249, 178, 36, 0.045), transparent 58%);
+    radial-gradient(ellipse 80% 45% at 88% 0%, rgba(124, 75, 182, 0.08), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 8% 100%, rgba(249, 178, 36, 0.06), transparent 56%);
 }
 
 /* ------------------------------------------------------------------ Sidebar */
 .adm-shell #appSide {
   background: linear-gradient(180deg, #1b0f30 0%, #241342 52%, #150b26 100%);
   border-left: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: -8px 0 28px -12px rgba(15, 7, 32, 0.35);
+  box-shadow: -8px 0 28px -12px rgba(15, 7, 32, 0.38);
 }
 .adm-shell #appSide .side-head {
   height: 4.25rem;
@@ -96,11 +97,11 @@
 
 /* ------------------------------------------------------------------ Topbar */
 .adm-shell > div > header {
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  border-bottom: 1px solid rgba(58, 32, 89, 0.09);
+  box-shadow: 0 2px 10px -4px rgba(34, 16, 58, 0.08);
 }
 .adm-crumb {
   display: inline-flex;
@@ -116,11 +117,11 @@
   align-items: center;
   gap: 0.55rem;
   height: 2.4rem;
-  padding: 0 0.8rem;
+  padding: 0 0.85rem;
   border-radius: 0.75rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  color: #64748b;
+  background: #f5f3fa;
+  border: 1px solid #dfd7ee;
+  color: #5b4b75;
   font-size: 12.5px;
   font-weight: 600;
   transition: all 0.16s ease;
@@ -128,9 +129,9 @@
 }
 .adm-cmd-btn:hover {
   background: #ffffff;
-  border-color: #c4b0e3;
+  border-color: #9f7aea;
   color: #3a2059;
-  box-shadow: 0 2px 10px -4px rgba(85, 44, 131, 0.22);
+  box-shadow: 0 3px 12px -4px rgba(85, 44, 131, 0.25);
 }
 .adm-kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -139,40 +140,54 @@
   padding: 0.12rem 0.38rem;
   border-radius: 0.4rem;
   background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #475569;
+  border: 1px solid #d5c8ec;
+  color: #552c83;
   direction: ltr;
 }
 
-/* ----------------------------------------------------------- Page Headers */
+/* ---------------------------------------------- Executive Page Header Card */
 .adm-shell .adm-page-head {
-  padding-bottom: 1rem;
-  margin-bottom: 1.35rem;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  position: relative;
+  overflow: hidden;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  border-radius: 1.15rem;
+  background: linear-gradient(105deg, #ffffff 0%, #ffffff 55%, #f6f2fc 100%);
+  border: 1px solid rgba(85, 44, 131, 0.10);
+  border-right: 4px solid #66369d;
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(58, 32, 89, 0.15);
+  align-items: center;
 }
 .adm-shell .adm-page-head h1 {
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   font-weight: 800;
-  color: #161124;
+  color: #241342;
   letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.adm-shell .adm-page-head p {
+  color: #64748b;
+  font-size: 13px;
+  margin-top: 0.2rem;
 }
 
 /* --------------------------------------------------------- Cards & Sections */
 .adm-shell .card {
-  border-radius: 1.125rem;
+  border-radius: 1.15rem;
   background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.065);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -14px rgba(34, 16, 58, 0.12);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  border: 1px solid rgba(58, 32, 89, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 10px 26px -16px rgba(34, 16, 58, 0.14);
 }
 .adm-shell .card > div:first-child:has(.card-title) {
-  border-bottom: 1px solid rgba(241, 245, 249, 0.9);
-  margin-bottom: 0.75rem;
+  background: linear-gradient(180deg, #fbfaff 0%, #ffffff 100%);
+  border-bottom: 1px solid #ede8f5;
+  border-radius: 1.15rem 1.15rem 0 0;
+  margin-bottom: 0.85rem;
 }
 .adm-shell .card-title {
   font-size: 15px;
   font-weight: 800;
-  color: #1e1633;
+  color: #241342;
 }
 .adm-shell .card-sub {
   font-size: 12px;
@@ -180,18 +195,28 @@
   margin-top: 0.15rem;
 }
 
-/* ------------------------------------------------------- Executive KPIs */
+/* ----------------------------------------------- Vibrant Tonal KPI Cards */
 .adm-shell .kpi {
-  border-radius: 1.125rem;
-  background: linear-gradient(180deg, #ffffff 0%, #fcfcff 100%);
-  border: 1px solid rgba(15, 23, 42, 0.065);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 22px -14px rgba(34, 16, 58, 0.12);
-  padding: 1.1rem 1.15rem;
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.1rem;
+  background: #ffffff;
+  border: 1px solid rgba(58, 32, 89, 0.08);
+  border-top: 3px solid #7c4bb6;
+  box-shadow: 0 2px 5px -2px rgba(15, 23, 42, 0.04), 0 10px 24px -16px rgba(34, 16, 58, 0.16);
+  padding: 0.9rem 1.05rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
+.adm-shell .kpi[data-tone="brand"] { border-top-color: #7c4bb6; background: linear-gradient(180deg, #faf7ff 0%, #ffffff 38%); }
+.adm-shell .kpi[data-tone="green"] { border-top-color: #10b981; background: linear-gradient(180deg, #f2fdf8 0%, #ffffff 38%); }
+.adm-shell .kpi[data-tone="amber"] { border-top-color: #f59e0b; background: linear-gradient(180deg, #fffbf0 0%, #ffffff 38%); }
+.adm-shell .kpi[data-tone="red"]   { border-top-color: #f43f5e; background: linear-gradient(180deg, #fff5f6 0%, #ffffff 38%); }
+.adm-shell .kpi[data-tone="blue"]  { border-top-color: #0ea5e9; background: linear-gradient(180deg, #f2faff 0%, #ffffff 38%); }
+.adm-shell .kpi[data-tone="gray"]  { border-top-color: #64748b; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 38%); }
+
 .adm-shell a.kpi,
 .adm-shell [data-act].kpi {
   text-decoration: none;
@@ -200,8 +225,7 @@
 .adm-shell a.kpi:hover,
 .adm-shell [data-act].kpi:hover {
   transform: translateY(-2px);
-  border-color: rgba(124, 75, 182, 0.28);
-  box-shadow: 0 4px 12px -4px rgba(34, 16, 58, 0.10), 0 14px 28px -14px rgba(85, 44, 131, 0.22);
+  box-shadow: 0 6px 16px -6px rgba(34, 16, 58, 0.12), 0 16px 32px -14px rgba(85, 44, 131, 0.24);
 }
 .adm-shell .kpi .kpi-val {
   font-size: 1.55rem;
@@ -211,10 +235,10 @@
   line-height: 1.15;
 }
 .adm-shell .kpi .kpi-ic {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.85rem;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 .adm-shell .kpi .kpi-arrow {
   opacity: 0;
@@ -227,7 +251,7 @@
   transform: translateX(0);
 }
 
-/* ----------------------------------------------------- Enterprise Tables */
+/* ------------------------------------------- High-Contrast Enterprise Tables */
 .adm-shell .tbl {
   font-size: 13px;
   line-height: 1.45;
@@ -235,43 +259,89 @@
   border-spacing: 0;
 }
 .adm-shell .tbl thead th {
-  background: #f8fafc;
-  color: #475569;
-  font-size: 11.5px;
+  background: linear-gradient(180deg, #f3effb 0%, #eae3f7 100%);
+  color: #3a2059;
+  font-size: 12px;
   font-weight: 800;
   padding: 0.72rem 0.85rem;
-  border-bottom: 1.5px solid #e2e8f0;
+  border-bottom: 2px solid #d5c8ec;
   border-left: 0 !important;
   letter-spacing: 0;
 }
 .adm-shell .tbl tbody td {
   padding: 0.68rem 0.85rem;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid #ece8f3;
   border-left: 0 !important;
   color: #1e293b;
+  background-color: #ffffff;
 }
-.adm-shell .tbl tbody tr:nth-child(even) {
-  background-color: rgba(248, 250, 252, 0.55);
+.adm-shell .tbl tbody tr:nth-child(even) td {
+  background-color: #faf9fd;
 }
-.adm-shell .tbl tbody tr:hover {
-  background-color: rgba(124, 75, 182, 0.055) !important;
+.adm-shell .tbl tbody tr:hover td {
+  background-color: #f3eefc !important;
 }
 .adm-shell .tbl tbody tr:last-child td {
   border-bottom: 0;
 }
-.adm-shell .tbl .col-act {
-  background: inherit;
-  border-right: 1px solid rgba(226, 232, 240, 0.65);
+/* Opaque sticky actions column — prevents bleed-through during horizontal scroll */
+.adm-shell .tbl thead th.col-act {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: linear-gradient(180deg, #eee8f9 0%, #e4dbf5 100%);
+  border-right: 1px solid #d5c8ec;
+  box-shadow: 6px 0 14px -8px rgba(34, 16, 58, 0.22);
+}
+.adm-shell .tbl tbody td.col-act {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: #ffffff;
+  border-right: 1px solid #e6e0f0;
+  box-shadow: 6px 0 14px -8px rgba(34, 16, 58, 0.16);
+}
+.adm-shell .tbl tbody tr:nth-child(even) td.col-act {
+  background-color: #faf9fd;
+}
+.adm-shell .tbl tbody tr:hover td.col-act {
+  background-color: #f3eefc !important;
+}
+
+/* Integrated Excel Export Utility Bar above tables */
+.adm-shell .wb-xls > div:first-child {
+  margin-top: 0;
+  margin-bottom: 0.45rem;
+}
+.adm-shell .adm-xls-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.85rem;
+  padding: 0 0.7rem;
+  border-radius: 0.6rem;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+.adm-shell .adm-xls-btn:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #065f46;
 }
 
 /* ----------------------------------------------------- Executive Hero Banner */
 .adm-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 1.5rem;
+  border-radius: 1.45rem;
   background:
-    radial-gradient(110% 130% at 95% 0%, rgba(154, 96, 214, 0.48) 0%, transparent 52%),
-    radial-gradient(80% 100% at 0% 100%, rgba(249, 178, 36, 0.16) 0%, transparent 55%),
+    radial-gradient(110% 130% at 95% 0%, rgba(154, 96, 214, 0.5) 0%, transparent 52%),
+    radial-gradient(80% 100% at 0% 100%, rgba(249, 178, 36, 0.18) 0%, transparent 55%),
     linear-gradient(135deg, #271346 0%, #3a1d66 48%, #1e0f38 100%);
   box-shadow: 0 18px 40px -18px rgba(34, 16, 58, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -294,7 +364,7 @@
   text-decoration: none;
 }
 .adm-pipe-step:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   transform: translateY(-1px);
 }
 
@@ -317,15 +387,15 @@
   padding: 0.78rem 0.9rem;
   border-radius: 1rem;
   background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.065);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 16px -12px rgba(34, 16, 58, 0.12);
+  border: 1px solid rgba(58, 32, 89, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 18px -14px rgba(34, 16, 58, 0.14);
   text-decoration: none;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .adm-quick-tile:hover {
   transform: translateY(-2px);
-  border-color: rgba(124, 75, 182, 0.30);
-  box-shadow: 0 8px 20px -10px rgba(85, 44, 131, 0.22);
+  border-color: rgba(124, 75, 182, 0.35);
+  box-shadow: 0 8px 22px -10px rgba(85, 44, 131, 0.24);
 }
 
 /* -------------------------------------------------------- Segmented Tabs */
@@ -335,8 +405,8 @@
   gap: 0.25rem;
   padding: 0.3rem;
   border-radius: 1rem;
-  background: rgba(226, 232, 240, 0.65);
-  border: 1px solid rgba(15, 23, 42, 0.05);
+  background: #e2e6f0;
+  border: 1px solid rgba(58, 32, 89, 0.07);
 }
 .adm-tab {
   display: inline-flex;
@@ -350,11 +420,11 @@
   transition: all 0.16s ease;
   cursor: pointer;
 }
-.adm-tab:hover { color: #1e1633; }
+.adm-tab:hover { color: #241342; }
 .adm-tab[aria-selected="true"] {
   background: #ffffff;
   color: #3a2059;
-  box-shadow: 0 2px 8px -2px rgba(34, 16, 58, 0.16);
+  box-shadow: 0 2px 8px -2px rgba(34, 16, 58, 0.18);
 }
 
 /* ------------------------------------------------------- Command Palette */
@@ -378,7 +448,24 @@
   background: #f5f0fc;
 }
 
-/* ------------------------------------------- Subtle Input & Button Polish */
+/* ------------------------------------------- Chips, Inputs & Button Polish */
+.adm-shell .chip {
+  background: #f8f7fc;
+  border-color: #e2dcf0;
+  color: #475569;
+  font-weight: 700;
+}
+.adm-shell .chip:hover {
+  background: #f1ecfa;
+  border-color: #c7b5e6;
+  color: #3a2059;
+}
+.adm-shell .chip[aria-pressed="true"] {
+  background: linear-gradient(135deg, #552c83 0%, #3a2059 100%);
+  border-color: #3a2059;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(58, 32, 89, 0.45);
+}
 .adm-shell .input:focus,
 .adm-shell .tbl-inp:focus,
 .adm-shell .tbl-sel:focus {

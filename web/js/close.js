@@ -222,7 +222,7 @@ const _uiTable = UI.table;
 UI.table = function (cols, rows, opts) {
   const h = _uiTable.call(UI, cols, rows, opts);
   if (!rows.length || !APP.user || APP.user.userType === "EMPLOYEE" || (opts && opts.noExport)) return h;
-  return `<div class="wb-xls"><div class="flex justify-end -mt-1 mb-1"><button class="btn btn-ghost btn-xs text-slate-500" data-act="tblXls">${ic("file-spreadsheet")} Excel</button></div>${h}</div>`;
+  return `<div class="wb-xls"><div class="flex justify-end"><button type="button" class="adm-xls-btn" data-act="tblXls">${ic("file-spreadsheet", "!w-3.5 !h-3.5")} تصدير Excel</button></div>${h}</div>`;
 };
 document.addEventListener("click", ev => {
   const btn = ev.target.closest && ev.target.closest('[data-act="tblXls"]'); if (!btn) return;
