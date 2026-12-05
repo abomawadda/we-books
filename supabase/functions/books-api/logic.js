@@ -348,9 +348,24 @@ const Counter = {
 // ============================================================================
 
 const AuthEngine = {
-  hashPassword: function(password, salt) {
-    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(salt) + String(password), Utilities.Charset.UTF_8);
+  sha256Hex_: function(str) {
+    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(str), Utilities.Charset.UTF_8);
     return bytes.map(b => ("0" + ((b + 256) % 256).toString(16)).slice(-2)).join("");
+  },
+  hashPassword: function(password, salt, rounds) {
+    const r = rounds || 2000;
+    let h = this.sha256Hex_(String(salt) + ":" + String(password));
+    for (let i = 1; i < r; i++) h = this.sha256Hex_(h + ":" + String(salt));
+    return "v2$" + r + "$" + h;
+  },
+  verifyPassword_: function(password, salt, stored) {
+    const st = Util.str(stored);
+    if (!salt) return st === String(password);
+    if (st.indexOf("v2$") === 0) {
+      const m = st.match(/^v2\$(\d+)\$/);
+      return this.hashPassword(password, salt, m ? parseInt(m[1], 10) : 2000) === st;
+    }
+    return this.sha256Hex_(String(salt) + String(password)) === st;
   },
 
   newSalt: function() { return Utilities.getUuid().replace(/-/g, "").slice(0, 16); },
@@ -468,8 +483,7 @@ const AuthEngine = {
     const u = DB_Engine.getAllRecords(S.USERS).find(x => Util.str(x.Username).toLowerCase() === uname);
     let ok = false;
     if (u && Util.bool(u.Is_Active)) {
-      if (u.Password_Salt) ok = this.hashPassword(pass, u.Password_Salt) === Util.str(u.Password_Hash);
-      else ok = Util.str(u.Password_Hash) === pass; // نسخة قديمة بكلمة مرور غير مشفرة
+      ok = this.verifyPassword_(pass, u.Password_Salt, u.Password_Hash);
     }
     if (!ok) {
       this.registerFail_("ADM", uname);
@@ -477,11 +491,11 @@ const AuthEngine = {
     }
     this.clearFails_("ADM", uname);
     const upd = { Last_Login: Util.now() };
-    if (!u.Password_Salt) { // ترقية تلقائية للتشفير
-      const salt = this.newSalt();
+    if (!u.Password_Salt || Util.str(u.Password_Hash).indexOf("v2$") !== 0) { // ترقية تلقائية للتشفير الأقوى
+      const salt = u.Password_Salt || this.newSalt();
       upd.Password_Salt = salt;
       upd.Password_Hash = this.hashPassword(pass, salt);
-      upd.Must_Change_Password = true;
+      if (!u.Password_Salt) upd.Must_Change_Password = true;
     }
     DB_Engine.updateRecordByPK(S.USERS, "User_ID", u.User_ID, upd);
     const payload = {
@@ -498,7 +512,7 @@ const AuthEngine = {
     const S = SYSTEM_CONFIG.SHEETS;
     const u = DB_Engine.getAllRecords(S.USERS).find(x => x.User_ID === session.userId);
     Util.require(u, "المستخدم غير موجود.");
-    const okOld = u.Password_Salt ? this.hashPassword(oldPass, u.Password_Salt) === Util.str(u.Password_Hash) : Util.str(u.Password_Hash) === String(oldPass);
+    const okOld = this.verifyPassword_(String(oldPass || ""), u.Password_Salt, u.Password_Hash);
     Util.require(okOld, "كلمة المرور الحالية غير صحيحة.");
     const salt = this.newSalt();
     DB_Engine.updateRecordByPK(S.USERS, "User_ID", u.User_ID, { Password_Salt: salt, Password_Hash: this.hashPassword(newPass, salt), Must_Change_Password: false });
@@ -725,7 +739,7 @@ const ACTION_ACL = {
 
 // صلاحيات قابلة للتخصيص من المدير (إعداد ROLE_PERMISSIONS = JSON {action: [roles]})
 // هذه العمليات ثابتة لا تُخصَّص: القراءة، كلمة المرور، الإعدادات، الصلاحيات نفسها.
-const FIXED_ACL = ["GET_EMPLOYEE_PORTAL_DATA", "CHANGE_PASSWORD", "GET_ADMIN_DASHBOARD_DATA", "GET_SETTLEMENT_REPORT", "SAVE_SETTING", "SAVE_ROLE_PERMISSIONS"];
+const FIXED_ACL = ["GET_EMPLOYEE_PORTAL_DATA", "CHANGE_PASSWORD", "GET_ADMIN_DASHBOARD_DATA", "GET_SETTLEMENT_REPORT", "SAVE_SETTING", "SAVE_ROLE_PERMISSIONS", "RESET_OPERATIONAL_DATA"];
 const CUSTOM_ROLES = ["Coordinator", "Finance", "Warehouse"];
 function effectiveAcl_() {
   let ov = {};
@@ -3534,7 +3548,7 @@ const OperationsEngine = {
       Util.require(qty !== 0, "أدخل كمية التسوية (موجبة للزيادة وسالبة للعجز).");
       Util.require(Util.str(payload.reason), "اكتب سبب التسوية (محضر جرد).");
       const snap = this.getStockSnapshot_();
-      if (qty < 0) Util.require((snap[bId] ? snap[bId].onHand : 0) + qty >= 0, "التسوية تجعل الرصيد سالباً.");
+      if (qty < 0) Util.require((snap[bId] ? snap[bId].free : 0) + qty >= 0, "التسوية تتجاوز المخزون الحر غير المخصَّص.");
       const cost = this.bookCost_(snap, bId);
       DB_Engine.insertRecordsBatch(S.INVENTORY, [this.inventoryRow_(session, Util.str(payload.phaseId), bId, qty > 0 ? "ADJUST_GAIN" : "ADJUST_LOSS", qty, cost, Counter.next("ADJ", "ADJ"), payload.reason)]);
       DB_Engine.logAudit(session.userId, session.role, "Inventory", "ADJUST", bId, null, { qty: qty, reason: payload.reason });
@@ -3715,8 +3729,8 @@ const OperationsEngine = {
       }
       sc.bookings[empId] = slotIdx;
       const val = JSON.stringify(sc);
-      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Last_Updated: Util.now() });
-      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Last_Updated: Util.now() }]);
+      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Updated_At: Util.now() });
+      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Updated_At: Util.now() }]);
       return { success: true, slotIdx: slotIdx, message: "تم تأكيد موعد استلامك بنجاح 🗓️" };
     });
   },
@@ -3734,8 +3748,8 @@ const OperationsEngine = {
       if (next) sc.packed[empId] = Util.now();
       else delete sc.packed[empId];
       const val = JSON.stringify(sc);
-      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Last_Updated: Util.now() });
-      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Last_Updated: Util.now() }]);
+      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Updated_At: Util.now() });
+      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Updated_At: Util.now() }]);
       return { success: true, empId: empId, packed: next, message: next ? "تم تسجيل تجهيز الطرد ✓" : "تم إلغاء علامة تجهيز الطرد" };
     });
   },
@@ -3751,8 +3765,8 @@ const OperationsEngine = {
   paymentClaimsWrite_: function(list) {
     const S = this.S(), val = JSON.stringify((list || []).slice(-300));
     const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "PAYMENT_CLAIMS_QUEUE");
-    if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PAYMENT_CLAIMS_QUEUE", { Setting_Value: val, Last_Updated: Util.now() });
-    else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PAYMENT_CLAIMS_QUEUE", Setting_Value: val, Data_Type: "JSON", Description: "طابور اعتماد تحويلات الموظفين", Last_Updated: Util.now() }]);
+    if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PAYMENT_CLAIMS_QUEUE", { Setting_Value: val, Updated_At: Util.now() });
+    else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PAYMENT_CLAIMS_QUEUE", Setting_Value: val, Data_Type: "JSON", Description: "طابور اعتماد تحويلات الموظفين", Updated_At: Util.now() }]);
   },
   submitPaymentClaim: function(session, payload) {
     return DB_Engine.executeWithLock(() => {
@@ -3848,11 +3862,11 @@ const OperationsEngine = {
       Util.require(phaseId, "اختر المرحلة أولاً.");
       const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "SUPPLIER_PORTAL_TOKENS");
       let map = {}; try { map = JSON.parse((row && row.Setting_Value) || "{}"); } catch (e) { map = {}; }
-      const token = "SUP-" + supId + "-" + phaseId + "-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+      const token = "SUP-" + supId + "-" + phaseId + "-" + Utilities.getUuid().replace(/-/g, "").slice(0, 16).toUpperCase();
       map[token] = { supplierId: supId, supplierName: sup.Supplier_Name, phaseId: phaseId, createdAt: Util.now(), by: Util.actor(session), updates: {} };
       const val = JSON.stringify(map);
-      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: val, Last_Updated: Util.now() });
-      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "SUPPLIER_PORTAL_TOKENS", Setting_Value: val, Data_Type: "JSON", Description: "رموز بوابة المكتبات", Last_Updated: Util.now() }]);
+      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: val, Updated_At: Util.now() });
+      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "SUPPLIER_PORTAL_TOKENS", Setting_Value: val, Data_Type: "JSON", Description: "رموز بوابة المكتبات", Updated_At: Util.now() }]);
       DB_Engine.logAudit(session.userId, session.role, "Suppliers", "CREATE_SUPPLIER_LINK", supId, null, { phaseId: phaseId });
       return { success: true, token: token, supplierName: sup.Supplier_Name, message: "تم إنشاء رابط بوابة المكتبة بنجاح 🔗" };
     });
@@ -3889,7 +3903,7 @@ const OperationsEngine = {
         note: Util.str(payload.note).slice(0, 150),
         updatedAt: Util.now()
       };
-      DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: JSON.stringify(map), Last_Updated: Util.now() });
+      DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: JSON.stringify(map), Updated_At: Util.now() });
       return { success: true, message: "تم تحديث حالة التوفر للكتاب " + bookId + " بنجاح ✓" };
     });
   },
@@ -4269,7 +4283,7 @@ const OperationsEngine = {
         const cost = this.bookCost_(snap, Util.str(it.Book_ID));
         inv_rows.push(this.inventoryRow_(session, phaseId, Util.str(it.Book_ID), "OUT_EMP_DELIVERY", -t.qty, cost, receiptNo, "تسليم للموظف " + empId));
         docs.push({
-          Doc_ID: "DOC-" + receiptNo + "-" + it.Book_ID, Doc_Type: "EMP_DELIVERY", Phase_ID: phaseId, Party_ID: empId, Trans_Date: now,
+          Doc_ID: "DOC-" + receiptNo + "-" + it.Res_Item_ID, Doc_Type: "EMP_DELIVERY", Phase_ID: phaseId, Party_ID: empId, Trans_Date: now,
           Book_ID: it.Book_ID, Qty: t.qty, Unit_Price_Applied: it.Unit_Emp_Price, Total_Amount_Impact: t.qty * Util.num(it.Unit_Emp_Price),
           Return_Reason: force ? "تجاوز شروط: " + force : "-", Handled_By: Util.actor(session), Printed_Receipt_No: receiptNo,
           Received_By: Util.str(payload.receivedBy) || "الموظف نفسه", Res_Item_ID: it.Res_Item_ID
@@ -4325,11 +4339,15 @@ const OperationsEngine = {
       this.inventoryRow_(session, it.Phase_ID, bId, "ADJUST_LOSS", -q, cost, docNo, "استبعاد نسخة معيبة: " + reason),
       this.inventoryRow_(session, it.Phase_ID, bId, "OUT_EMP_DELIVERY", -q, cost, docNo, "تسليم نسخة بديلة للموظف " + it.Emp_ID)
     ]);
-    if (claimSupplier && book.Supplier_ID) DB_Engine.insertRecordsBatch(S.SUP_LEDGER, [{
+    if (claimSupplier && book.Supplier_ID) {
+      const supObj = DB_Engine.getAllRecords(S.SUPPLIERS).find(x => Util.str(x.Supplier_ID) === Util.str(book.Supplier_ID)) || {};
+      const volPct = Util.num(supObj.Volume_Discount_Pct);
+      const claimAmt = FinancialEngine.roundCurrency(q * cost * (1 - volPct / 100));
+      DB_Engine.insertRecordsBatch(S.SUP_LEDGER, [{
       Sup_Trans_ID: "SCLM-" + docNo, Supplier_ID: book.Supplier_ID, Phase_ID: it.Phase_ID, Trans_Date: Util.today(), Trans_Type: "DAMAGE_CLAIM",
-      Reference_ID: docNo, Debit_Amount: FinancialEngine.roundCurrency(q * cost), Credit_Amount: 0, Payment_Channel: "مطالبة عيب صناعة", Document_Ref: docNo,
+      Reference_ID: docNo, Debit_Amount: claimAmt, Credit_Amount: 0, Payment_Channel: "مطالبة عيب صناعة", Document_Ref: docNo,
       Recorded_By: Util.actor(session), Notes: "استبدال " + q + " نسخة معيبة من " + (book.Book_Name || bId) + ": " + reason
-    }]);
+    }]); }
     DB_Engine.insertRecordsBatch(S.DELIVERY_RETURNS, [{
       Doc_ID: "DOC-" + docNo, Doc_Type: "EMP_EXCHANGE", Phase_ID: it.Phase_ID, Party_ID: it.Emp_ID, Trans_Date: now, Book_ID: bId,
       Qty: q, Unit_Price_Applied: it.Unit_Emp_Price, Total_Amount_Impact: 0, Return_Reason: "استبدال: " + reason, Handled_By: Util.actor(session),
@@ -4444,6 +4462,9 @@ const OperationsEngine = {
       const ref = Util.str(payload.transactionRef);
       Util.require(amount > 0, "قيمة الدفعة يجب أن تكون أكبر من صفر.");
       Util.require(["CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "طريقة دفع غير معروفة.");
+      const payToday = Util.today();
+      const dayClosed = DB_Engine.getAllRecords(S.CASH_CLOSINGS).find(c => Util.str(c.Closing_Date) === payToday && c.Payment_Method === method);
+      Util.require(!dayClosed, "يوم " + payToday + " مُقفَل للخزينة لوسيلة " + method + ".");
       if (method === "WALLET" || method === "INSTAPAY") {
         Util.require(ref.length >= 4, "أدخل رقم مرجع التحويل كما يظهر في إشعار المحفظة/إنستاباي.");
         const dup = DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(p => !Util.bool(p.Is_Voided) && p.Payment_Method === method && Util.str(p.Transaction_Ref) === ref);
