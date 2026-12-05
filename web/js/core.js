@@ -191,7 +191,7 @@ const UI = {
     return `<div class="space-y-3">${Array.from({ length: rows || 4 }, (_, i) => `<div class="skeleton ${i ? "h-16" : "h-28"}"></div>`).join("")}</div>`;
   },
   pageHead(title, sub, actions) {
-    return `<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+    return `<div class="adm-page-head flex flex-wrap items-end justify-between gap-3 mb-5">
       <div><h1 class="text-[22px] sm:text-2xl font-bold text-slate-900 tracking-tight">${title}</h1>${sub ? `<p class="text-sm text-slate-500 mt-1">${sub}</p>` : ""}</div>
       ${actions ? `<div class="flex flex-wrap gap-2">${actions}</div>` : ""}</div>`;
   },
@@ -203,13 +203,14 @@ const UI = {
   kpi(label, value, opts) {
     opts = opts || {};
     const tones = { brand: "bg-brand-50 text-brand-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", red: "bg-rose-50 text-rose-600", blue: "bg-sky-50 text-sky-600", gray: "bg-slate-100 text-slate-500" };
-    return `<div class="kpi">
+    const tag = opts.href ? `a href="#${opts.href}"` : "div", closeTag = opts.href ? "a" : "div";
+    return `<${tag} class="kpi">
       <div class="flex items-start justify-between gap-2"><div class="text-[12.5px] font-semibold text-slate-500 leading-snug">${esc(label)}</div>
-      <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg ${tones[opts.tone || "brand"]}">${ic(opts.icon || "chart-column")}</div></div>
-      <div class="mt-2 text-[22px] font-bold text-slate-900 num leading-tight">${value}</div>
-      ${opts.foot ? `<div class="text-xs text-slate-500 mt-1">${opts.foot}</div>` : ""}
-      ${opts.pct !== undefined ? `<div class="mt-3 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${opts.tone === "red" ? "bg-rose-500" : opts.tone === "amber" ? "bg-amber-500" : "bg-brand-600"}" style="width:${Math.max(0, Math.min(100, opts.pct))}%"></div></div>` : ""}
-    </div>`;
+      <div class="kpi-ic w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${tones[opts.tone || "brand"]}">${ic(opts.icon || "chart-column")}</div></div>
+      <div class="mt-2.5 flex items-baseline justify-between gap-2"><div class="kpi-val text-[22px] font-bold text-slate-900 num leading-tight">${value}</div>${opts.href ? `<span class="kpi-arrow text-brand-500">${ic("chevron-left", "!w-4 !h-4")}</span>` : ""}</div>
+      ${opts.foot ? `<div class="text-xs text-slate-500 mt-1.5 leading-snug">${opts.foot}</div>` : ""}
+      ${opts.pct !== undefined ? `<div class="mt-3 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${opts.tone === "red" ? "bg-rose-500" : opts.tone === "amber" ? "bg-amber-500" : opts.tone === "green" ? "bg-emerald-500" : "bg-brand-600"}" style="width:${Math.max(0, Math.min(100, opts.pct))}%"></div></div>` : ""}
+    </${closeTag}>`;
   },
   stat(label, value, cls) {
     return `<div class="rounded-xl bg-slate-50 px-3 py-2.5 ${cls || ""}"><div class="text-[11.5px] font-semibold text-slate-500">${esc(label)}</div><div class="font-bold text-slate-900 num mt-0.5">${value}</div></div>`;
@@ -290,7 +291,7 @@ const UI = {
     const segs = total ? parts.filter(p => n(p.value) > 0).map(p => { const len = n(p.value) / total * c; const el = `<circle cx="75" cy="75" r="${r}" fill="none" stroke="${p.color}" stroke-width="16" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}"/>`; off += len; return el; }).join("") : "";
     return `<div class="flex flex-col sm:flex-row items-center gap-5"><div class="relative shrink-0"><svg width="${s}" height="${s}" viewBox="0 0 150 150" class="-rotate-90"><circle cx="75" cy="75" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="16"/>${segs}</svg>
       <div class="absolute inset-0 flex flex-col items-center justify-center text-center">${center || ""}</div></div>
-      <ul class="space-y-2 w-full">${parts.map(p => `<li class="flex items-center justify-between gap-3 text-[13px]"><span class="flex items-center gap-2 text-slate-600"><span class="w-2.5 h-2.5 rounded-full" style="background:${p.color}"></span>${esc(p.label)}</span><span class="font-bold num text-slate-900">${fmt(p.value)}</span></li>`).join("")}</ul></div>`;
+      <ul class="space-y-2.5 w-full">${parts.map(p => { const pct = total ? Math.round(n(p.value) / total * 100) : 0; return `<li class="flex items-center justify-between gap-3 text-[13px]"><span class="flex items-center gap-2 text-slate-600"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span><span>${esc(p.label)}</span></span><span class="flex items-center gap-2 shrink-0"><span class="text-[11px] font-semibold text-slate-400 num">${pct}%</span><span class="font-bold num text-slate-900">${fmt(p.value)}</span></span></li>`; }).join("")}</ul></div>`;
   },
   avatar(name, cls) {
     const parts = String(name || "؟").trim().split(/\s+/);

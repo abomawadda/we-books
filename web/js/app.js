@@ -46,6 +46,7 @@ const ADMIN_NAV = [
 ];
 const ADMIN_BOTTOM = [["dash", "layout-dashboard", "الرئيسية"], ["dday", "scan-line", "يوم التسليم"], ["collect", "hand-coins", "التحصيل"], ["reports", "chart-column", "التقارير"]];
 const navLabel = key => { for (const g of ADMIN_NAV) for (const i of g.items) if ("/a/" + i[0] === key) return i[2]; const e = EMP_NAV.find(x => "/e/" + x[0] === key); return e ? e[2] : ""; };
+const navGroup = key => { for (const g of ADMIN_NAV) for (const i of g.items) if ("/a/" + i[0] === key) return g.g || ""; return ""; };
 
 const Shell = {
   type: null,
@@ -146,7 +147,7 @@ const Shell = {
       : EMP_NAV.map(i => Shell.bottomItem("/e/" + i[0], i[1], i[2])).join("");
     const col = !!Shell.collapsed;
     $("#app").innerHTML = `
-    <div id="appShell" class="min-h-[100dvh] md:flex ${col ? "side-collapsed" : ""}">
+    <div id="appShell" class="min-h-[100dvh] md:flex ${admin ? "adm-shell " : ""}${col ? "side-collapsed" : ""}">
       <aside id="appSide" class="no-print hidden md:flex flex-col shrink-0 sticky top-0 h-[100dvh] hero text-white">
         <div class="side-head flex items-center justify-between gap-2.5 px-4 h-16 shrink-0 border-b border-white/10">
           <div class="side-logo-wrap flex items-center gap-2.5 min-w-0 flex-1">
@@ -170,7 +171,8 @@ const Shell = {
           <div class="app-container flex items-center gap-2 sm:gap-3 h-16 px-4 sm:px-6 lg:px-8">
             <button type="button" data-act="toggleSide" id="hdSideToggle" class="icon-btn hidden md:inline-flex !w-9 !h-9 ring-1 ring-slate-200 bg-white text-slate-600 hover:text-brand-700 shrink-0" title="${col ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية لتوسيع العرض"}" aria-label="طي أو توسيع القائمة الجانبية">${ic(col ? "panel-right-open" : "panel-right-close")}</button>
             ${Brand.logo("we", "md:hidden w-10 h-10")}
-            <div class="min-w-0 flex-1"><div id="hdTitle" class="font-display font-bold text-slate-900 text-[15px] sm:text-lg leading-tight line-clamp-2"></div><div id="hdSub" class="text-[11.5px] text-slate-500 truncate"></div></div>
+            <div class="min-w-0 flex-1"><div id="hdCrumb" class="adm-crumb hidden"></div><div id="hdTitle" class="font-display font-bold text-slate-900 text-[15px] sm:text-lg leading-tight line-clamp-2"></div><div id="hdSub" class="text-[11.5px] text-slate-500 truncate"></div></div>
+            ${admin ? `<button type="button" id="admCmdBtn" data-act="admCmd" class="adm-cmd-btn hidden lg:inline-flex shrink-0" title="بحث سريع في الشاشات والأعضاء والكتب (Ctrl+K)">${ic("search", "!w-4 !h-4 text-slate-400")}<span>بحث سريع…</span><kbd class="adm-kbd">Ctrl+K</kbd></button><button type="button" data-act="admCmd" class="icon-btn lg:hidden" aria-label="بحث سريع" title="بحث سريع">${ic("search")}</button>` : ""}
             <div id="phaseBox" class="shrink-0 ${admin ? "" : "hidden sm:block"}"></div>
             ${admin ? "" : `<a href="#/e/cart" class="icon-btn relative" aria-label="السلة" title="السلة">${ic("shopping-cart")}<span id="cartBadge" class="hidden absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-brand-950 text-[10.5px] font-bold flex items-center justify-center num">0</span></a>`}
             <button data-act="refresh" class="icon-btn ${admin ? "" : "hidden sm:inline-flex"}" aria-label="تحديث البيانات" title="تحديث">${ic("refresh-cw")}</button>
@@ -186,6 +188,28 @@ const Shell = {
         <div class="flex h-16">${bottom}</div>
       </nav>
     </div>`;
+    if (admin) Shell.updateAdminBadges();
+  },
+  updateAdminBadges() {
+    if (!APP.adm || Shell.type !== "ADMIN") return;
+    const d = APP.adm, phId = APP.phaseId;
+    const unpriced = (d.books || []).filter(x => x.Book_Status === "Pricing").length;
+    const items = (d.resItems || []).filter(i => i.Phase_ID === phId && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward");
+    const waiting = items.reduce((s, i) => s + Math.max(0, n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty))), 0);
+    const overdue = (d.installments || []).filter(i => i.Status === "Overdue" && n(i.Remaining_Inst_Amount) > 0).length;
+    const retPending = (d.returnRequests || []).filter(r => r.Status === "Pending").length;
+    const badges = {
+      "/a/books": unpriced ? [unpriced, "amber"] : null,
+      "/a/alloc": waiting ? [waiting, "amber"] : null,
+      "/a/collect": overdue ? [overdue, "rose"] : null,
+      "/a/returns": retPending ? [retPending, "rose"] : null
+    };
+    $$("#appSide [data-path]").forEach(a => {
+      const old = a.querySelector(".nav-badge");
+      if (old) old.remove();
+      const b = badges[a.dataset.path];
+      if (b) a.insertAdjacentHTML("beforeend", `<span class="nav-badge ${b[1]}">${b[0] > 99 ? "99+" : b[0]}</span>`);
+    });
   },
   applySideState() {
     const sh = $("#appShell");
@@ -201,7 +225,7 @@ const Shell = {
   },
   sideItem(path, icon, label) {
     return `<a href="#${path}" data-path="${path}" class="nav-item" title="${esc(label)}">
-      <span class="nav-ic text-[18px] shrink-0">${ic(icon)}</span><span class="side-txt text-[13.5px] truncate">${esc(label)}</span></a>`;
+      <span class="nav-ic text-[18px] shrink-0">${ic(icon)}</span><span class="side-txt text-[13px] truncate">${esc(label)}</span></a>`;
   },
   bottomItem(path, icon, label) {
     return `<a href="#${path}" data-path="${path}" class="bnav-item"><span class="bnav-ic">${ic(icon, "text-[20px]")}</span>${esc(label)}</a>`;
@@ -213,9 +237,12 @@ const Shell = {
     $$("[data-path]").forEach(a => a.setAttribute("aria-current", a.dataset.path === key ? "page" : "false"));
     const more = $('[data-act="moreMenu"]');
     if (more) more.setAttribute("aria-current", ADMIN_BOTTOM.some(i => "/a/" + i[0] === key) ? "false" : "page");
+    const crumb = $("#hdCrumb"), grp = want === "ADMIN" ? navGroup(key) : "";
+    if (crumb) { crumb.textContent = grp; crumb.classList.toggle("hidden", !grp); }
     $("#hdTitle").textContent = navLabel(key);
     document.title = navLabel(key) + " · " + APP.title;
     Shell.renderPhaseBox();
+    if (want === "ADMIN") Shell.updateAdminBadges();
     const view = $("#view");
     const ready = APP.user.userType === "ADMIN" ? APP.adm : APP.emp;
     if (!ready || !fn) { view.innerHTML = UI.skeleton(5); return; }
@@ -400,6 +427,69 @@ const Notif = {
   }
 };
 on("notifs", () => Notif.open());
+
+// ============================================================ البحث السريع للإدارة (Command Palette · Ctrl+K)
+function openAdminCmd() {
+  if (!APP.user || APP.user.userType !== "ADMIN") return;
+  const pages = [];
+  ADMIN_NAV.forEach(g => g.items.forEach(i => pages.push({ kind: "page", path: "/a/" + i[0], icon: i[1], title: i[2], sub: g.g || "عام" })));
+  const d = APP.adm || {};
+  const m = UI.open(`
+    <div class="space-y-3">
+      <div class="input-icon">
+        ${ic("search")}
+        <input id="admCmdInp" type="search" class="input !h-12 !text-[14.5px]" placeholder="ابحث عن شاشة، موظف (بالاسم أو الرقم الوظيفي)، أو كتاب…" autocomplete="off">
+      </div>
+      <div id="admCmdRes" class="adm-cmd-list space-y-1"></div>
+      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+        <span>↑↓ للتنقل · Enter للفتح · Esc للإغلاق</span>
+        <span>${fmt(pages.length)} شاشة · ${fmt((d.employees || []).length)} موظف · ${fmt((d.books || []).length)} كتاب</span>
+      </div>
+    </div>`, { title: "البحث السريع في المنظومة" });
+  const inp = $("#admCmdInp", m.root), listEl = $("#admCmdRes", m.root);
+  let items = [], idx = 0;
+  const run = it => {
+    if (!it) return;
+    m.close();
+    if (it.kind === "page") Router.go(it.path);
+    else if (it.kind === "emp" && ACTIONS.empProfile) ACTIONS.empProfile(it.id);
+    else if (it.kind === "book" && ACTIONS.bookRes) ACTIONS.bookRes(it.id);
+  };
+  const draw = () => {
+    const q = (inp.value || "").trim().toLowerCase();
+    items = [];
+    const matchP = q ? pages.filter(p => (p.title + " " + p.sub).toLowerCase().includes(q)) : pages.slice(0, 8);
+    matchP.forEach(p => items.push(p));
+    if (q.length >= 2) {
+      (d.employees || []).filter(e => `${e.Full_Name || ""} ${e.Emp_ID || ""} ${e.Department || ""}`.toLowerCase().includes(q)).slice(0, 6)
+        .forEach(e => items.push({ kind: "emp", id: e.Emp_ID, icon: "user", title: e.Full_Name || e.Emp_ID, sub: `${e.Emp_ID}${e.Department ? " · " + e.Department : ""}` }));
+      (d.books || []).filter(b => `${b.Book_Name || ""} ${b.Publisher || ""} ${b.Subject || ""} ${b.Book_ID || ""}`.toLowerCase().includes(q)).slice(0, 6)
+        .forEach(b => items.push({ kind: "book", id: b.Book_ID, icon: "book-open", title: b.Book_Name || b.Book_ID, sub: `${b.Book_ID}${b.Grade ? " · " + b.Grade : ""}` }));
+    }
+    if (idx >= items.length) idx = 0;
+    const tag = { page: ["شاشة", "bg-brand-50 text-brand-700"], emp: ["موظف", "bg-sky-50 text-sky-700"], book: ["كتاب", "bg-amber-50 text-amber-700"] };
+    listEl.innerHTML = items.length ? items.map((it, i) => `<button type="button" data-ci="${i}" class="adm-cmd-item ${i === idx ? "is-active" : ""}">
+      <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tag[it.kind][1]}">${ic(it.icon)}</span>
+      <span class="flex-1 min-w-0"><span class="block font-bold text-[13.5px] text-slate-900 truncate">${esc(it.title)}</span><span class="block text-[11.5px] text-slate-500 truncate">${esc(it.sub)}</span></span>
+      <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full ${tag[it.kind][1]}">${tag[it.kind][0]}</span>
+    </button>`).join("") : `<div class="py-8 text-center text-sm text-slate-400">لا توجد نتائج مطابقة</div>`;
+    $$("[data-ci]", listEl).forEach(b => { b.onclick = () => run(items[+b.dataset.ci]); });
+  };
+  inp.addEventListener("input", () => { idx = 0; draw(); });
+  inp.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); idx = (idx + 1) % Math.max(1, items.length); draw(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); idx = (idx - 1 + Math.max(1, items.length)) % Math.max(1, items.length); draw(); }
+    else if (e.key === "Enter" && items[idx]) { e.preventDefault(); run(items[idx]); }
+  });
+  draw();
+}
+on("admCmd", openAdminCmd);
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k" && APP.user && APP.user.userType === "ADMIN") {
+    e.preventDefault();
+    if (!UI._stack.length) openAdminCmd();
+  }
+});
 
 // ============================================================ بوابة المكتبة / المورّد المصغّرة (#sup=<token>)
 let _supTok = "";
