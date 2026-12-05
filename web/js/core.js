@@ -13,8 +13,15 @@ const n = v => { const x = Number(v); return isNaN(x) ? 0 : x; };
 const r2 = v => Math.round(n(v) * 100) / 100;
 const ceil = v => { const x = Number(v); return isNaN(x) || x <= 0 ? 0 : Math.ceil(Math.round(x * 10000) / 10000); };
 const fmt = v => r2(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
-const money = v => `${fmt(v)} <span class="text-[.78em] font-medium opacity-60">ج.م</span>`;
-const moneyTxt = v => fmt(v) + " ج.م";
+// إخفاء الأسعار عن العضو (إعداد المرحلة من الإدارة): شاشات الحجز تعرض «🔒 بعد التوزيع» بدل أي مبلغ حتى إصدار الفاتورة النهائية
+const PRICE_MASK_ROUTES = ["/e/home", "/e/books", "/e/cart", "/e/wiz", "/e/orders"];
+const priceMasked = () => !!(APP.emp && APP.emp.pricesHidden && !APP.adm && (typeof Router === "undefined" || !Router.current || PRICE_MASK_ROUTES.indexOf(Router.current) !== -1));
+const PRICE_HIDDEN_HTML = `<span class="price-hidden inline-flex items-center gap-1 text-[12px] font-bold text-amber-700 whitespace-nowrap" title="السعر النهائي يظهر في الفاتورة بعد التوزيع">🔒 بعد التوزيع</span>`;
+const PRICE_HIDDEN_TXT = "🔒 بعد التوزيع";
+const money = v => priceMasked() ? PRICE_HIDDEN_HTML : `${fmt(v)} <span class="text-[.78em] font-medium opacity-60">ج.م</span>`;
+const moneyTxt = v => priceMasked() ? PRICE_HIDDEN_TXT : fmt(v) + " ج.م";
+/** سعر كتاب للعرض: مخفي ← شارة، غير مسعّر ← «يتسعّر» */
+const priceTag = (b, html) => priceMasked() || (b && b.Price_Hidden) ? PRICE_HIDDEN_HTML : html;
 const day = v => String(v || "").slice(0, 10);
 const dt = v => String(v || "").slice(0, 16).replace("T", " ");
 const sum = (a, f) => a.reduce((s, x) => s + n(typeof f === "function" ? f(x) : x[f]), 0);

@@ -1083,6 +1083,7 @@ Router.add("/a/books", view => {
   view.innerHTML = UI.pageHead("الكتب والأسعار", `${d.books.length} كتاب · خصم الموظف ${fmt(d.settingsMap.UNIFIED_EMP_DISCOUNT_PCT)}%`,
     lockedBtn("SAVE_BOOK", `<button class="btn btn-primary btn-sm" data-act="bookForm">${ic("plus")} كتاب / سلسلة</button>`)
     + lockedBtn("BULK_PRICE_BOOKS", `<button class="btn btn-gold btn-sm" data-act="bulkPrice">${ic("badge-percent")} تسعير جماعي</button>`)
+    + lockedBtn("RESET_TERM_PRICES", `<button class="btn btn-outline btn-sm text-rose-700" data-act="resetTermPrices">${ic("history")} تصفير أسعار تيرم</button>`)
     + lockedBtn("SAVE_BOOK", `<button class="btn btn-outline btn-sm" data-act="catalogMgr">${ic("book-open")} القوائم</button>`)
     + moreMenu)
     + `<div class="flex items-center gap-1.5 overflow-x-auto bg-white rounded-2xl p-1.5 ring-1 ring-slate-200/80 mb-3.5 shadow-xs">
@@ -3188,7 +3189,7 @@ Router.add("/a/receive", view => {
         </div>
         <div class="flex items-center gap-2">
           <button type="button" class="btn btn-outline btn-xs" data-act="siFillReq">${ic("check-check")} مطابقة المطلوب</button>
-          <button type="button" class="btn btn-outline btn-xs" data-act="siZeroReq">${ic("rotate-ccw")} تصفير السليم</button>
+          <button type="button" class="btn btn-outline btn-xs" data-act="siZeroReq">${ic("history")} تصفير السليم</button>
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -3516,7 +3517,7 @@ on("viewSupInv", id => {
       </div>
     </div>`;
   const footer = `<div class="flex flex-wrap items-center justify-between gap-2 w-full">
-      <div>${h.Status !== "Voided" && can("VOID_SUPPLIER_INVOICE") ? `<button class="btn btn-danger btn-sm" data-act="voidSupInv" data-id="${esc(id)}">${ic("rotate-ccw")} عكس وإلغاء الفاتورة</button>` : ""}</div>
+      <div>${h.Status !== "Voided" && can("VOID_SUPPLIER_INVOICE") ? `<button class="btn btn-danger btn-sm" data-act="voidSupInv" data-id="${esc(id)}">${ic("history")} عكس وإلغاء الفاتورة</button>` : ""}</div>
       <div class="flex items-center gap-2"><button class="btn btn-primary btn-sm" data-act="printSupInv" data-id="${esc(id)}">${ic("printer")} طباعة / PDF</button><button class="btn btn-ghost btn-sm" data-close>إغلاق</button></div>
     </div>`;
   SI_MODAL = UI.open(body, { title: `فاتورة المكتبة ${dt.no}`, sub: `${esc(dt.phase || "")}${dt.date ? " · " + esc(day(dt.date) || dt.date) : ""}`, xl: true, footer });
@@ -3545,7 +3546,7 @@ Router.add("/a/alloc", view => {
   const items = phaseItems(), others = A().phases.filter(p => p.Phase_ID !== APP.phaseId);
   const req = sum(items, "Requested_Qty"), al = sum(items, "Allocated_Qty");
   view.innerHTML = UI.pageHead("التوزيع بالأسبقية", "كل نسخة تُخصَّص بوقت حجزها؛ الأقدم أولاً",
-    lockedBtn("CARRY_WAITLIST_TO_PHASE", others.length ? `<button class="btn btn-outline btn-sm" data-act="carry">${ic("arrow-left-right")} ترحيل المنتظرين</button>` : "") + lockedBtn("RUN_ALLOCATION_ENGINE", `<button class="btn btn-success btn-sm" data-act="runAlloc">${ic("play")} تشغيل التوزيع</button>`))
+    pxVisBtns() + lockedBtn("CARRY_WAITLIST_TO_PHASE", others.length ? `<button class="btn btn-outline btn-sm" data-act="carry">${ic("arrow-left-right")} ترحيل المنتظرين</button>` : "") + lockedBtn("RUN_ALLOCATION_ENGINE", `<button class="btn btn-success btn-sm" data-act="runAlloc">${ic("play")} تشغيل التوزيع</button>`))
     + `<div class="grid grid-cols-3 gap-3 sm:gap-4 mb-4">${UI.kpi("محجوز", fmt(req), { icon: "book-open", tone: "blue" })}${UI.kpi("مخصص", fmt(al), { icon: "list-checks", tone: "green", pct: req ? al / req * 100 : 0 })}${UI.kpi("منتظر", fmt(Math.max(0, req - al)), { icon: "hourglass", tone: req - al > 0 ? "amber" : "gray" })}</div>`
     + `<section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qAlloc", Q.alloc, "تصفية بالكتاب أو الموظف")}
       <div class="scroll-x !mx-0 !px-0">${[["", "الكل"], ["wait", "غير مكتمل"], ["Fully_Allocated", "مخصص بالكامل"], ["Waitlisted", "في الانتظار"]].map(f => `<button class="chip !h-9" data-act="allocF" data-id="${f[0]}" aria-pressed="${(Q.allocF || "") === f[0]}">${f[1]}</button>`).join("")}</div></div>
@@ -3553,6 +3554,32 @@ Router.add("/a/alloc", view => {
 });
 on("qAlloc", v => { Q.alloc = v.trim(); rerenderList("allocList", allocTable); });
 on("allocF", v => { Q.allocF = v; Shell.rerender(); });
+// ---------------------------------------------------------------- إخفاء الأسعار عن العضو حتى الفاتورة النهائية
+const pxHiddenMap = () => { try { return JSON.parse(String((A().settingsMap || {}).HIDE_PRICES_PHASES || "{}")) || {}; } catch (e) { return {}; } };
+const pxState = pid => { const h = pxHiddenMap()[pid]; return !h || !h.hidden ? "shown" : h.revealedAt ? "revealed" : "hidden"; };
+function pxVisBtns() {
+  const st = pxState(APP.phaseId);
+  return (st === "hidden" ? lockedBtn("REVEAL_PHASE_PRICES", `<button class="btn btn-gold btn-sm" data-act="pxReveal">${ic("receipt")} إصدار الفاتورة النهائية وإظهار الأسعار</button>`) : "")
+    + lockedBtn("SET_PHASE_PRICE_VISIBILITY", `<button class="btn btn-outline btn-sm" data-act="pxToggle">${ic(st === "hidden" ? "eye" : "eye-off")} ${st === "hidden" ? "الأسعار مخفية — إظهارها" : st === "revealed" ? "الأسعار ظاهرة (صدرت الفاتورة)" : "إخفاء الأسعار عن الأعضاء"}</button>`);
+}
+on("pxToggle", () => { const st = pxState(APP.phaseId), hide = st !== "hidden";
+  act("SET_PHASE_PRICE_VISIBILITY", { phaseId: APP.phaseId, hide: hide }, { title: hide ? "إخفاء الأسعار عن الأعضاء" : "إظهار الأسعار للأعضاء",
+    message: hide ? `الأعضاء في «${phaseObj().Phase_Name}» هيحجزوا من غير ما يشوفوا أي سعر أو إجمالي أو فاتورة، لحد ما تشغّل التوزيع وتضغط «إصدار الفاتورة النهائية».` : "الأسعار والفواتير هتظهر للأعضاء فوراً في هذه المرحلة.", ok: hide ? "إخفاء" : "إظهار" }); });
+on("pxReveal", async () => {
+  const r = await act("REVEAL_PHASE_PRICES", { phaseId: APP.phaseId }, { title: "إصدار الفاتورة النهائية", message: "هيُعاد حساب فواتير كل الأعضاء بالأسعار الحالية حسب ما اتوزّع، وبعدها الأسعار والفواتير تظهر لهم. تأكد إن التوزيع اتشغّل والكتب مسعّرة.", ok: "إصدار" });
+  if (r && !r.success && /بدون سعر/.test(r.message || "") && await UI.confirm({ title: "إصدار رغم وجود كتب غير مسعّرة؟", message: r.message, ok: "إصدار رغم ذلك" })) await act("REVEAL_PHASE_PRICES", { phaseId: APP.phaseId, force: true });
+});
+on("resetTermPrices", async () => {
+  const ph = phaseObj(), yrs = uniq(A().phases.map(p => p.Academic_Year).filter(Boolean));
+  const v = await UI.form({ title: "تصفير أسعار تيرم", icon: "history", ok: "تصفير الأسعار",
+    intro: "هيتعمل: نسخة احتياطية ← أرشفة قوائم أسعار التيرم ← كل الكتب ترجع «جاري التسعير» بلا سعر ← بنود الحجز غير المُسلَّمة في مراحل التيرم بسعر صفر. المُسلَّم والمراحل المغلقة لا تُمس، وأول ما تسعّر من جديد الأسعار تتطبق على الحجوزات تلقائياً.",
+    fields: [
+      { name: "academicYear", label: "العام الدراسي", value: ph.Academic_Year || yrs[0] || "", required: true, cols: 1, placeholder: "مثال: 2026/2027" },
+      { name: "term", label: "الترم", type: "select", value: ph.Term || "الترم الأول", cols: 1, options: [["الترم الأول", "الترم الأول"], ["الترم الثاني", "الترم الثاني"]] },
+      { name: "resetCatalog", label: "أسعار الكتالوج", type: "select", value: "yes", options: [["yes", "تصفيرها كمان (الكتب «جاري التسعير»)"], ["no", "سيبها — صفّر قوائم التيرم والحجوزات بس"]] },
+      { name: "confirm", label: "اكتب «تصفير» للتأكيد", required: true }] });
+  if (v) await act("RESET_TERM_PRICES", { academicYear: v.academicYear, term: v.term, resetCatalog: v.resetCatalog === "yes", confirm: String(v.confirm || "").trim() });
+});
 on("runAlloc", () => act("RUN_ALLOCATION_ENGINE", { phaseId: APP.phaseId }, { title: "تشغيل التوزيع", message: "سيُوزَّع المخزون الحر على الحجوزات حسب أسبقية كل نسخة، وتصدر/تُحدَّث فواتير الموظفين.", ok: "تشغيل" }));
 on("carry", async () => {
   const v = await UI.form({ title: "ترحيل المنتظرين", intro: "يُنقل كل ما لم يُخصَّص إلى المرحلة المختارة مع الاحتفاظ بأسبقيته الأصلية.",

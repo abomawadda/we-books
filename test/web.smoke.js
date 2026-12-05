@@ -114,6 +114,22 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await go('/e/me'); await click('[data-act="bigText"]'); check(d.documentElement.style.zoom === '1.15', 'big text on');
   await click('[data-act="bigText"]'); check(!d.documentElement.style.zoom, 'big text off');
   w.eval('wzClear')(); await go('/e/wiz'); check(/أولادك/.test(view()) || /الحجز مغلق/.test(view()), 'booking wizard renders');
+  if (w.eval('Emp.open()')) {
+    const g0 = w.eval('APP.emp.books[0].Grade');
+    w.eval(`WZ.temp=[{name:"",grade:${JSON.stringify(g0)},type:""}]; wzGo("member", wzMembers().length - 1);`); await settle();
+    check(!!d.querySelector('[data-act="wzMode"][data-id="guided"]'), 'guided mode button shown');
+    await click('[data-act="wzMode"][data-id="guided"]');
+    check(/خطة|ترتيب المواد|يلا نبدأ/.test(view()), 'guided plan renders');
+    await click('[data-act="wgStart"]');
+    check(/مادة 1 من/.test(view()), 'guided subject 1 renders');
+    if (d.querySelector('[data-act="wgPickAndNext"]')) await click('[data-act="wgPickAndNext"]');
+    else { await click('[data-act="wgPick"]'); await click('[data-act="wgDoneSubj"]'); }
+    check(/خلصنا مادة|شنطة .* جاهزة/.test(view()), 'guided between/summary renders');
+    if (d.querySelector('[data-act="wgNextSubj"]')) { await click('[data-act="wgNextSubj"]'); await click('[data-act="wgSkipSubj"]'); }
+    if (d.querySelector('[data-act="wgSummary"]')) await click('[data-act="wgSummary"]');
+    check(/جاهزة/.test(view()) && !!d.querySelector('[data-act="wzNext"]'), 'guided summary renders');
+    w.eval('APP.cart={}; wzClear(); refreshCartViews();');
+  }
   await click('[data-act="userMenu"]'); await click('[data-act="logout"]', dialog()); await settle();
   check(d.getElementById('fEmp'), 'logged out');
 

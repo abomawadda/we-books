@@ -672,6 +672,9 @@ const ACTION_ACL = {
   DELETE_BOOK: ["Coordinator"],
   BULK_IMPORT_BOOKS: ["Coordinator"],
   BULK_PRICE_BOOKS: ["Coordinator"],
+  RESET_TERM_PRICES: ["Coordinator", "Finance"],
+  SET_PHASE_PRICE_VISIBILITY: ["Coordinator"],
+  REVEAL_PHASE_PRICES: ["Coordinator", "Finance"],
   SET_BOOK_COVER: ["Coordinator"],
   SET_BOOK_TRACKS: ["Coordinator"],
   SET_PUBLISHER_LOGO: ["Coordinator"],
@@ -763,7 +766,7 @@ function callServerApi(action, payload, sessionToken) {
     switch (action) {
       case "GET_EMPLOYEE_PORTAL_DATA": return E.getEmployeePortalData(session.empId, payload.phaseId);
       case "SAVE_MY_KIDS": { const kEmp = session.userType === "EMPLOYEE" ? session.empId : Util.str(payload.empId); Util.require(kEmp, "حدد الموظف."); return E.saveMyKids(kEmp, payload.kids); }
-      case "ADMIN_EMP_PORTAL": { Util.require(Util.str(payload.empId), "حدد الموظف."); return E.getEmployeePortalData(Util.str(payload.empId), payload.phaseId); }
+      case "ADMIN_EMP_PORTAL": { Util.require(Util.str(payload.empId), "حدد الموظف."); return E.getEmployeePortalData(Util.str(payload.empId), payload.phaseId, { admin: true }); }
       case "WAITLIST_DECISION": return E.waitlistDecision(session, payload);
       case "EMP_CANCEL_REQUEST": return E.empCancelRequest(session, payload);
       case "EMP_RETURN_REQUEST": return E.empReturnRequest(session, payload);
@@ -791,6 +794,9 @@ function callServerApi(action, payload, sessionToken) {
       case "SAVE_SUPPLIER": return E.saveSupplier(session, payload);
       case "SAVE_BOOK": return E.withReprice_(session, () => E.saveBook(session, payload));
       case "DELETE_BOOK": return E.deleteBook(session, payload);
+      case "RESET_TERM_PRICES": return E.resetTermPrices(session, payload);
+      case "SET_PHASE_PRICE_VISIBILITY": return E.setPhasePriceVisibility(session, payload);
+      case "REVEAL_PHASE_PRICES": return E.revealPhasePrices(session, payload);
       case "BULK_PRICE_BOOKS": return E.withReprice_(session, () => E.bulkPriceBooks(session, payload));
       case "SET_BOOK_TRACKS": return E.setBookTracks(session, payload);
       case "SET_BOOK_COVER": return E.setBookCover(session, payload.bookId, payload.url);
@@ -1226,7 +1232,7 @@ const OperationsEngine = {
     DB_Engine.updateRecordByPK(S.EMPLOYEES, "Emp_ID", empId, { Kids_JSON: JSON.stringify({ y: this.schoolYear_(), kids: clean }) });
     return { success: true, message: "تم حفظ بيانات أبنائك 🎉", kids: clean };
   },
-  getEmployeePortalData: function(empId, phaseId) {
+  getEmployeePortalData: function(empId, phaseId, opts) {
     const S = this.S();
     const frozenPh = {}; DB_Engine.getAllRecords(S.PO_SNAPSHOT).forEach(x => { frozenPh[Util.str(x.Phase_ID)] = true; });
     const phases = DB_Engine.getAllRecords(S.PHASES).filter(p => p.Phase_Status !== "Draft")
@@ -1243,7 +1249,7 @@ const OperationsEngine = {
     const settings = getSettings_();
     const mine = r => Util.str(r.Emp_ID) === Util.str(empId);
     const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(mine) || {};
-    return {
+    const out = {
       success: true,
       activePhase: active, phases: phases,
       catalog: { grades: this.gradesList_(), schoolTypes: SYSTEM_CONFIG.CATALOG.SCHOOL_TYPES },
@@ -1290,6 +1296,117 @@ const OperationsEngine = {
       myInstallments: DB_Engine.getAllRecords(S.INSTALLMENTS).filter(mine),
       myPayments: DB_Engine.getAllRecords(S.EMP_PAYMENTS).filter(p => mine(p) && !Util.bool(p.Is_Voided))
     };
+    return this.maskPortalPrices_(out, active, opts);
+  },
+
+  // ---------------------------------------------------------------- إخفاء الأسعار عن العضو حتى الفاتورة النهائية
+  /** خريطة المراحل المخفية أسعارها: { phaseId: { hidden: true, revealedAt: "", by: "" } } */
+  hiddenPricePhases_: function() {
+    try { const o = JSON.parse(String(getSettings_().HIDE_PRICES_PHASES || "{}")); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+  },
+  isPriceHidden_: function(phaseId) { const h = this.hiddenPricePhases_()[Util.str(phaseId)]; return !!(h && h.hidden && !h.revealedAt); },
+  /** يحذف الأسعار من بيانات بوابة العضو للمراحل المخفية (من الخادم نفسه — لا تصل للمتصفح أصلاً) */
+  maskPortalPrices_: function(out, active, opts) {
+    if (opts && opts.admin) { out.pricesHidden = false; return out; }
+    const map = this.hiddenPricePhases_(), hid = {};
+    Object.keys(map).forEach(k => { if (map[k] && map[k].hidden && !map[k].revealedAt) hid[k] = 1; });
+    out.hiddenPricePhases = Object.keys(hid);
+    out.pricesHidden = !!(active && hid[Util.str(active.Phase_ID)]);
+    if (!out.hiddenPricePhases.length) return out;
+    const isHid = r => !!hid[Util.str(r.Phase_ID)];
+    if (out.pricesHidden) out.books = (out.books || []).map(b => Object.assign({}, b, { Cover_Price: 0, Emp_Selling_Price: 0, Supplier_Discount_Pct: "", Initial_Purchase_Price: "", Standard_Net_Cost: "", Emp_Discount_Pct: "", Volume_Discount_Share_Pct: "", Price_Hidden: true }));
+    out.myReservations = (out.myReservations || []).map(h => isHid(h) ? Object.assign({}, h, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Price_Hidden: true }) : h);
+    out.myReservationItems = (out.myReservationItems || []).map(i => isHid(i) ? Object.assign({}, i, { Unit_Cover_Price: 0, Unit_Emp_Price: 0, Total_Emp_Line_Amount: 0, Price_Hidden: true }) : i);
+    // الفاتورة والأقساط لا تظهر إلا بعد الإصدار النهائي
+    out.myInvoices = (out.myInvoices || []).filter(v => !isHid(v));
+    const invOk = {}; out.myInvoices.forEach(v => invOk[Util.str(v.Emp_Inv_ID)] = 1);
+    out.myInstallments = (out.myInstallments || []).filter(i => invOk[Util.str(i.Emp_Inv_ID)] || !/^EINV-/.test(Util.str(i.Emp_Inv_ID)) || !hid[Util.str(i.Emp_Inv_ID).replace(/^EINV-/, "").split("-").slice(0, -1).join("-")]);
+    return out;
+  },
+  /** تشغيل/إيقاف إخفاء الأسعار لمرحلة */
+  setPhasePriceVisibility: function(session, payload) {
+    return DB_Engine.executeWithLock(() => {
+      const ph = this.getPhase_(Util.str(payload.phaseId)), pid = Util.str(ph.Phase_ID);
+      const map = this.hiddenPricePhases_(), hide = Util.bool(payload.hide);
+      if (hide) map[pid] = { hidden: true, revealedAt: "", by: Util.actor(session), at: Util.now() }; else delete map[pid];
+      this.upsertSettingRow_(session, "HIDE_PRICES_PHASES", JSON.stringify(map), "JSON", "مراحل أسعارها مخفية عن العضو حتى إصدار الفاتورة النهائية");
+      DB_Engine.logAudit(session.userId, session.role, "Pricing", hide ? "HIDE_PHASE_PRICES" : "SHOW_PHASE_PRICES", pid, null, map[pid] || null);
+      return { success: true, message: hide ? "الأسعار مخفية عن الأعضاء في «" + ph.Phase_Name + "» — هتظهر لهم بعد التوزيع وإصدار الفاتورة النهائية." : "الأسعار ظاهرة للأعضاء في «" + ph.Phase_Name + "»." };
+    });
+  },
+  /** إصدار الفاتورة النهائية: بعد التوزيع فقط — يعيد حساب الفواتير بالأسعار الحالية ثم يُظهر الأسعار للعضو */
+  revealPhasePrices: function(session, payload) {
+    return DB_Engine.executeWithLock(() => {
+      const S = this.S(), ph = this.getPhase_(Util.str(payload.phaseId)), pid = Util.str(ph.Phase_ID);
+      Util.require(!this.isBookingOpen_(ph), "أغلق الحجز وشغّل التوزيع أولاً.");
+      const items = DB_Engine.getAllRecords(S.RES_ITEMS).filter(i => Util.str(i.Phase_ID) === pid && !this.isCancelledItem_(i));
+      Util.require(items.some(i => Util.num(i.Allocated_Qty) > 0 || Util.num(i.Delivered_Qty) > 0 || Util.str(i.Allocation_Status) !== "Pending"), "لم يتم التوزيع في هذه المرحلة بعد — شغّل التوزيع أولاً.");
+      const noPrice = items.filter(i => !(Util.num(i.Unit_Emp_Price) > 0));
+      Util.require(!noPrice.length || Util.bool(payload.force), "فيه " + noPrice.length + " بند بدون سعر (كتب لسه «جاري التسعير») — سعّرها الأول أو أكّد الإصدار رغم ذلك.");
+      this.syncEmployeeInvoicesForPhase_(pid);
+      const map = this.hiddenPricePhases_();
+      map[pid] = Object.assign({ hidden: true }, map[pid] || {}, { revealedAt: Util.now(), revealedBy: Util.actor(session) });
+      this.upsertSettingRow_(session, "HIDE_PRICES_PHASES", JSON.stringify(map), "JSON", "مراحل أسعارها مخفية عن العضو حتى إصدار الفاتورة النهائية");
+      DB_Engine.logAudit(session.userId, session.role, "Pricing", "REVEAL_PHASE_PRICES", pid, null, { items: items.length, unpriced: noPrice.length });
+      return { success: true, message: "تم إصدار الفواتير النهائية لـ «" + ph.Phase_Name + "» وأصبحت الأسعار ظاهرة للأعضاء." };
+    });
+  },
+
+  // ---------------------------------------------------------------- تصفير أسعار تيرم
+  /** يصفّر أسعار تيرم (سنة دراسية + تيرم): نسخة احتياطية ← أرشفة قوائم أسعار التيرم ← الكتالوج «جاري التسعير» ← بنود الحجز غير المُسلَّمة في مراحل التيرم بسعر صفر */
+  resetTermPrices: function(session, payload) {
+    return DB_Engine.executeWithLock(() => {
+      const S = this.S(), yr = Util.str(payload.academicYear), tm = Util.str(payload.term);
+      Util.require(yr && tm, "حدد السنة الدراسية والتيرم.");
+      Util.require(Util.str(payload.confirm) === "تصفير", "اكتب كلمة «تصفير» للتأكيد.");
+      const now = Util.now(), actor = Util.actor(session), R = FinancialEngine.roundCurrency;
+      const phases = DB_Engine.getAllRecords(S.PHASES).filter(p => Util.str(p.Academic_Year) === yr && Util.str(p.Term) === tm && p.Phase_Status !== "Completed");
+      const phIds = {}; phases.forEach(p => phIds[Util.str(p.Phase_ID)] = 1);
+      const lists = DB_Engine.getAllRecords(S.PRICE_LISTS).filter(l => Util.str(l.Academic_Year) === yr && Util.str(l.Term) === tm && Util.str(l.Status) !== "Archived");
+      const lIds = {}; lists.forEach(l => lIds[Util.str(l.Price_List_ID)] = 1);
+      const pItems = DB_Engine.getAllRecords(S.PRICE_ITEMS).filter(i => lIds[Util.str(i.Price_List_ID)]);
+      const books = DB_Engine.getAllRecords(S.BOOKS);
+      const resetCatalog = payload.resetCatalog !== false;
+      // 1) نسخة احتياطية كاملة لما سيتغيّر
+      const backup = { at: now, by: actor, academicYear: yr, term: tm,
+        books: resetCatalog ? books.map(b => ({ Book_ID: b.Book_ID, Cover_Price: b.Cover_Price, Supplier_Discount_Pct: b.Supplier_Discount_Pct, Initial_Purchase_Price: b.Initial_Purchase_Price, Volume_Discount_Share_Pct: b.Volume_Discount_Share_Pct, Standard_Net_Cost: b.Standard_Net_Cost, Emp_Discount_Pct: b.Emp_Discount_Pct, Emp_Selling_Price: b.Emp_Selling_Price, Book_Status: b.Book_Status })) : [],
+        priceLists: lists.map(l => ({ Price_List_ID: l.Price_List_ID, Status: l.Status })), priceItems: pItems.map(i => ({ Price_ID: i.Price_ID, Status: i.Status })) };
+      const bkKey = "PRICE_BACKUP_" + yr.replace(/\W+/g, "") + "_" + tm.replace(/\s+/g, "") + "_" + now.replace(/\D/g, "").slice(0, 14);
+      this.upsertSettingRow_(session, bkKey, JSON.stringify(backup), "JSON", "نسخة احتياطية قبل تصفير أسعار " + yr + " / " + tm);
+      // 2) أرشفة قوائم أسعار التيرم (تبقى للمراجعة)
+      pItems.forEach(i => { if (Util.str(i.Status) !== "Superseded") DB_Engine.updateRecordByPK(S.PRICE_ITEMS, "Price_ID", i.Price_ID, { Status: "Archived" }); });
+      lists.forEach(l => DB_Engine.updateRecordByPK(S.PRICE_LISTS, "Price_List_ID", l.Price_List_ID, { Status: "Archived", Archived_At: now, Archived_By: actor, Notes: (Util.str(l.Notes) ? l.Notes + " · " : "") + "أُرشفت بتصفير أسعار التيرم" }));
+      // 3) الكتالوج: كل كتاب غير ملغى ← «جاري التسعير» بلا سعر
+      let nBooks = 0;
+      if (resetCatalog) books.forEach(b => {
+        if (!Util.str(b.Book_ID) || Util.str(b.Book_Status) === "Discontinued") return;
+        if (Util.str(b.Book_Status) === "Pricing" && !Util.num(b.Cover_Price) && !Util.num(b.Emp_Selling_Price)) return;
+        DB_Engine.updateRecordByPK(S.BOOKS, "Book_ID", b.Book_ID, { Cover_Price: "", Supplier_Discount_Pct: "", Initial_Purchase_Price: "", Volume_Discount_Share_Pct: "", Standard_Net_Cost: "", Emp_Discount_Pct: "", Emp_Selling_Price: "", Book_Status: "Pricing" });
+        nBooks++;
+      });
+      // 4) بنود الحجز في مراحل التيرم (غير المُسلَّمة) بسعر صفر لحين التسعير الجديد — المُسلَّم لا يُمس
+      let nItems = 0; const resIds = {};
+      const all = DB_Engine.getAllRecords(S.RES_ITEMS);
+      all.forEach(i => {
+        if (!phIds[Util.str(i.Phase_ID)] || this.isCancelledItem_(i) || Util.num(i.Delivered_Qty) > 0) return;
+        if (!Util.num(i.Unit_Emp_Price) && !Util.num(i.Unit_Cover_Price) && !Util.str(i.Price_ID)) return;
+        i.Unit_Emp_Price = 0; i.Unit_Cover_Price = 0; i.Total_Emp_Line_Amount = 0; i.Price_ID = "";
+        resIds[Util.str(i.Res_ID)] = 1; nItems++;
+      });
+      if (nItems) {
+        DB_Engine.overwriteTableData(S.RES_ITEMS, all);
+        Object.keys(resIds).forEach(rid => {
+          const mineI = all.filter(i => Util.str(i.Res_ID) === rid && !this.isCancelledItem_(i));
+          DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", rid, {
+            Total_Emp_Value: R(mineI.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0)),
+            Total_Cover_Value: R(mineI.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Cover_Price), 0)) });
+        });
+        Object.keys(phIds).forEach(pid => this.syncEmployeeInvoicesForPhase_(pid));
+      }
+      DB_Engine.logAudit(session.userId, session.role, "Pricing", "RESET_TERM_PRICES", yr + "/" + tm, null, { backup: bkKey, lists: lists.length, priceItems: pItems.length, books: nBooks, resItems: nItems, phases: Object.keys(phIds) });
+      return { success: true, backupKey: bkKey, lists: lists.length, books: nBooks, resItems: nItems,
+        message: "تم تصفير أسعار " + yr + " / " + tm + ": أرشفة " + lists.length + " قائمة أسعار، " + nBooks + " كتاب بقى «جاري التسعير»، و" + nItems + " بند حجز بسعر صفر لحين التسعير الجديد. النسخة الاحتياطية: " + bkKey + ". أول ما تسعّر الكتب من جديد الأسعار هتتطبق تلقائياً على الحجوزات." };
+    });
   },
 
   getAdminDashboardFullData: function() {
@@ -1476,7 +1593,17 @@ const OperationsEngine = {
       const warnings = [];
 
       let plan;
-      if (method === "INSTALLMENT" && totalEmp > 0) {
+      // الأسعار مخفية عن العضو في هذه المرحلة: لا تُفحص قيود المقدم/الحد الائتماني بمبالغ (تُراجَع عند إصدار الفاتورة النهائية)
+      const hidePx = isEmpPortal && this.isPriceHidden_(phaseId);
+      if (method === "INSTALLMENT" && totalEmp > 0 && hidePx) {
+        const allowedH = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
+        Util.require(allowedH, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
+        const maxInstH = settings.MAX_INSTALLMENT_COUNT || 4;
+        Util.require(instCount >= 1 && instCount <= maxInstH, "عدد الأقساط المسموح من 1 إلى " + maxInstH + ".");
+        plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date);
+        const minDownH = FinancialEngine.roundUpEmployeePrice(totalEmp * (settings.MIN_DOWN_PAYMENT_PCT || 0) / 100);
+        if (plan.downPaymentAmount < minDownH) plan = FinancialEngine.calculateInstallmentPlan(totalEmp, "PERCENTAGE", settings.MIN_DOWN_PAYMENT_PCT || 0, instCount, phase.Delivery_Start_Date);
+      } else if (method === "INSTALLMENT" && totalEmp > 0) {
         const allowed = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
         Util.require(allowed, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
         const maxInst = settings.MAX_INSTALLMENT_COUNT || 4;
@@ -1526,7 +1653,10 @@ const OperationsEngine = {
       return {
         success: true,
         message: result.length ? (isEmpPortal ? "تم حفظ حجزك بنجاح وتوثيق أسبقية كل كتاب." : "تم حفظ حجز الموظف (" + emp.Full_Name + ") وتوثيق أسبقية كل كتاب.") : (isEmpPortal ? "تم إلغاء حجزك بالكامل." : "تم إلغاء حجز الموظف بالكامل."),
-        warnings: warnings, reservationHeader: headerObj, reservationItems: result, installmentPlan: plan
+        warnings: warnings,
+        reservationHeader: hidePx ? Object.assign({}, headerObj, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Price_Hidden: true }) : headerObj,
+        reservationItems: hidePx ? result.map(t => Object.assign({}, t, { Unit_Cover_Price: 0, Unit_Emp_Price: 0, Total_Emp_Line_Amount: 0, Price_Hidden: true })) : result,
+        installmentPlan: hidePx ? { hidden: true } : plan, pricesHidden: hidePx
       };
     });
   },
