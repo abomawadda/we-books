@@ -58,7 +58,7 @@ console.log('   المطلوب من المكتبة:', po.snapshot.map(p => p.Boo
 ok(api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplierInvoiceNo: 'NOOR-1', invoiceDate: '2027-01-02', volumeDiscountPct: 5,
   items: po.snapshot.map(p => p.Book_ID === 'BK-201' ? { bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: 0, coverPrice: 150, itemDiscPct: 20, notPrinted: true }
     : { bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: 0, itemDiscPct: 20 }) }, store), 'استلام فاتورة المكتبة (BK-201 لم يُطبع)');
-ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'التوزيع بالأسبقية');
+ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'التوزيع حسب وقت الحجز');
 const inv = id => rows(S.EMP_INVOICES).find(i => i.Emp_ID === id);
 ['1001', '1002', '1003', '1004', '1005'].forEach(id => { const i = inv(id); console.log(`   ${id}: ${i ? `فاتورة ${i.Emp_Inv_ID} صافي ${i.Net_Final_Invoice_Amount} · مقدم ${i.Down_Payment_Required}` : 'لا فاتورة'}`); });
 if (inv('1003')) issues.push('1003 ألغى ومع ذلك صدرت له فاتورة');

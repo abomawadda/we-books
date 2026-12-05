@@ -416,7 +416,7 @@ function confirmBlock() {
     <button type="button" class="btn btn-outline btn-sm justify-center flex-col !h-auto py-2 gap-0.5 !text-rose-600 !ring-rose-200" data-act="cartDelete">${ic("trash-2")}<span class="text-[11.5px]">احذف الطلب</span></button>
   </div>
   <button data-act="printRes" class="btn btn-ghost btn-sm w-full mt-2">${ic("download")} احفظ طلب الحجز (صورة أو PDF)</button>
-  <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز ميتسجلش وأسبقيتك متتحسبش غير لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}». الحفظ المؤقت بيحفظ السلة بس.</p>`;
+  <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز ميتسجلش ووقت حجزك ميتحسبش غير لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}». الحفظ المؤقت بيحفظ السلة بس.</p>`;
 }
 function planPreview(pc) {
   if (priceMasked()) return `<div class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2.5 text-[12.5px] text-amber-900 leading-relaxed">🔒 <b>الأسعار مخفية حالياً</b> — اختار نوع السداد وعدد الأقساط فقط، وهتظهر المبالغ الدقيقة في الفاتورة النهائية بعد التوزيع.</div>`;
@@ -1263,7 +1263,7 @@ on("cartStep", v => {
 on("cartLater", async () => {
   if (Emp.dirty) await call("SAVE_CART_DRAFT", { phaseId: APP.phaseId, cart: APP.cart }).catch(() => {});
   if (Emp._cartSheet) { Emp._cartSheet.close(); Emp._cartSheet = null; }
-  Emp.cartStep = "list"; toast(gTxt("اتحفظت سلتك مؤقتاً 🕒 — ارجع أكّد قبل قفل الحجز عشان تتحسب أسبقيتك", "اتحفظت سلتك مؤقتاً 🕒 — ارجعي أكّدي قبل قفل الحجز عشان تتحسب أسبقيتك"), "info");
+  Emp.cartStep = "list"; toast(gTxt("اتحفظت سلتك مؤقتاً 🕒 — ارجع أكّد قبل قفل الحجز عشان يتحسب وقت حجزك", "اتحفظت سلتك مؤقتاً 🕒 — ارجعي أكّدي قبل قفل الحجز عشان يتحسب وقت حجزك"), "info");
   Router.go("/e/home");
 });
 on("cartDelete", () => { const had = Emp.activeItems().length > 0;
@@ -1882,7 +1882,7 @@ Router.add("/e/orders", view => {
               : `<div class="w-16 h-[5.5rem] rounded-lg shrink-0 flex items-center justify-center text-white text-xl" style="background:linear-gradient(140deg,${c1},${c2})">${ic("book-open")}</div>`}
             <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900 leading-snug">${esc(b.Book_Name || i.Book_ID)}${carriedTag(i)}</h3><div class="mt-1.5">${stagePill(itemStage(i))}</div>
               <div class="text-[12px] text-slate-500 mt-0.5">${esc(b.Grade || "")} · ${priceMasked() ? PRICE_HIDDEN_TXT : fmt(i.Unit_Emp_Price) + " ج.م للكتاب"}</div>
-              <div class="text-[11.5px] text-slate-400 mt-0.5 flex items-center gap-1">${ic("clock")} أسبقية <span dir="ltr" class="num">${esc(i.Priority_Timestamp)}</span></div></div>
+              <div class="text-[11.5px] text-slate-400 mt-0.5 flex items-center gap-1">${ic("clock")} وقت الحجز <span dir="ltr" class="num">${esc(i.Priority_Timestamp)}</span></div></div>
           </div>
           <div class="grid grid-cols-4 gap-2 mt-3.5 text-center">${[["حجزت", req, "text-slate-800"], ["جاهز للتسليم", Math.max(0, al - dl), "text-brand-700"], ["استلمت", dl, "text-emerald-600"], ["متبقٍ", rem, rem ? "text-amber-600" : "text-emerald-600"]].map(x => `<div class="rounded-xl bg-slate-50 py-2"><div class="text-[11px] text-slate-500">${x[0]}</div><div class="font-bold num ${x[2]}">${x[1]}</div></div>`).join("")}</div>
           ${n(i.Returned_Qty) ? `<div class="text-[11.5px] text-slate-500 mt-1.5">رجّعت ${fmt(i.Returned_Qty)}</div>` : ""}

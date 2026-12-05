@@ -132,7 +132,7 @@ function poDriftBox(dr) {
   return `<section class="card mb-4 ring-2 ring-amber-300"><div class="px-4 sm:px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-3">
     <div><h2 class="card-title text-amber-800">${ic("triangle-alert", "text-amber-500")} تغيّرت الحجوزات بعد تجميد طلب التوريد</h2>
       <p class="card-sub">جُمِّد في <span class="num">${esc(dt(dr.frozenAt))}</span> · عدّل بعده ${fmt(dr.changed.length)} موظف${dr.more ? ` · زيادة <b class="text-rose-600">${fmt(dr.more)}</b> نسخة` : ""}${dr.less ? ` · نقص <b class="text-emerald-600">${fmt(dr.less)}</b> نسخة` : ""}</p></div>
-    ${!dr.hasInv && can("GENERATE_PO_SNAPSHOT") ? `<button class="btn btn-gold btn-sm" data-act="freezePO">${ic("refresh-cw")} أعد تجميد الحصر</button>` : `<span class="text-[12px] text-amber-700 max-w-xs">استُلمت فاتورة على المرحلة: اطلب الزيادة من المكتبة كتوريد إضافي، أو تُوزَّع بالأسبقية من المتاح.</span>`}</div>
+    ${!dr.hasInv && can("GENERATE_PO_SNAPSHOT") ? `<button class="btn btn-gold btn-sm" data-act="freezePO">${ic("refresh-cw")} أعد تجميد الحصر</button>` : `<span class="text-[12px] text-amber-700 max-w-xs">استُلمت فاتورة على المرحلة: اطلب الزيادة من المكتبة كتوريد إضافي، أو تُوزَّع حسب وقت الحجز من المتاح.</span>`}</div>
     <div class="px-4 sm:px-5 pb-4 grid gap-4 lg:grid-cols-2">
       <div>${dr.rows.length ? UI.table([{ t: "الكتاب", v: r => `<b>${esc(bookName(b, r.id))}</b><div class="text-[11px] text-slate-400 num">${esc(r.id)}</div>` }, { t: "في الطلب", cls: "num", v: r => fmt(r.frozen) }, { t: "الآن", cls: "num", v: r => fmt(r.now) },
         { t: "الفرق", cls: "num", v: r => `<b class="${r.diff > 0 ? "text-rose-600" : "text-emerald-600"}">${r.diff > 0 ? "+" : ""}${fmt(r.diff)}</b>` }], dr.rows, { maxH: 260, cardsOnMobile: false }) : `<div class="text-sm text-slate-500">لا فرق في الكميات (تغيّر توزيع الكتب بين الموظفين فقط).</div>`}</div>
@@ -144,7 +144,7 @@ function poDriftBox(dr) {
 const FLOW = [["Open", "الحجز", "calendar-check"], ["Closed", "إغلاق الحجز", "lock"], ["Ordered", "طلب التوريد", "clipboard-list"], ["Receiving", "الاستلام والجرد", "truck"], ["Delivering", "التوزيع والتسليم", "package-check"], ["Completed", "الإغلاق", "circle-check"]];
 const NEXT = {
   Draft: ["افتح الحجز للموظفين", "SET_PHASE_STATUS", "Open"], Scheduled: ["الحجز سيبدأ تلقائياً في موعده", null], Open: ["أغلق الحجز ثم جمّد الحصر", "SET_PHASE_STATUS", "Closed"],
-  Closed: ["جمّد الحصر وأرسل طلب التوريد", "go", "/a/po"], Ordered: ["أدخل فاتورة المكتبة ونتيجة الجرد", "go", "/a/receive"], Receiving: ["شغّل التوزيع بالأسبقية", "go", "/a/alloc"],
+  Closed: ["جمّد الحصر وأرسل طلب التوريد", "go", "/a/po"], Ordered: ["أدخل فاتورة المكتبة ونتيجة الجرد", "go", "/a/receive"], Receiving: ["شغّل التوزيع حسب وقت الحجز", "go", "/a/alloc"],
   Delivering: ["سلّم الكتب وحصّل المقدمات", "go", "/a/dday"], Completed: ["المرحلة مكتملة — راجع التصفية", "go", "/a/reports"]
 };
 /* ---------- ملخصات عامة (لا تحتاج مرحلة): جاهزية الأسعار، الأعضاء، صحة المهام الليلية ---------- */
@@ -311,7 +311,7 @@ function resCount() {
   if (APP.phaseId) phaseItems().forEach(i => { const c = m[i.Book_ID] = m[i.Book_ID] || { p: 0, q: 0 }; c.q += n(i.Requested_Qty); const k = i.Book_ID + "|" + i.Emp_ID; if (!seen[k]) { seen[k] = 1; c.p++; } });
   return m;
 }
-/** نافذة الحاجزين لكتاب خلال المرحلة المختارة، بترتيب الأسبقية */
+/** نافذة الحاجزين لكتاب خلال المرحلة المختارة، بترتيب وقت الحجز */
 function bookResRows(bookId) {
   const { e } = maps(), q = (Q.bookRes || "").toLowerCase();
   return phaseItems().filter(i => i.Book_ID === bookId).sort((a, b) => String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)))
@@ -334,12 +334,12 @@ on("bookRes", id => {
   const wait = all.reduce((s, i) => s + Math.max(0, n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty))), 0);
   UI.open(`<div class="grid grid-cols-4 gap-2 mb-3">${UI.stat("الحاجزون", fmt(new Set(all.map(i => i.Emp_ID)).size))}${UI.stat("محجوز", fmt(req))}${UI.stat("مُسلَّم", fmt(dl))}${UI.stat("انتظار", fmt(wait), wait ? "!bg-amber-50" : "")}</div>
     ${all.length > 6 ? `<div class="mb-2">${searchBox("qBookRes", "", "بحث بالاسم أو الرقم أو جهة العمل")}</div>` : ""}
-    <div class="text-[11.5px] text-slate-400 mb-1">بترتيب الأسبقية في الحجز${al ? ` · مخصص ${fmt(al)}` : ""}</div><div id="bookResList">${bookResList(id)}</div>`,
+    <div class="text-[11.5px] text-slate-400 mb-1">بترتيب وقت الحجز${al ? ` · مخصص ${fmt(al)}` : ""}</div><div id="bookResList">${bookResList(id)}</div>`,
     { title: esc(bk.Book_Name || id), sub: `${esc(id)} · ${esc(bk.Grade || "")} · ${esc(phaseObj().Phase_Name || "")}`, wide: true,
       footer: all.length ? `<button class="btn btn-outline btn-sm w-full sm:w-auto" data-act="exportBookRes" data-id="${esc(id)}">${ic("download")} تصدير القائمة</button>` : "" });
 });
 on("qBookRes", v => { Q.bookRes = v.trim(); rerenderList("bookResList", () => bookResList(Q.bookResId)); });
-on("exportBookRes", id => { const { b } = maps(); exportCSV("حاجزو " + ((b[id] || {}).Book_Name || id), ["الأسبقية", "رقم الموظف", "الاسم", "جهة العمل", "الموبايل", "محجوز", "مخصص", "مُسلَّم"], (Q.bookRes = "", bookResRows(id)).map(({ i, k, emp }) => [k, i.Emp_ID, emp.Full_Name, emp.Department, emp.Mobile, i.Requested_Qty, i.Allocated_Qty, i.Delivered_Qty])); });
+on("exportBookRes", id => { const { b } = maps(); exportCSV("حاجزو " + ((b[id] || {}).Book_Name || id), ["وقت الحجز", "رقم الموظف", "الاسم", "جهة العمل", "الموبايل", "محجوز", "مخصص", "مُسلَّم"], (Q.bookRes = "", bookResRows(id)).map(({ i, k, emp }) => [k, i.Emp_ID, emp.Full_Name, emp.Department, emp.Mobile, i.Requested_Qty, i.Allocated_Qty, i.Delivered_Qty])); });
 
 // حالة واجهة جدول الكتب الاحترافية: التعديل المباشر بالجدول + لوحة الإدخال السريع + الفلاتر + التبويبات + التصفح
 const BK_UI = {
@@ -3074,7 +3074,7 @@ const PERM_GROUPS = [
   ["الحجوزات والكتب والتسعير", [["SUBMIT_OR_UPDATE_RESERVATION", "إضافة/تعديل/حذف حجز موظف"], ["SAVE_BOOK", "إضافة وتعديل الكتب"], ["BULK_PRICE_BOOKS", "التسعير الجماعي"], ["RESET_TERM_PRICES", "تصفير أسعار تيرم"], ["SET_PHASE_PRICE_VISIBILITY", "إخفاء/إظهار الأسعار للأعضاء"], ["REVEAL_PHASE_PRICES", "إصدار الفاتورة النهائية"], ["SAVE_PRICE_LIST", "قوائم الأسعار"], ["TRANSITION_PRICE_LIST", "اعتماد/أرشفة قائمة أسعار"], ["DELETE_BOOK", "حذف كتاب من الكتالوج"], ["BULK_IMPORT_BOOKS", "استيراد الكتب"], ["SAVE_SUPPLIER", "المكتبات المتعاقدة"], ["DELETE_SUPPLIER", "حذف مكتبة"], ["CREATE_SUPPLIER_LINK", "روابط بوابة المكتبات"]]],
   ["الأعضاء والطلبات", [["SAVE_EMPLOYEE", "إضافة وتعديل عضو"], ["DELETE_EMPLOYEE", "حذف عضو"], ["BULK_IMPORT_EMPLOYEES", "استيراد/تحديث الموظفين"], ["TOGGLE_EMP_EDIT_PERMIT", "تصريح تعديل بيانات عضو"], ["REVIEW_EMP_CHANGE_REQUEST", "اعتماد طلبات تعديل البيانات"], ["RESOLVE_CANCEL_REQUEST", "اعتماد طلبات الإلغاء"], ["RESOLVE_RETURN_REQUEST", "اعتماد طلبات المرتجع"], ["POST_ANNOUNCEMENT", "نشر الإعلانات"]]],
   ["المراحل والتوريد", [["SAVE_PHASE", "إنشاء وتعديل المراحل"], ["DELETE_PHASE", "حذف مرحلة"], ["SET_PHASE_STATUS", "فتح وإغلاق الحجز"], ["ARCHIVE_PHASE", "أرشفة المراحل المنتهية"], ["GENERATE_PO_SNAPSHOT", "تجميد الحصر وطلب التوريد"], ["SAVE_PO_TRACKING", "متابعة حالة التوريد"], ["CANCEL_PO_BACKORDER", "إلغاء نواقص المكتبة"], ["SUBMIT_SUPPLIER_INVOICE", "فاتورة المكتبة والجرد"], ["VOID_SUPPLIER_INVOICE", "عكس فاتورة مكتبة"]]],
-  ["التوزيع والتسليم", [["RUN_ALLOCATION_ENGINE", "تشغيل التوزيع بالأسبقية"], ["MANUAL_ALLOCATION_OVERRIDE", "تعديل التوزيع يدوياً"], ["CARRY_WAITLIST_TO_PHASE", "ترحيل المنتظرين"], ["TOGGLE_PARCEL_PACKED", "تجهيز الطرود للاستلام"], ["EXECUTE_BOOK_DELIVERY", "تسليم الكتب"], ["CANCEL_UNDELIVERED_QTY", "إلغاء كمية لم تُسلَّم"], ["RECORD_BOOK_RETURN", "مرتجعات الموظفين"], ["RECORD_STOCK_ADJUSTMENT", "تسويات المخزن"]]],
+  ["التوزيع والتسليم", [["RUN_ALLOCATION_ENGINE", "تشغيل التوزيع حسب وقت الحجز"], ["MANUAL_ALLOCATION_OVERRIDE", "تعديل التوزيع يدوياً"], ["CARRY_WAITLIST_TO_PHASE", "ترحيل المنتظرين"], ["TOGGLE_PARCEL_PACKED", "تجهيز الطرود للاستلام"], ["EXECUTE_BOOK_DELIVERY", "تسليم الكتب"], ["CANCEL_UNDELIVERED_QTY", "إلغاء كمية لم تُسلَّم"], ["RECORD_BOOK_RETURN", "مرتجعات الموظفين"], ["RECORD_STOCK_ADJUSTMENT", "تسويات المخزن"]]],
   ["الخزينة والفواتير", [["RECORD_EMPLOYEE_PAYMENT", "تحصيل وإصدار إيصال"], ["REVIEW_PAYMENT_CLAIM", "مراجعة واعتماد إيصالات التحويل"], ["VOID_EMPLOYEE_PAYMENT", "إلغاء إيصال"], ["REFUND_EMPLOYEE_CREDIT", "رد رصيد لموظف"], ["TRANSFER_EMPLOYEE_CREDIT", "تسوية رصيد العضو على متبقيه"], ["CUSTOMIZE_EMP_INSTALLMENTS", "تعديل خطة الأقساط"], ["ADJUST_EMP_INVOICE", "تعديل الفاتورة (خصم/إضافة)"], ["DELETE_EMP_INVOICE", "حذف فاتورة"], ["RECORD_SUPPLIER_PAYMENT", "السداد للمكتبة"], ["RECORD_INITIATIVE_EXPENSE", "المصروفات"], ["CLOSE_CASH_DAY", "إقفال الخزينة اليومي"]]]
 ];
 const RISKY = ["VOID_EMPLOYEE_PAYMENT", "DELETE_EMP_INVOICE", "RECORD_STOCK_ADJUSTMENT", "MANUAL_ALLOCATION_OVERRIDE"];
@@ -3529,7 +3529,7 @@ on("voidSupInv", async id => {
   if (v) { if (SI_MODAL) { SI_MODAL.close(); SI_MODAL = null; } await act("VOID_SUPPLIER_INVOICE", { supInvId: id, reason: v.reason }); }
 });
 
-// ============================================================ التوزيع بالأسبقية
+// ============================================================ التوزيع حسب وقت الحجز
 function allocTable() {
   const { e, b } = maps(), q = (Q.alloc || "").toLowerCase(), f = Q.allocF || "";
   const items = phaseItems().filter(i => (!f || (f === "wait" ? n(i.Requested_Qty) > n(i.Allocated_Qty) : i.Allocation_Status === f)) && (!q || (bookName(b, i.Book_ID) + i.Book_ID + i.Emp_ID + empName(e, i.Emp_ID)).toLowerCase().includes(q)))
@@ -3537,7 +3537,7 @@ function allocTable() {
   return UI.table([
     { t: "الكتاب", v: i => `<b>${esc(bookName(b, i.Book_ID))}</b>${carriedTag(i)}${bookSub(b, i.Book_ID)}` },
     { t: "الموظف", v: i => `${esc(empName(e, i.Emp_ID))} <span class="text-slate-400 text-xs">(${esc(i.Emp_ID)})</span>` },
-    { t: "الأسبقية", cls: "num", v: i => `<span dir="ltr" class="text-xs">${esc(i.Priority_Timestamp)}</span>${n(i.Tranche_No) > 1 ? ` <span class="pill pill-gray">ش${esc(i.Tranche_No)}</span>` : ""}${i.Carried_From_Item_ID ? ` <span class="pill pill-blue">مُرحَّل</span>` : ""}` },
+    { t: "وقت الحجز", cls: "num", v: i => `<span dir="ltr" class="text-xs">${esc(i.Priority_Timestamp)}</span>${n(i.Tranche_No) > 1 ? ` <span class="pill pill-gray">ش${esc(i.Tranche_No)}</span>` : ""}${i.Carried_From_Item_ID ? ` <span class="pill pill-blue">مُرحَّل</span>` : ""}` },
     { t: "محجوز", cls: "num", v: i => fmt(i.Requested_Qty) }, { t: "مخصص", cls: "num", v: i => `<b class="text-brand-800">${fmt(i.Allocated_Qty)}</b>` }, { t: "مُسلَّم", cls: "num", v: i => fmt(i.Delivered_Qty) },
     { t: "الحالة", v: i => pill(i.Allocation_Status) + (i.Unallocated_Reason ? `<div class="text-[11px] text-slate-400 mt-1">${esc(i.Unallocated_Reason)}</div>` : "") + (isTrue(i.Is_Manual_Exception) ? `<div class="mt-1">${pill("", "استثناء: " + i.Exception_Reason, "blue")}</div>` : "") },
     { t: "", actions: true, v: i => can("MANUAL_ALLOCATION_OVERRIDE") ? `<button class="act-ic act-ic-edit" data-act="override" data-id="${esc(i.Res_Item_ID)}" title="تعديل التخصيص يدوياً" aria-label="تعديل التخصيص يدوياً">${ic("pencil")}</button>` : "" }
@@ -3547,7 +3547,7 @@ Router.add("/a/alloc", view => {
   if (noPhase(view)) return;
   const items = phaseItems(), others = A().phases.filter(p => p.Phase_ID !== APP.phaseId);
   const req = sum(items, "Requested_Qty"), al = sum(items, "Allocated_Qty");
-  view.innerHTML = UI.pageHead("التوزيع بالأسبقية", "كل نسخة تُخصَّص بوقت حجزها؛ الأقدم أولاً",
+  view.innerHTML = UI.pageHead("التوزيع حسب وقت الحجز", "كل نسخة تُخصَّص بوقت حجزها؛ الأقدم أولاً",
     pxVisBtns() + lockedBtn("CARRY_WAITLIST_TO_PHASE", others.length ? `<button class="btn btn-outline btn-sm" data-act="carry">${ic("arrow-left-right")} ترحيل المنتظرين</button>` : "") + lockedBtn("RUN_ALLOCATION_ENGINE", `<button class="btn btn-success btn-sm" data-act="runAlloc">${ic("play")} تشغيل التوزيع</button>`))
     + `<div class="grid grid-cols-3 gap-3 sm:gap-4 mb-4">${UI.kpi("محجوز", fmt(req), { icon: "book-open", tone: "blue" })}${UI.kpi("مخصص", fmt(al), { icon: "list-checks", tone: "green", pct: req ? al / req * 100 : 0 })}${UI.kpi("منتظر", fmt(Math.max(0, req - al)), { icon: "hourglass", tone: req - al > 0 ? "amber" : "gray" })}</div>`
     + `<section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qAlloc", Q.alloc, "تصفية بالكتاب أو الموظف")}
@@ -3590,9 +3590,9 @@ on("resetTermPrices", async () => {
       { name: "confirm", label: "اكتب «تصفير» للتأكيد", required: true }] });
   if (v) await act("RESET_TERM_PRICES", { academicYear: v.academicYear, term: v.term, resetCatalog: v.resetCatalog === "yes", confirm: String(v.confirm || "").trim() });
 });
-on("runAlloc", () => act("RUN_ALLOCATION_ENGINE", { phaseId: APP.phaseId }, { title: "تشغيل التوزيع", message: "سيُوزَّع المخزون الحر على الحجوزات حسب أسبقية كل نسخة، وتصدر/تُحدَّث فواتير الموظفين.", ok: "تشغيل" }));
+on("runAlloc", () => act("RUN_ALLOCATION_ENGINE", { phaseId: APP.phaseId }, { title: "تشغيل التوزيع", message: "سيُوزَّع المخزون الحر على الحجوزات حسب وقت حجز كل نسخة، وتصدر/تُحدَّث فواتير الموظفين.", ok: "تشغيل" }));
 on("carry", async () => {
-  const v = await UI.form({ title: "ترحيل المنتظرين", intro: "يُنقل كل ما لم يُخصَّص إلى المرحلة المختارة مع الاحتفاظ بأسبقيته الأصلية.",
+  const v = await UI.form({ title: "ترحيل المنتظرين", intro: "يُنقل كل ما لم يُخصَّص إلى المرحلة المختارة مع الاحتفاظ بوقت حجزه الأصلي.",
     fields: [{ name: "to", label: "إلى مرحلة", type: "select", options: A().phases.filter(p => p.Phase_ID !== APP.phaseId).map(p => [p.Phase_ID, p.Phase_Name]) }], ok: "ترحيل", icon: "arrow-left-right" });
   if (v) await act("CARRY_WAITLIST_TO_PHASE", { fromPhaseId: APP.phaseId, toPhaseId: v.to });
 });
@@ -4133,7 +4133,7 @@ Router.add("/a/res", view => {
 });
 on("qRes", v => { Q.res = v.trim(); rerenderList("resList", resTable); });
 on("resF", v => { Q.resF = v; Shell.rerender(); });
-on("exportRes", () => { const { b, e } = maps(); exportCSV("حجوزات " + (phaseObj().Phase_Name || ""), ["رقم الموظف", "الاسم", "جهة العمل", "الكود", "الكتاب", "المستفيد", "محجوز", "مخصص", "مُسلَّم", "سعر الموظف", "الأسبقية"],
+on("exportRes", () => { const { b, e } = maps(); exportCSV("حجوزات " + (phaseObj().Phase_Name || ""), ["رقم الموظف", "الاسم", "جهة العمل", "الكود", "الكتاب", "المستفيد", "محجوز", "مخصص", "مُسلَّم", "سعر الموظف", "وقت الحجز"],
   phaseItems().map(i => [i.Emp_ID, empName(e, i.Emp_ID), (e[i.Emp_ID] || {}).Department, i.Book_ID, bookName(b, i.Book_ID), i.Beneficiary || "العضو", i.Requested_Qty, i.Allocated_Qty, i.Delivered_Qty, i.Unit_Emp_Price, i.Priority_Timestamp])); });
 on("resDel", async empId => {
   const { e } = maps();

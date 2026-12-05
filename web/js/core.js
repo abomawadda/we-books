@@ -178,7 +178,7 @@ async function reloadData() {
 function carriedTag(i) {
   if (!i || !i.Carried_From_Item_ID) return "";
   const from = (String(i.Carried_From_Item_ID).match(/RES-([^-]+-\d+)-/) || [])[1] || "";
-  return ` <span class="inline-flex items-center gap-0.5 align-middle rounded-full bg-violet-50 text-violet-700 ring-1 ring-violet-200 px-1.5 py-px text-[10.5px] font-bold whitespace-nowrap" title="مُرحَّل من ${from} بأسبقيته الأصلية">↪ مُرحَّل${from ? " من " + from : ""}</span>`;
+  return ` <span class="inline-flex items-center gap-0.5 align-middle rounded-full bg-violet-50 text-violet-700 ring-1 ring-violet-200 px-1.5 py-px text-[10.5px] font-bold whitespace-nowrap" title="مُرحَّل من ${from} بوقت حجزه الأصلي">↪ مُرحَّل${from ? " من " + from : ""}</span>`;
 }
 // ---------------------------------------------------------------- مكونات العرض
 const UI = {
@@ -551,7 +551,7 @@ call = async function (action, payload, opts) {
   if (isGet && r && r.success && !r.notModified) Offline.save(action, payload, r);
   if (Offline.netFail(r)) {
     if (isGet) { const c = Offline.load(action, payload); if (c) { Offline.bar(); return Object.assign({}, c.r, { offline: true, cachedAt: c.at }); } }
-    if (Offline.QUEUE.includes(action) && APP.token) { Offline.push(action, payload); return { success: true, queued: true, busy: /ضغط/.test(r.message || ""), message: /ضغط/.test(r.message || "") ? "المنصة عليها زحمة — حجزك اتحفظ على جهازك وهيتبعت لوحده خلال دقايق ⏳ (أسبقيتك بتتحسب لحظة وصوله)" : "النت فاصل — اتحفظ على جهازك وهيتبعت لوحده أول ما يرجع 📴" }; }
+    if (Offline.QUEUE.includes(action) && APP.token) { Offline.push(action, payload); return { success: true, queued: true, busy: /ضغط/.test(r.message || ""), message: /ضغط/.test(r.message || "") ? "المنصة عليها زحمة — حجزك اتحفظ على جهازك وهيتبعت لوحده خلال دقايق ⏳ (وقت حجزك بيتحسب لحظة وصوله)" : "النت فاصل — اتحفظ على جهازك وهيتبعت لوحده أول ما يرجع 📴" }; }
     if (!isGet && !/^LOGIN_/.test(action)) r.message = "مفيش إنترنت — العملية دي لازم تتم والنت شغال (مش بتتأجل حفاظاً على الحسابات).";
   }
   return r;

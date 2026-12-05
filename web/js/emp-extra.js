@@ -102,7 +102,7 @@ function waitBox() {
     <div class="flex items-center gap-2 font-bold text-[15.5px] text-sky-900">⏳ كتب لسه موصلتش</div>
     <p class="text-[12.5px] text-slate-600 mt-1">مش داخلة في فاتورتك ومش هتدفع تمنها دلوقتي.</p>
     <ul class="mt-2 text-[13.5px] divide-y divide-slate-100">${list}</ul>
-    ${decided ? `<div class="mt-3 rounded-xl bg-emerald-50 text-emerald-800 p-3 text-[13px] font-semibold">${ic("circle-check")} هتترحّل للمرحلة الجاية بأسبقيتك.</div>
+    ${decided ? `<div class="mt-3 rounded-xl bg-emerald-50 text-emerald-800 p-3 text-[13px] font-semibold">${ic("circle-check")} هتترحّل للمرحلة الجاية بوقت حجزك.</div>
       <button class="btn btn-outline btn-sm w-full mt-2" data-act="printLeftoverE">${ic("printer")} اطبع طلب الحجز بالمتبقي</button>
       <button class="btn btn-ghost btn-sm w-full mt-2 !text-rose-600" data-act="waitDecide" data-id="cancel">لا، أنهي حجزي على اللي وصل بس</button>`
     : `<div class="grid gap-2 mt-3"><button class="btn btn-primary !h-12" data-act="waitDecide" data-id="carry">${ic("check")} رحّلها للمرحلة الجاية</button>
@@ -120,7 +120,7 @@ on("waitDecide", async v => {
     await Emp.load();
     const m = UI.open(`<div class="text-center"><div class="text-[48px] leading-none">🚚</div>
       <div class="font-display font-bold text-[19px] mt-2">كتبك اترحّلت بنجاح!</div>
-      <p class="text-[13.5px] text-slate-600 mt-2 leading-relaxed">${booksWord(r.count || 0)} دخلت حجزك في <b>«${esc(r.carriedTo.name)}»</b> بأسبقيتك الأصلية، كل كتاب باسم صاحبه 👦👧</p>
+      <p class="text-[13.5px] text-slate-600 mt-2 leading-relaxed">${booksWord(r.count || 0)} دخلت حجزك في <b>«${esc(r.carriedTo.name)}»</b> بوقت حجزك الأصلي، كل كتاب باسم صاحبه 👦👧</p>
       <p class="text-[13.5px] font-semibold text-slate-800 mt-3">عايز تزوّد كتب في المرحلة دي، ولا تراجع حجزك وتنهي؟</p></div>
       <div class="grid gap-2 mt-4"><button class="btn btn-primary !h-12" data-go="/e/wiz">${ic("plus")} أزوّد كتب</button>
       <button class="btn btn-outline !h-11" data-go="/e/orders">${ic("check")} أراجع حجزي وخلاص كده</button></div>`, { title: "تم الترحيل 🎉" });
@@ -128,7 +128,7 @@ on("waitDecide", async v => {
     return;
   }
   await reloadData();
-  happyDialog("📦", "اتحجزت لك في الدفعة الجديدة!", "كتبك اللي لسه موصلتش محفوظة بأسبقيتك، وأول ما المرحلة الجديدة تتفتح هتلاقيها في حجزك وهنبلغك على طول 🔔");
+  happyDialog("📦", "اتحجزت لك في الدفعة الجديدة!", "كتبك اللي لسه موصلتش محفوظة بوقت حجزك، وأول ما المرحلة الجديدة تتفتح هتلاقيها في حجزك وهنبلغك على طول 🔔");
 });
 /** نافذة مبهجة قصيرة */
 function happyDialog(emoji, title, body, cta) {
@@ -160,7 +160,7 @@ function newPhaseCard() {
     <div class="text-[12px] font-bold text-emerald-700">🎉 مرحلة جديدة مفتوحة للحجز</div>
     <div class="font-display font-bold text-[18px] text-slate-900 mt-0.5">${esc(ph.Phase_Name)}</div>
     <div class="text-[12.5px] text-slate-600 mt-1">الحجز لحد ${esc(day(ph.End_DateTime))} — تقدر تحجز كتب جديدة أو تكمّل اللي ناقصك.</div>
-    ${carriedHere ? `<div class="mt-2 rounded-xl bg-white/80 ring-1 ring-emerald-200 px-3 py-2 text-[13px] text-emerald-800 font-semibold">${ic("arrow-left-right")} ${booksWord(carriedHere)} من المرحلة اللي فاتت اترحّلت لحجزك هنا بأسبقيتك.</div>` : ""}
+    ${carriedHere ? `<div class="mt-2 rounded-xl bg-white/80 ring-1 ring-emerald-200 px-3 py-2 text-[13px] text-emerald-800 font-semibold">${ic("arrow-left-right")} ${booksWord(carriedHere)} من المرحلة اللي فاتت اترحّلت لحجزك هنا بوقت حجزك.</div>` : ""}
     <div class="mt-2 rounded-xl bg-white/80 ring-1 ring-slate-200 px-3 py-2 text-[12.5px]"><b>حجزك في «${esc(prev.Phase_Name)}»:</b> ${line || "مكتمل"}</div>
     <div class="grid grid-cols-2 gap-2 mt-3"><a href="#/e/books" class="btn btn-primary !h-11">${ic("plus")} احجز دلوقتي</a><button class="btn btn-outline !h-11" data-act="setPhase" data-id="${esc(prev.Phase_ID)}">${ic("history")} حجزي السابق</button></div>
   </div></section>`;
@@ -308,7 +308,7 @@ async function autoCarry() {
     for (const pid of pc.from) await call("WAITLIST_DECISION", { choice: "carry", phaseId: pid });
     APP.phaseId = pc.open.Phase_ID; APP.phasePicked = true; Emp.dirty = false;
     await Emp.load();
-    toast(`🚚 ${booksWord(pc.qty)} من حجزك السابق اترحّلت لـ «${pc.open.Phase_Name}» بأسبقيتك`, "success");
+    toast(`🚚 ${booksWord(pc.qty)} من حجزك السابق اترحّلت لـ «${pc.open.Phase_Name}» بوقت حجزك`, "success");
     return true;
   } finally { _carrying = false; }
 }
@@ -709,7 +709,7 @@ on("printLeftoverE", () => {
   Doc.show("طلب الحجز بالمتبقي", Doc.reservation({ title: "طلب حجز بالمتبقي", no: (APP.user.empId || "") + "-REM", date: new Date().toISOString(), phase: next, status: "متبقي",
     emp: { name: APP.user.fullName, id: APP.user.empId, dept: APP.user.department || "", mobile: APP.user.mobile || "" },
     lines: lo.map(i => { const b = bm[i.Book_ID] || {}; return { code: i.Book_ID, name: b.Book_Name, grade: b.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: b.Cover_Price, price: b.Emp_Selling_Price }; }),
-    note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بأسبقية الحجز الأصلية.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
+    note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بوقت الحجز الأصلي.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
     plan: { method: "", down: 0, count: 0, per: 0 } }), { file: "طلب-المتبقي-" + (APP.user.empId || "") });
 });
 
@@ -772,7 +772,7 @@ function leftoverCartHTML() {
   const head = `<div class="rounded-2xl bg-emerald-50 ring-1 ring-emerald-100 p-3 mb-3 text-[13px] text-emerald-900">${ic("circle-check", "inline -mt-0.5")} حجز «${esc(r.activePhase.Phase_Name)}» اتقفل واتوزّع${got ? ` — استلمت <b class="num">${got}</b> ${got === 1 ? "كتاب" : "كتب"}` : ""}. حجزك كامل وفاتورته في <a href="#/e/orders" class="font-bold underline">حجوزاتي</a>.</div>`;
   const list = lo.length ? `<h3 class="text-[14px] font-bold text-slate-800 mb-1.5">${ic("hourglass", "inline -mt-0.5 text-sky-600")} الكتب المتبقية (${lo.length})</h3>
     <ul class="rounded-2xl ring-1 ring-slate-200 divide-y divide-slate-100 px-3 mb-3">${lo.map(i => { const b = bm[i.Book_ID] || {}, q = n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty));
-      return `<li class="flex items-center gap-2 py-2.5"><div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(bookLbl(b, i.Book_ID))}</div><div class="text-[11.5px] text-slate-500">${i.Beneficiary ? " · لـ " + esc(i.Beneficiary) : ""} · ${i.Waitlist_Choice === "carry" ? "هيترحّل بأسبقيتك" : "مستني قرارك"}</div></div><span class="pill pill-blue num">${q}</span></li>`; }).join("")}</ul>
+      return `<li class="flex items-center gap-2 py-2.5"><div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(bookLbl(b, i.Book_ID))}</div><div class="text-[11.5px] text-slate-500">${i.Beneficiary ? " · لـ " + esc(i.Beneficiary) : ""} · ${i.Waitlist_Choice === "carry" ? "هيترحّل بوقت حجزك" : "مستني قرارك"}</div></div><span class="pill pill-blue num">${q}</span></li>`; }).join("")}</ul>
     <div class="grid gap-2"><button class="btn btn-outline btn-sm" data-act="printLeftoverE">${ic("printer")} اطبع طلب الحجز بالمتبقي</button></div>`
     : `<div class="text-center text-slate-500 text-[13.5px] py-4">${ic("package-check", "mx-auto mb-1")} مفيش كتب متبقية — كل حجزك اتسلّم 👌</div>`;
   const next = openPh ? `<button class="btn btn-primary w-full mt-3" data-act="setPhase" data-id="${esc(openPh.Phase_ID)}">${ic("plus")} الحجز مفتوح في «${esc(openPh.Phase_Name)}» — ضيف كتب</button>`
@@ -843,7 +843,7 @@ if (ACTIONS.submitRes) { const _sr0 = ACTIONS.submitRes; on("submitRes", async (
 // تذكير قبل قفل الحجز: سلة ما اتأكدتش والحجز بيقفل خلال يومين
 _wrap("/e/home", view => {
   const dl = Emp.daysLeft(); if (!Emp.open() || !Emp.dirty || dl === null || dl > 2) return;
-  afterHead(view, `<section class="card p-4 mb-3 ring-2 ring-rose-200 bg-rose-50/50 flex items-center gap-3"><span class="text-[28px]">⏰</span><div class="flex-1"><b class="text-[14.5px] text-rose-800">عندك كتب في السلة لسه ما أكدتهاش</b><div class="text-[12.5px] text-slate-600">الحجز بيقفل ${dl <= 0 ? "النهارده" : dl === 1 ? "بكرة" : "بعد يومين"} — أكّد قبلها عشان أسبقيتك تتحسب.</div></div><button class="btn btn-primary btn-sm" data-act="openCart">أكّد</button></section>`);
+  afterHead(view, `<section class="card p-4 mb-3 ring-2 ring-rose-200 bg-rose-50/50 flex items-center gap-3"><span class="text-[28px]">⏰</span><div class="flex-1"><b class="text-[14.5px] text-rose-800">عندك كتب في السلة لسه ما أكدتهاش</b><div class="text-[12.5px] text-slate-600">الحجز بيقفل ${dl <= 0 ? "النهارده" : dl === 1 ? "بكرة" : "بعد يومين"} — أكّد قبلها عشان وقت حجزك يتحسب.</div></div><button class="btn btn-primary btn-sm" data-act="openCart">أكّد</button></section>`);
 });
 
 // ================================================================ مرحلة مقفولة ومكانش ليه فيها حجز (وصلها من رابط/إشعار قديم): رسالة لطيفة بدل صفحة فاضية

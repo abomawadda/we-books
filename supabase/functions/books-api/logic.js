@@ -110,7 +110,7 @@ function subjectPopularityRank(name) {
 const TEXT_COLUMNS = ["Emp_ID", "National_ID_Last4", "Mobile", "Phone", "Book_ID", "Supplier_ID",
   "Phase_ID", "Res_ID", "Res_Item_ID", "Transaction_Ref", "Receipt_No", "Supplier_Invoice_No",
   "Document_Ref", "Reference_ID", "Reference_Doc_ID", "Printed_Receipt_No", "Party_ID", "Username",
-  // التواريخ تُخزَّن كنص ثابت الصيغة حتى لا يحوّلها الشيت ويضيع جزء الملّي ثانية في ختم الأسبقية
+  // التواريخ تُخزَّن كنص ثابت الصيغة حتى لا يحوّلها الشيت ويضيع جزء الملّي ثانية في ختم وقت الحجز
   "Priority_Timestamp", "Priority_Timestamp_Applied", "Action_Timestamp", "Created_At", "Last_Modified_At",
   "Trans_Timestamp", "Trans_Date", "Payment_Date", "Frozen_At", "Issue_Date", "Due_Date", "Invoice_Date",
   "Start_DateTime", "End_DateTime", "Expense_Date", "Timestamp", "Closing_Date", "Approved_At", "Updated_At",
@@ -640,7 +640,7 @@ function seedInitialData_() {
 /**
  * ============================================================================
  * منظومة إدارة مبادرة الكتب الخارجية المدرسية بالتخفيض والتقسيط
- * الملف 2 من 3: محركات العمليات — الحجز بشرائح الأسبقية، الحصر وطلب التوريد،
+ * الملف 2 من 3: محركات العمليات — الحجز بشرائح وقت الحجز، الحصر وطلب التوريد،
  * فواتير المكتبة والجرد، التوزيع، التسليم والمرتجعات، التحصيل والأقساط،
  * حسابات المكتبة والمصروفات، الإقفال اليومي، والتصفية النهائية.
  * الإصدار 2.0
@@ -1493,12 +1493,12 @@ const OperationsEngine = {
   },
 
   // --------------------------------------------------------------------------
-  // الحجز بشرائح الأسبقية
+  // الحجز بشرائح وقت الحجز
   // --------------------------------------------------------------------------
 
   /**
    * حفظ استمارة الحجز. كل زيادة في كمية كتاب تُضاف كشريحة جديدة بختم وقت جديد،
-   * وتحتفظ النسخ الأقدم بأسبقيتها. التخفيض يُلغي من أحدث شريحة أولاً.
+   * وتحتفظ النسخ الأقدم بوقت حجزها. التخفيض يُلغي من أحدث شريحة أولاً.
    */
   saveEmployeeReservation: function(session, payload) {
     return DB_Engine.executeWithLock(() => {
@@ -1596,7 +1596,7 @@ const OperationsEngine = {
             Academic_Year: resolved.academicYear, Term: resolved.term, Track: resolved.track, Price_ID: resolved.priceId
           });
           logA(bId, oldTotal === 0 ? "ADD_NEW" : "INCREASE_QTY", oldTotal, newTotal, nowStr,
-            oldTotal === 0 ? "حجز جديد بختم وقت أولي" : "زيادة: النسخ الإضافية بختم وقت جديد، والنسخ السابقة تحتفظ بأسبقيتها", ben);
+            oldTotal === 0 ? "حجز جديد بختم وقت أولي" : "زيادة: النسخ الإضافية بختم وقت جديد، والنسخ السابقة تحتفظ بوقت حجزها", ben);
         } else if (newTotal < oldTotal) {
           let toRemove = oldTotal - newTotal;
           for (let k = tranches.length - 1; k >= 0 && toRemove > 0; k--) {
@@ -1610,7 +1610,7 @@ const OperationsEngine = {
           }
           Util.require(toRemove === 0, "لا يمكن تخفيض كمية كتاب سبق تسليمه.");
           logA(bId, newTotal === 0 ? "REMOVE_ITEM" : "DECREASE_QTY", oldTotal, newTotal, "",
-            "تخفيض من أحدث شريحة أولاً، والشرائح الأقدم تحتفظ بأسبقيتها", ben);
+            "تخفيض من أحدث شريحة أولاً، والشرائح الأقدم تحتفظ بوقت حجزها", ben);
         }
         tranches.forEach(t => {
           if (Util.num(t.Requested_Qty) > 0) {
@@ -1699,7 +1699,7 @@ const OperationsEngine = {
 
       return {
         success: true,
-        message: result.length ? (isEmpPortal ? "تم حفظ حجزك بنجاح وتوثيق أسبقية كل كتاب." : "تم حفظ حجز الموظف (" + emp.Full_Name + ") وتوثيق أسبقية كل كتاب.") : (isEmpPortal ? "تم إلغاء حجزك بالكامل." : "تم إلغاء حجز الموظف بالكامل."),
+        message: result.length ? (isEmpPortal ? "تم حفظ حجزك بنجاح وتوثيق وقت حجز كل كتاب." : "تم حفظ حجز الموظف (" + emp.Full_Name + ") وتوثيق وقت حجز كل كتاب.") : (isEmpPortal ? "تم إلغاء حجزك بالكامل." : "تم إلغاء حجز الموظف بالكامل."),
         warnings: warnings,
         reservationHeader: hidePx ? Object.assign({}, headerObj, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Price_Hidden: true }) : headerObj,
         reservationItems: hidePx ? result.map(t => Object.assign({}, t, { Unit_Cover_Price: 0, Unit_Emp_Price: 0, Total_Emp_Line_Amount: 0, Price_Hidden: true })) : result,
@@ -3581,7 +3581,7 @@ const OperationsEngine = {
   },
 
   // --------------------------------------------------------------------------
-  // محرك التوزيع بالأسبقية
+  // محرك التوزيع حسب وقت الحجز
   // --------------------------------------------------------------------------
 
   /**
@@ -3638,7 +3638,7 @@ const OperationsEngine = {
               if (give > 0) stats.partial++; else stats.waiting++;
               const bk = books[bId] || {};
               r.Unallocated_Reason = unpriced ? "لم يصل بعد — يُضاف للمرحلة التالية" : bk.Book_Status === "Not_Yet_Printed" ? "الكتاب لم يُطبع بعد"
-                : (owed[bId] > 0 ? "بانتظار استكمال المكتبة للنواقص (حسب أسبقية الحجز)" : "نفدت الكمية الواردة (حسب أسبقية الحجز)");
+                : (owed[bId] > 0 ? "بانتظار استكمال المكتبة للنواقص (حسب وقت الحجز)" : "نفدت الكمية الواردة (حسب وقت الحجز)");
             }
           });
         reqs.forEach(r => {
@@ -3671,7 +3671,7 @@ const OperationsEngine = {
         DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", phase.Phase_ID, { Phase_Status: "Delivering", Delivery_Start_Date: phase.Delivery_Start_Date || Util.today(), Manual_Override: false });
       }
       DB_Engine.logAudit(session.userId, session.role, "Allocation", "RUN_FIFO", phaseId, null, stats);
-      return { success: true, autoRevealed: autoRevealed, message: "تم التوزيع بالأسبقية: مكتمل " + stats.full + " | جزئي " + stats.partial + " | انتظار " + stats.waiting + ". وتم إصدار فواتير الموظفين" + (autoRevealed ? " وإظهار الأسعار للأعضاء تلقائياً." : ".") };
+      return { success: true, autoRevealed: autoRevealed, message: "تم التوزيع حسب وقت الحجز: مكتمل " + stats.full + " | جزئي " + stats.partial + " | انتظار " + stats.waiting + ". وتم إصدار فواتير الموظفين" + (autoRevealed ? " وإظهار الأسعار للأعضاء تلقائياً." : ".") };
     });
   },
 
@@ -4072,11 +4072,11 @@ const OperationsEngine = {
           i.Allocation_Status = i.Requested_Qty === 0 ? "Cancelled_By_Employee" : (Util.num(i.Allocated_Qty) >= i.Requested_Qty ? "Fully_Allocated" : "Partially_Allocated");
           i.Unallocated_Reason = "أنهى الموظف الحجز على المتاح (ألغى " + (before - i.Requested_Qty) + " نسخة لم تصل)";
           DB_Engine.insertRecordsBatch(S.RES_AUDIT, [{ Log_ID: "RLOG-" + new Date().getTime() + "-" + i.Book_ID, Res_ID: i.Res_ID, Emp_ID: empId, Book_ID: i.Book_ID, Action_Type: "WAITLIST_CANCEL", Old_Qty: before, New_Qty: i.Requested_Qty, Priority_Timestamp_Applied: i.Priority_Timestamp, Action_Timestamp: Util.nowPrecise(), Rule_Applied: i.Unallocated_Reason }]);
-        } else i.Unallocated_Reason = "وافق الموظف على الترحيل للمرحلة التالية بأسبقيته";
+        } else i.Unallocated_Reason = "وافق الموظف على الترحيل للمرحلة التالية بوقت حجزه";
       });
       DB_Engine.overwriteTableData(S.RES_ITEMS, all);
       this.syncEmployeeInvoicesForPhase_(phase.Phase_ID);
-      // ترحيل فوري لو فيه مرحلة حجز مفتوحة الآن: الكتب تدخل حجزه الجديد بأسبقيتها الأصلية (لكل ابن)
+      // ترحيل فوري لو فيه مرحلة حجز مفتوحة الآن: الكتب تدخل حجزه الجديد بوقت حجزها الأصلي (لكل ابن)
       let carriedTo = null;
       if (choice === "carry") {
         const open = DB_Engine.getAllRecords(S.PHASES).find(p => Util.str(p.Phase_ID) !== Util.str(phase.Phase_ID) && this.isBookingOpen_(p));
@@ -4086,8 +4086,8 @@ const OperationsEngine = {
         }
       }
       DB_Engine.logAudit(isEmp ? empId : session.userId, isEmp ? "Employee" : session.role, "Allocation", "WAITLIST_DECISION", empId, null, { choice: choice, items: mine.length, by: isEmp ? "employee" : "admin" });
-      if (!isEmp) return { success: true, carriedTo: carriedTo, message: choice === "carry" ? (carriedTo ? "رُحِّلت كتب الموظف المنتظرة إلى «" + carriedTo.name + "» بأسبقيتها." : "سُجّل ترحيل الكتب المنتظرة للدفعة الجديدة (تُرحَّل عند فتح المرحلة).") : "أُلغيت الكتب المنتظرة لهذا الموظف وانتهى حجزه على المتاح." };
-      return { success: true, choice: choice, carriedTo: carriedTo, count: mine.length, message: choice === "carry" ? (carriedTo ? "كتبك اترحّلت لـ «" + carriedTo.name + "» 🎉" : "تمام — كتبك محجوزة للدفعة الجديدة بأسبقيتك 👍") : "تمام — أنهينا حجزك على الكتب اللي وصلت." };
+      if (!isEmp) return { success: true, carriedTo: carriedTo, message: choice === "carry" ? (carriedTo ? "رُحِّلت كتب الموظف المنتظرة إلى «" + carriedTo.name + "» بوقت حجزها." : "سُجّل ترحيل الكتب المنتظرة للدفعة الجديدة (تُرحَّل عند فتح المرحلة).") : "أُلغيت الكتب المنتظرة لهذا الموظف وانتهى حجزه على المتاح." };
+      return { success: true, choice: choice, carriedTo: carriedTo, count: mine.length, message: choice === "carry" ? (carriedTo ? "كتبك اترحّلت لـ «" + carriedTo.name + "» 🎉" : "تمام — كتبك محجوزة للدفعة الجديدة بوقت حجزك 👍") : "تمام — أنهينا حجزك على الكتب اللي وصلت." };
     });
   },
 
@@ -4124,7 +4124,7 @@ const OperationsEngine = {
   },
 
   /**
-   * ترحيل المنتظرين من مرحلة إلى مرحلة لاحقة مع الاحتفاظ بختم أسبقيتهم الأصلي.
+   * ترحيل المنتظرين من مرحلة إلى مرحلة لاحقة مع الاحتفاظ بوقت حجزهم الأصلي.
    * الكمية غير المخصصة تُغلق في المرحلة القديمة وتُنشأ شريحة في الجديدة.
    */
   carryWaitlistToPhase: function(session, payload) {
@@ -4156,7 +4156,7 @@ const OperationsEngine = {
         added.push(Object.assign({}, i, {
           _rowIndex: undefined, Res_Item_ID: h.Res_ID + "-" + i.Book_ID + "-T" + no, Res_ID: h.Res_ID, Phase_ID: toId,
           Requested_Qty: unmet, Allocated_Qty: 0, Delivered_Qty: 0, Returned_Qty: 0, Net_Billable_Qty: 0, Total_Emp_Line_Amount: 0,
-          Allocation_Status: "Pending", Unallocated_Reason: "مُرحَّل من " + fromId + " بأسبقيته الأصلية", Is_Manual_Exception: false, Waitlist_Choice: "",
+          Allocation_Status: "Pending", Unallocated_Reason: "مُرحَّل من " + fromId + " بوقت حجزه الأصلي", Is_Manual_Exception: false, Waitlist_Choice: "",
           Exception_By: "", Exception_Reason: "", Tranche_No: no, Carried_From_Item_ID: i.Res_Item_ID
         }));
         i.Requested_Qty = Math.max(Util.num(i.Allocated_Qty), Util.num(i.Delivered_Qty));
@@ -4170,7 +4170,7 @@ const OperationsEngine = {
       this.syncEmployeeInvoicesForPhase_(fromId);
       if (DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Phase_ID) === toId)) this.syncEmployeeInvoicesForPhase_(toId);
       DB_Engine.logAudit(session.userId, session.role, "Allocation", "CARRY_WAITLIST", fromId + "->" + toId, null, { moved: moved });
-      return { success: true, message: "تم ترحيل " + moved + " نسخة لعدد " + Object.keys(people).length + " موظف إلى " + toPhase.Phase_Name + " بأسبقيتهم الأصلية." };
+      return { success: true, message: "تم ترحيل " + moved + " نسخة لعدد " + Object.keys(people).length + " موظف إلى " + toPhase.Phase_Name + " بوقت حجزهم الأصلي." };
     });
   },
 
