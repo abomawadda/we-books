@@ -124,8 +124,8 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
     check(/مادة 1 من/.test(view()), 'guided subject 1 renders');
     if (d.querySelector('[data-act="wgPickAndNext"]')) await click('[data-act="wgPickAndNext"]');
     else { await click('[data-act="wgPick"]'); await click('[data-act="wgDoneSubj"]'); }
-    check(/خلصنا مادة|شنطة .* جاهزة/.test(view()), 'guided between/summary renders');
-    if (d.querySelector('[data-act="wgNextSubj"]')) { await click('[data-act="wgNextSubj"]'); await click('[data-act="wgSkipSubj"]'); }
+    check(/مادة 2 من|شنطة .* جاهزة|جاهزة/.test(view()), 'guided next subject or summary renders');
+    if (d.querySelector('[data-act="wgSkipSubj"]')) await click('[data-act="wgSkipSubj"]');
     if (d.querySelector('[data-act="wgSummary"]')) await click('[data-act="wgSummary"]');
     check(/جاهزة/.test(view()) && !!d.querySelector('[data-act="wzNext"]'), 'guided summary renders');
     w.eval('APP.cart={}; wzClear(); refreshCartViews();');

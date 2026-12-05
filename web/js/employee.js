@@ -1579,6 +1579,10 @@ function wzGuidedHTML(m) {
     const opts = r.opts.slice().sort((a, b) => (g.prefPub ? ((b.Publisher === g.prefPub) - (a.Publisher === g.prefPub)) : 0));
     const selIds = Object.keys(r.sel);
     const single = opts.length === 1;
+    const prevR = idx > 0 ? rows[idx - 1] : null;
+    const nextR = idx + 1 < rows.length ? rows[idx + 1] : null;
+    const prevLbl = prevR ? `المادة السابقة (${esc(prevR.s)})` : "خطة المواد";
+    const nextLbl = g.fromSummary ? "العودة لملخص الشنطة" : nextR ? `المادة التالية (${esc(nextR.s)})` : `إنهاء ومراجعة شنطة ${name}`;
     const dots = rows.map((x, j) => `<span class="h-2 flex-1 rounded-full transition-all ${j < idx ? (x.on ? "bg-emerald-500" : "bg-slate-300") : j === idx ? "bg-brand-600" : "bg-slate-200"}"></span>`).join("");
 
     return `<div class="mb-3">
@@ -1625,16 +1629,12 @@ function wzGuidedHTML(m) {
     }).join("")}</div>
     <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 bg-slate-50/95 backdrop-blur py-2 space-y-2">
       ${single && !selIds.length
-        ? `<div class="grid grid-cols-2 gap-2">
-            <button type="button" data-act="wgSkipSubj" class="btn btn-outline">${ic("x")} مش محتاج</button>
-            <button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary btn-lg">${ic("check")} أيوه ضيفه ←</button>
-          </div>
-          <button type="button" data-act="wgPrev" class="btn btn-ghost btn-sm w-full">${ic("arrow-right")} ${idx > 0 ? "المادة السابقة" : "خطة المواد"}</button>`
-        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary btn-lg w-full" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `تمام — خلصت ${esc(r.s)} (${booksWord(selIds.reduce((a, id) => a + r.sel[id], 0))}) ←` : `اختار كتاب من ${esc(r.s)} أولاً`}</button>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm">${ic("arrow-right")} ${idx > 0 ? "المادة السابقة" : "خطة المواد"}</button>
-            <button type="button" data-act="wgSkipSubj" class="btn btn-outline btn-sm">⏭️ مش محتاج ${esc(r.s)}</button>
-          </div>`}
+        ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary btn-lg w-full">${ic("check")} ضيف الكتاب ← ${nextLbl}</button>`
+        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary btn-lg w-full" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl} ←` : `اختار كتاب من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm">${ic("arrow-right")} ${prevLbl}</button>
+        <button type="button" data-act="wgSkipSubj" class="btn btn-outline btn-sm">⏭️ مش محتاج ${esc(r.s)}</button>
+      </div>
     </div>`;
   }
 
@@ -1706,7 +1706,8 @@ function wgFinishCurrent(skipped) {
   if (skipped) { r.sel = {}; c.g.skipped[r.s] = true; } else { delete c.g.skipped[r.s]; }
   bagApplyRow(r); Emp.dirty = true; refreshCartViews();
   c.g.lastSubj = r.s; c.g.lastSkipped = !!skipped;
-  c.g.phase = c.g.fromSummary ? "summary" : (c.g.si + 1 < rows.length ? "between" : "summary"); c.g.fromSummary = false;
+  if (c.g.fromSummary || c.g.si + 1 >= rows.length) { c.g.phase = "summary"; c.g.fromSummary = false; }
+  else { c.g.si++; c.g.phase = "pick"; }
   wzSave(); Shell.rerender(); scrollTo({ top: 0 });
 }
 on("wgDoneSubj", () => wgFinishCurrent(false));
