@@ -365,7 +365,7 @@ ${base}
 🎬 فيديو طريقة الحجز (دقيقة ونص):
 ${base}media/booking.mp4
 
-⏱ الأسبقية بالدقيقة — احجز بدري
+⏱ وقت الحجز بالدقيقة — احجز بدري
 ❓ مش قادر تدخل؟ اضغط «مش قادر تدخل؟» في صفحة الدخول`;
 }
 on("launchMsg", () => {
@@ -430,7 +430,7 @@ on("bookFile", id => {
     <div class="label">المرحلة الحالية</div><div class="grid grid-cols-4 gap-1.5 mb-3">${tile("حاجز", fmt(new Set(cur.map(i => i.Emp_ID)).size))}${tile("محجوز", fmt(rq))}${tile("مخصص", fmt(al))}${tile("منتظر", fmt(Math.max(0, rq - al)), rq > al ? "bg-amber-50" : "bg-slate-50")}</div>
     <div class="label">المخزن والتوريد</div><div class="grid grid-cols-4 gap-1.5 mb-3">${tile("بالمخزن", fmt(st.onHand || 0))}${tile("حر", fmt(st.free || 0), (st.free || 0) ? "bg-emerald-50" : "bg-slate-50")}${tile("طُلب", fmt(sum(po, "Net_Order_To_Supplier_Qty")))}${tile("مرتجعات", fmt(rets.reduce((s, x) => s + n(x.Qty), 0)))}</div>
     ${Object.keys(byPh).length > 1 ? `<div class="label">كل المراحل</div><ul class="text-[12.5px] mb-3 divide-y divide-slate-100">${Object.keys(byPh).map(p => `<li class="flex justify-between py-1.5"><span>${esc((d.phases.find(x => x.Phase_ID === p) || {}).Phase_Name || p)}</span><span class="num">${byPh[p].p.size} حاجز · ${byPh[p].q} نسخة · سُلّم ${byPh[p].dl}</span></li>`).join("")}</ul>` : ""}
-    <div class="label">الحاجزون بالأسبقية (${fmt(cur.length)})</div>
+    <div class="label">الحاجزون حسب وقت الحجز (${fmt(cur.length)})</div>
     ${cur.length ? `<ol class="divide-y divide-slate-100 text-[13px] max-h-72 overflow-y-auto">${cur.slice(0, 200).map((i, k) => `<li class="flex items-start gap-2 py-1.5"><b class="w-6 text-slate-400 num">${k + 1}</b><div class="flex-1 min-w-0">${empLink(i.Emp_ID, empName(e, i.Emp_ID))}${i.Beneficiary ? ` <span class="text-[11px] text-sky-700">لـ ${esc(i.Beneficiary)}</span>` : ""}<div class="text-[11px] text-slate-400 num" dir="ltr">${esc(String(i.Priority_Timestamp).slice(0, 16))}</div></div><span class="num text-[12px] whitespace-nowrap">${fmt(i.Requested_Qty)} / <b>${fmt(i.Allocated_Qty)}</b></span></li>`).join("")}</ol>` : `<div class="text-[13px] text-slate-500 py-2">لا حجوزات لهذا الكتاب في المرحلة.</div>`}`,
     { title: bookName(b, id), sub: "ملف الكتاب", footer: `<div class="flex flex-wrap gap-2 justify-end">${can("SAVE_BOOK") ? `<button class="btn btn-outline btn-sm" data-act="bookForm" data-id="${esc(id)}">${ic("pencil")} تعديل الكتاب</button>` : ""}<button class="btn btn-primary btn-sm" data-act="bookResList" data-id="${esc(id)}">${ic("users")} إدارة الحاجزين</button></div>` });
 });
@@ -537,7 +537,7 @@ on("printLeftover", id => {
   Doc.show("طلب بالمتبقي " + id, Doc.reservation({ title: "طلب حجز بالمتبقي", no: id + "-REM", date: new Date().toISOString(), phase: next, status: "متبقي",
     emp: { name: emp.Full_Name || id, id, dept: emp.Department, mobile: emp.Mobile },
     lines: lo.map(i => { const bk = b[i.Book_ID] || {}; return { code: i.Book_ID, name: bk.Book_Name, grade: bk.Grade, ben: i.Beneficiary, qty: n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), cover: bk.Cover_Price, price: bk.Emp_Selling_Price }; }),
-    note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بأسبقية الحجز الأصلية.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
+    note: `• كتب حُجزت في «${esc(from)}» ولم تُسلَّم لعدم وصولها، وتُرحَّل إلى «${esc(next)}» بوقت الحجز الأصلي.<br>• الأسعار تقديرية وتُثبَّت عند التوزيع، ولا تدخل أي فاتورة سابقة.`,
     plan: { method: "", down: 0, count: 0, per: 0 } }), { file: "متبقي-" + id });
 });
 

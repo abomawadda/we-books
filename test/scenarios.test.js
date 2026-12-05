@@ -73,7 +73,7 @@ assert.strictEqual(ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, e3), 'portal pop').boo
 fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 4 }], paymentMethod: 'CASH' }, e3), 'max per book', /أقصى عدد/);
 fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-301', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 5, installmentCount: 2 }, e3), 'min down', /مقدم/);
 fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-301', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 9 }, e3), 'max inst', /الأقساط/);
-// تخفيض الموظف 1 لا يفقد أسبقية الشريحة الأولى
+// تخفيض الموظف 1 لا يفقد وقت حجز الشريحة الأولى
 at(2026, 11, 7, 9);
 ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 2 }, { bookId: 'BK-201', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 2 }, e1), 'e1 same');
 assert.strictEqual(rows(S.RES_AUDIT).filter(r => r.Emp_ID === '1001').length, 3);
@@ -98,7 +98,7 @@ assert.strictEqual(inv.invoiceHeader.Damaged_Claim_Amount, 102.6);
 fail(api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplierInvoiceNo: 'N-100', items: [{ bookId: 'BK-101', receivedQty: 1 }] }, store), 'dup inv', /من قبل/);
 assert.strictEqual(rows(S.PO_SNAPSHOT).find(p => p.Book_ID === 'BK-101').Outstanding_Qty, 2);
 
-// 5) التوزيع بالأسبقية: المتاح 3 نسخ BK-101 (1 افتتاحي + 2)
+// 5) التوزيع حسب وقت الحجز: المتاح 3 نسخ BK-101 (1 افتتاحي + 2)
 const al = ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'alloc');
 const it = rows(S.RES_ITEMS);
 const get = (emp, book, t) => it.find(i => i.Emp_ID === emp && i.Book_ID === book && (t === undefined || i.Tranche_No == t));
@@ -161,7 +161,7 @@ ok(api('CLOSE_CASH_DAY', { date: '2027-01-07', counted: { CASH: 222 } }, fin), '
 const voidRes = api('VOID_EMPLOYEE_PAYMENT', { receiptNo: 'RCP-2027-00001', reason: 'اختبار' }, fin);
 fail(voidRes, 'finance cannot void', /صلاحية/);
 
-// 10) المرحلة الثانية + ترحيل المنتظرين بأسبقيتهم
+// 10) المرحلة الثانية + ترحيل المنتظرين بوقت حجزهم
 at(2027, 1, 21, 9);
 ok(api('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'المرحلة الثانية', startDate: '2027-01-21', endDate: '2027-01-31' }, coord), 'phase 2');
 ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-02', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'CASH' }, e2), 'e2 books phase2');

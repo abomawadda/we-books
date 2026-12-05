@@ -137,7 +137,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     const w = lines.filter(l => n(l.req) > Math.max(n(l.alloc), n(l.deliv)));
     if (!w.length) return "";
     const names = w.map(l => { const b = Doc.bk(l.code); const g = Doc.shortGrade ? Doc.shortGrade(b.Grade || l.grade || "") : (b.Grade || l.grade || ""); return `${esc(b.Publisher || l.name)} ${esc(b.Subject || "")}${g ? " " + esc(g) : ""}${l.ben ? " (" + esc(l.ben) + ")" : ""}`; }).join("، ");
-    const ch = w.every(l => l.choice === "carry") ? "وافق العضو على ترحيلها للمرحلة التالية بأسبقيته." : "ستُضاف للمرحلة التالية بأسبقية الحجز، أو يُنهي العضو حجزه على المتاح.";
+    const ch = w.every(l => l.choice === "carry") ? "وافق العضو على ترحيلها للمرحلة التالية بوقت حجزه." : "ستُضاف للمرحلة التالية حسب وقت الحجز، أو يُنهي العضو حجزه على المتاح.";
     return `<div class="words" style="background:#f0f9ff;border-color:#bae6fd;color:#075985">⏳ كتب لم تصل بعد ولا تدخل هذه الفاتورة: ${names}. ${ch}</div>`;
   },
   /** ملخص مضغوط في شبكة خلايا صغيرة: items = [[label, value, kind]] (kind: big|r|g|m) */
@@ -162,7 +162,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
         <div class="box"><h4>بيانات الطلب</h4>${Doc.kv("المرحلة", esc(d.phase))}${Doc.kv("تاريخ الطلب", `<span class="num">${esc(Doc.date(d.date))}</span>`)}${Doc.kv("عدد الكتب", `<span class="num">${cnt}</span>`)}${Doc.kv("طريقة السداد", esc(Doc.methodAr(p.method)))}</div></div>
       <table><thead><tr><th class="c" style="width:5%">#</th>${Doc.bookHead}<th class="c" style="width:6%">العدد</th><th class="l" style="width:10%">قبل الخصم</th><th class="l" style="width:10%">سعرك</th><th class="l" style="width:11%">القيمة</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tot"><div>
-        <div class="note">${d.note ? d.note : `• الأسعار بعد خصم العاملين، وتُحتسب الأسبقية بوقت حجز كل كتاب.<br>• هذا طلب حجز وليس فاتورة؛ تصدر الفاتورة عند جاهزية الكتب للتسليم.`}</div></div>
+        <div class="note">${d.note ? d.note : `• الأسعار بعد خصم العاملين، ويُحتسب التوزيع حسب وقت حجز كل كتاب.<br>• هذا طلب حجز وليس فاتورة؛ تصدر الفاتورة عند جاهزية الكتب للتسليم.`}</div></div>
         <div class="sum">${hideP ? `<div class="kv big"><span>الأسعار</span><b>تظهر في الفاتورة النهائية بعد التوزيع</b></div>` : `${Doc.kv("قبل الخصم", `<span class="num sub">${Doc.money(cover)}</span>`)}<div class="kv save"><span>توفيرك</span><b class="num">${Doc.money(cover - net)}</b></div><div class="kv big"><span>الإجمالي (ج.م)</span><b class="num">${Doc.money(net)}</b></div>`}</div></div>
       ${hideP ? "" : `<div class="words">${esc(Doc.words(net))}</div>`}
       <div class="pay-row">${/^فاتورة/.test(d.title || "") && d.status !== "ملغي" ? `<div class="insta-slot" data-amt=""></div>` : ""}<div class="sig"><div>توقيع العضو</div><div>مسؤول المبادرة</div><div>الختم</div></div></div>${Doc.foot(d.no)}`, d.status === "ملغي" ? "ملغي" : "", "red", Doc.density(d.lines.length + keys.length, "A5"));

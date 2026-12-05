@@ -4,10 +4,10 @@
 "use strict";
 const REPORTS = [
   ["R14", "chart-pie", "التصفية المالية والمخزنية", "نتيجة المبادرة والنقدية وحساب المكتبة والمديونيات"],
-  ["R01", "notebook-pen", "حجوزات الموظفين", "تفصيلي بكل نسخة ووقت أسبقيتها"],
+  ["R01", "notebook-pen", "حجوزات الموظفين", "تفصيلي بكل نسخة ووقت حجزها"],
   ["R02", "clipboard-list", "الحصر التجميعي", "لكل كتاب: محجوز ومخصص ومُسلَّم"],
   ["R03", "scale", "فروق فواتير المكتبة", "نقص وزيادة وتالف ولم يُطبع"],
-  ["R04", "list-ordered", "الأسبقية والتخصيص", "ترتيب كل كتاب بوقت الحجز"],
+  ["R04", "list-ordered", "وقت الحجز والتخصيص", "ترتيب كل كتاب بوقت الحجز"],
   ["R05", "hourglass", "قائمة المنتظرين", "من لم يُخصَّص له بعد"],
   ["R06", "receipt", "فواتير الموظفين", "الأرصدة والمسدد والمتبقي"],
   ["R07", "calendar-clock", "الأقساط والمتأخرات", "المستحق مرتباً بالتاريخ"],
@@ -162,7 +162,7 @@ function r01Summary(items, e) {
     { t: "الكتب / النسخ", cls: "num", v: r => `${fmt(r.books.size)} / <b>${fmt(r.q)}</b>` },
     { t: "القيمة", cls: "num", v: r => `<b>${fmt(r.v)}</b>` },
     { t: "السداد", v: r => { const h = d.resHeaders.find(x => x.Res_ID === r.resId) || {}; return esc(ar(h.Payment_Method_Selected)) + (h.Payment_Method_Selected === "INSTALLMENT" && h.Payment_Channel ? " · " + esc(ar(h.Payment_Channel)) : ""); } },
-    { t: "أول أسبقية", cls: "num", v: r => `<span dir="ltr">${esc(String(r.first).slice(0, 16))}</span>` },
+    { t: "أول وقت حجز", cls: "num", v: r => `<span dir="ltr">${esc(String(r.first).slice(0, 16))}</span>` },
     { t: "للأقارب", v: r => r.rel.size ? [...r.rel].map(x => `<span class="pill pill-blue">${esc(x)}</span>`).join(" ") : "" },
     { t: "", actions: true, v: r => `<button class="btn btn-soft btn-xs" data-act="r01Detail" data-id="${esc(r.id)}" aria-label="تفاصيل الحجز">${ic("eye")} تفاصيل الحجز</button>` }
   ], rows, { maxH: 680, emptyIcon: "notebook-pen", empty: "لا حجوزات في المرحلة" });
@@ -174,7 +174,7 @@ on("r01Detail", id => {
   const tot = its.reduce((s, i) => s + n(i.Requested_Qty) * n(i.Unit_Emp_Price), 0);
   UI.open(`<div class="grid grid-cols-3 gap-2 mb-3">${UI.stat("النسخ", fmt(its.reduce((s, i) => s + n(i.Requested_Qty), 0)))}${UI.stat("القيمة", fmt(tot))}${UI.stat("السداد", esc(ar(h.Payment_Method_Selected)) + (n(h.Installment_Count) ? " · " + h.Installment_Count : ""))}</div>
     <ul class="divide-y divide-slate-100">${its.map(i => `<li class="py-2.5 flex items-start gap-3"><div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-900">${esc(bookName(b, i.Book_ID))}${carriedTag(i)}</div>
-      <div class="text-[11.5px] text-slate-500 mt-0.5"><span class="num">${esc(i.Book_ID)}</span>${i.Beneficiary ? ` · لـ <b>${esc(i.Beneficiary)}</b>` : ""} · أسبقية <span class="num" dir="ltr">${esc(String(i.Priority_Timestamp).slice(0, 16))}</span></div></div>
+      <div class="text-[11.5px] text-slate-500 mt-0.5"><span class="num">${esc(i.Book_ID)}</span>${i.Beneficiary ? ` · لـ <b>${esc(i.Beneficiary)}</b>` : ""} · وقت الحجز <span class="num" dir="ltr">${esc(String(i.Priority_Timestamp).slice(0, 16))}</span></div></div>
       <div class="text-left shrink-0"><b class="num">${fmt(n(i.Requested_Qty) * n(i.Unit_Emp_Price))}</b><div class="text-[11px] text-slate-500">${fmt(i.Requested_Qty)} نسخة${n(i.Delivered_Qty) ? ` · سُلّم ${fmt(i.Delivered_Qty)}` : n(i.Allocated_Qty) ? ` · مخصص ${fmt(i.Allocated_Qty)}` : ""}</div></div></li>`).join("")}</ul>`,
     { title: "حجز " + empName(e, id), sub: `<span class="num">${esc(id)}</span> · ${esc((e[id] || {}).Department || "")}`, footer: `<div class="flex gap-2 justify-end"><button class="btn btn-outline btn-sm" data-act="printResA" data-id="${esc(id)}">${ic("printer")} طلب الحجز</button></div>` });
 });

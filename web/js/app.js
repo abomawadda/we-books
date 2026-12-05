@@ -39,7 +39,7 @@ const EMP_NAV = [
 const ADMIN_NAV = [
   { g: "", items: [["dash", "layout-dashboard", "لوحة القيادة"]] },
   { g: "الإعداد", items: [["books", "library-big", "الكتب والأسعار"], ["phases", "calendar-range", "المراحل"], ["suppliers", "store", "المكتبات المتعاقدة"], ["employees", "users", "الموظفون"], ["people", "user-search", "متابعة الأعضاء"], ["settings", "sliders-horizontal", "الإعدادات"]] },
-  { g: "دورة التوريد", items: [["res", "notebook-pen", "الحجوزات"], ["po", "clipboard-list", "الحصر وطلب التوريد"], ["receive", "truck", "فاتورة المكتبة والجرد"], ["alloc", "list-ordered", "التوزيع بالأسبقية"], ["gap", "scale", "فجوة التوريد"]] },
+  { g: "دورة التوريد", items: [["res", "notebook-pen", "الحجوزات"], ["po", "clipboard-list", "الحصر وطلب التوريد"], ["receive", "truck", "فاتورة المكتبة والجرد"], ["alloc", "list-ordered", "التوزيع حسب وقت الحجز"], ["gap", "scale", "فجوة التوريد"]] },
   { g: "التسليم والتحصيل", items: [["dday", "scan-line", "يوم التسليم"], ["slots", "calendar-clock", "مواعيد الاستلام"], ["delivery", "package-check", "التسليم والمرتجعات"], ["collect", "hand-coins", "التحصيل والفواتير"], ["cash", "banknote", "الإيصالات والخزينة"]] },
   { g: "الحسابات", items: [["ledger", "file-text", "كشف حساب المرحلة"], ["supplier", "landmark", "حساب المكتبة"], ["expenses", "coins", "المصروفات والمخزن"]] },
   { g: "", items: [["reports", "chart-column", "التقارير والتصفية"], ["ask", "search", "اسأل البيانات"], ["audit", "history", "سجل التعديلات"], ["close", "lock", "إقرار نهاية الحملة"]] }
@@ -63,9 +63,9 @@ const Shell = {
         <div class="flex items-center justify-between gap-3">${Brand.logo("we", "w-14 h-14")}<div class="text-center"><div class="text-sm text-brand-200">${esc(Brand.get().org)}</div><div class="font-display font-bold text-lg">${esc(Brand.get().platform)}</div></div>${Brand.logo("union", "w-14 h-14")}</div>
         <div class="max-w-md">
           <h2 class="text-3xl xl:text-4xl font-bold leading-[1.35]">كتب أبنائك الخارجية<br><span class="text-gold-300">بخصم حقيقي وتقسيط مريح</span></h2>
-          <p class="text-brand-100/80 mt-3 leading-relaxed">احجز من الكتالوج، وتابع التوزيع بأسبقية الحجز، واستلم وسدد على أقساط شهرية بشفافية كاملة.</p>
+          <p class="text-brand-100/80 mt-3 leading-relaxed">احجز من الكتالوج، وتابع التوزيع حسب وقت الحجز، واستلم وسدد على أقساط شهرية بشفافية كاملة.</p>
           <ul class="mt-6 space-y-2.5 text-[14.5px]">
-            ${[["badge-percent", "خصم موحد للعاملين على السعر قبل الخصم"], ["list-ordered", "توزيع عادل بأسبقية كل كتاب"], ["calendar-check", "مقدم عند الاستلام وأقساط شهرية"], ["shield-check", "إيصالات ومستندات موثقة لكل حركة"]].map(x => `<li class="flex items-center gap-3"><span class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-gold-300">${ic(x[0])}</span>${x[1]}</li>`).join("")}
+            ${[["badge-percent", "خصم موحد للعاملين على السعر قبل الخصم"], ["list-ordered", "توزيع عادل حسب وقت حجز كل كتاب"], ["calendar-check", "مقدم عند الاستلام وأقساط شهرية"], ["shield-check", "إيصالات ومستندات موثقة لكل حركة"]].map(x => `<li class="flex items-center gap-3"><span class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-gold-300">${ic(x[0])}</span>${x[1]}</li>`).join("")}
           </ul>
         </div>
         <div class="text-xs text-brand-200/70">© ${new Date().getFullYear()} · ${esc(Brand.get().org)}${Brand.get().credit ? " · " + esc(Brand.get().credit) : ""}</div>
