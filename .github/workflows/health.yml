@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: '17 5 * * *'   # 7:17 صباحاً بتوقيت القاهرة شتاءً
   workflow_dispatch:
+permissions:
+  issues: write
 jobs:
   health:
     runs-on: ubuntu-latest
@@ -23,3 +25,16 @@ jobs:
           curl -sf -m 60 -X POST -d '{"action":"GET_PUBLIC_INIT_DATA"}' "$URL" | grep -q '"success":true' || { echo "::error::الخادم لا يرد على الطلبات"; exit 1; }
           curl -sf -m 30 -o /dev/null https://we-books-rose.vercel.app/ || { echo "::error::الموقع لا يفتح"; exit 1; }
           echo "✓ كل شيء يعمل"
+      - name: فتح تنبيه تلقائي عند فشل الفحص
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY=$(cat health.json 2>/dev/null || echo "لا توجد استجابة من ?health")
+          gh issue create --title "⚠️ تنبيه صحة المنظومة — فشل فحص $(date -u +%Y-%m-%d)" --body "فشل فحص الصحة اليومي للمنظومة:
+
+\`\`\`json
+${BODY}
+\`\`\`
+
+الرابط: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --label "bug" || true

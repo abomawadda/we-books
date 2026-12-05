@@ -23,6 +23,7 @@ begin
   on conflict (day) do update set rows = excluded.rows, data = excluded.data, taken_at = now();
   select rows into n from books.daily_snapshot where day = d;
   with old as (delete from books.daily_snapshot where day < d - 13 returning 1) select count(*) into gone from old;
+  begin perform books.prune_old_reset_backups(90); exception when others then null; end;
   insert into books.job_runs (job, ok, message) values ('SNAPSHOT', true, n || ' سجل');
   return n;
 exception when others then
@@ -50,3 +51,20 @@ end $$;
 revoke all on function books.restore_from_snapshot(date, text) from public, anon, authenticated;
 
 select cron.schedule('books-daily-snapshot', '45 23 * * *', 'select books.take_snapshot()');
+
+-- حذف تلقائي لجداول النسخ الاحتياطية المؤقتة للتصفير الأقدم من keep_days يوماً (افتراضي 90 يوماً)
+create or replace function books.prune_old_reset_backups(keep_days int default 90) returns int
+language plpgsql security definer set search_path = '' as $$
+declare r record; dropped int := 0; cutoff text := to_char(now() - make_interval(days => greatest(7, keep_days)), 'YYYYMMDD');
+begin
+  for r in
+    select tablename from pg_tables
+    where schemaname = 'books' and tablename ~ '^records_backup_reset_[0-9]{8}'
+      and substring(tablename from 'records_backup_reset_([0-9]{8})') < cutoff
+  loop
+    execute format('drop table if exists books.%I', r.tablename);
+    dropped := dropped + 1;
+  end loop;
+  return dropped;
+end $$;
+revoke all on function books.prune_old_reset_backups(int) from public, anon, authenticated;

@@ -1455,13 +1455,19 @@ function wzMember() {
   </div>`;
   if (!mode) return head + `<h2 class="font-bold text-slate-900 text-[16px] mb-1">${gTxt(`تحب نحجز كتب ${esc(wzName(m))} إزاي؟`, `تحبي نحجز كتب ${esc(wzName(m))} إزاي؟`)}</h2>
     <p class="text-[12.5px] text-slate-500 mb-3">${gTxt("اختر الطريقة الأريح لك، أو أجّله لبعدين لو لسه معرفتش الكتب.", "اختاري الطريقة الأريح لكِ، أو أجّليه لبعدين لو لسه معرفتيش الكتب.")}</p>
-    <div class="grid gap-2.5">${[
-      ["guided", "💬", "مادة بمادة — رفيق الحجز ✨", gTxt("الأسهل: النظام يمشي معاك مادة مادة (نبدأ بالعربي ← الإنجليزي…) ويسألك بعد كل مادة نكمل ولا ننهي", "الأسهل: النظام يمشي معاكِ مادة مادة (نبدأ بالعربي ← الإنجليزي…) ويسألكِ بعد كل مادة نكمل ولا ننهي"), "bg-emerald-50 ring-emerald-400"],
-      ["popular", "🎒", "شنطة الكتب (كل المواد معاً)", gTxt("كل مادة وتحتها كل كتبها في شاشة واحدة — تختار كتاب لكل مادة بنفسك", "كل مادة وتحتها كل كتبها في شاشة واحدة — تختاري كتاب لكل مادة بنفسك"), "bg-gold-50 ring-gold-300"],
-      ["series", "📚", "السلسلة (شركة واحدة)", gTxt("لو كتبك كلها من شركة واحدة زي الأضواء أو سلاح التلميذ نجهّزها لك بدون ما تدور", "لو كتبك كلها من شركة واحدة زي الأضواء أو سلاح التلميذ نجهّزها لكِ بدون ما تدوري"), "bg-brand-50 ring-brand-200"],
-      ["manual", "🔍", "أختار بنفسي من الدليل", gTxt("تتصفح كتب الصف وتختار كل كتاب واحد بواحد على مزاجك", "تتصفحي كتب الصف وتختاري كل كتاب واحد بواحد على مزاجك"), "bg-white ring-slate-200"]
-    ].map(o => `<button class="text-right rounded-2xl p-4 ring-2 ${o[4]} flex items-center gap-3 active:scale-[.98] transition" data-act="wzMode" data-id="${o[0]}">
-        <span class="text-[30px]">${o[1]}</span><span class="flex-1"><b class="block text-[15.5px] text-slate-900">${o[2]}</b><span class="block text-[12.5px] text-slate-600 mt-0.5">${o[3]}</span></span>${ic("chevron-left", "text-slate-400")}</button>`).join("")}</div>
+    <button class="w-full text-right rounded-2xl p-4 ring-2 bg-emerald-50 ring-emerald-400 flex items-center gap-3 active:scale-[.98] transition shadow-soft" data-act="wzMode" data-id="guided">
+      <span class="text-[32px]">💬</span>
+      <span class="flex-1"><b class="block text-[16px] text-slate-900">ابدأ مادة بمادة — رفيق الحجز ✨</b><span class="block text-[12.5px] text-slate-600 mt-0.5">${gTxt("الأسهل: النظام يمشي معاك مادة مادة (العربي ← الإنجليزي…) ويسألك بعد كل مادة نكمل ولا ننهي", "الأسهل: النظام يمشي معاكِ مادة مادة (العربي ← الإنجليزي…) ويسألكِ بعد كل مادة نكمل ولا ننهي")}</span></span>
+      ${ic("chevron-left", "text-emerald-600")}</button>
+    <details class="mt-2.5 rounded-2xl bg-white ring-1 ring-slate-200">
+      <summary class="cursor-pointer list-none px-4 py-3 text-[13px] font-bold text-slate-600 flex items-center justify-between"><span>أو اختار بطريقة تانية (الشنطة / السلسلة / الدليل)</span>${ic("chevron-down", "!w-4 !h-4 text-slate-400")}</summary>
+      <div class="grid gap-2 px-3 pb-3">${[
+        ["popular", "🎒", "شنطة الكتب (كل المواد معاً)", gTxt("كل مادة وتحتها كل كتبها في شاشة واحدة", "كل مادة وتحتها كل كتبها في شاشة واحدة"), "bg-gold-50 ring-gold-200"],
+        ["series", "📚", "السلسلة (شركة واحدة)", gTxt("لو كتبك كلها من شركة واحدة زي الأضواء أو سلاح التلميذ", "لو كتبك كلها من شركة واحدة زي الأضواء أو سلاح التلميذ"), "bg-brand-50 ring-brand-200"],
+        ["manual", "🔍", "أختار بنفسي من الدليل", gTxt("تصفح كتب الصف واختار كل كتاب واحد بواحد", "تصفحي كتب الصف واختاري كل كتاب واحد بواحد"), "bg-slate-50 ring-slate-200"]
+      ].map(o => `<button class="text-right rounded-xl p-3 ring-1 ${o[4]} flex items-center gap-3 active:scale-[.98] transition" data-act="wzMode" data-id="${o[0]}">
+          <span class="text-[24px]">${o[1]}</span><span class="flex-1"><b class="block text-[14px] text-slate-900">${o[2]}</b><span class="block text-[11.5px] text-slate-500">${o[3]}</span></span>${ic("chevron-left", "text-slate-400")}</button>`).join("")}</div>
+    </details>
     <div class="grid sm:grid-cols-2 gap-2 mt-3">
       <button type="button" class="rounded-2xl p-3 ring-1 ring-amber-200 bg-amber-50/70 hover:bg-amber-50 text-amber-950 font-semibold text-[12.5px] flex items-center justify-center gap-1.5 transition" data-act="wzDefer">⏳ ${gTxt("خليه بعدين (لسه معرفتش الكتب)", "خليه بعدين (لسه معرفتيش الكتب)")}</button>
       <button type="button" class="rounded-2xl p-3 ring-1 ring-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-[12.5px] flex items-center justify-center gap-1.5 transition" data-act="wzNoBooks">🚫 مش محتاج كتب الترم ده</button>
@@ -1941,34 +1947,7 @@ on("printRcptE", no => {
   Doc.show("إيصال " + no, Doc.receipt({ no, date: p.Payment_Date, emp: docEmp(), amount: p.Amount, method: p.Payment_Method, ref: p.Transaction_Ref, inv: p.Emp_Inv_ID, net: inv.Net_Final_Invoice_Amount, remaining: inv.Remaining_Balance, collector: p.Collected_By }), { file: no, ref: no });
 });
 
-// ============================================================ مدفوعاتي
-Router.add("/e/pay", view => {
-  const r = APP.emp, inst = Emp.installments(), inv = Emp.invoice();
-  const pays = r.myPayments.slice().reverse();
-  const remaining = sum(inst, "Remaining_Inst_Amount"), overdue = sum(inst.filter(i => i.Status === "Overdue"), "Remaining_Inst_Amount");
-  view.innerHTML = `
-  ${UI.pageHead("مدفوعاتي", "جدول الأقساط وإيصالات السداد")}
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
-    ${UI.kpi("صافي الفاتورة", money(inv ? inv.Net_Final_Invoice_Amount : 0), { icon: "receipt", tone: "brand" })}
-    ${UI.kpi("المسدد", money(inv ? inv.Total_Paid_Amount : 0), { icon: "circle-check", tone: "green" })}
-    ${UI.kpi("المتبقي", money(inv ? inv.Remaining_Balance : remaining), { icon: "hourglass", tone: "amber" })}
-    ${UI.kpi("متأخرات", money(overdue), { icon: "triangle-alert", tone: overdue ? "red" : "gray" })}
-  </div>
-  <div class="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
-    ${UI.section(`${ic("calendar-check", "text-brand-600")} جدول الأقساط`, "", inst.length ? `<ol class="relative">${inst.map((s, i) => {
-      const st = s.Status === "Scheduled" ? (n(s.Remaining_Inst_Amount) ? "Scheduled" : "Paid") : s.Status;
-      const dot = st === "Paid" ? "bg-emerald-500 text-white" : st === "Overdue" ? "bg-rose-500 text-white" : st === "Partial" ? "bg-amber-400 text-white" : "bg-white ring-2 ring-slate-200 text-slate-400";
-      return `<li class="flex gap-3 pb-4 relative">${i < inst.length - 1 ? `<span class="absolute right-[15px] top-8 bottom-0 w-0.5 bg-slate-100"></span>` : ""}
-        <span class="relative z-[1] w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 ${dot}">${st === "Paid" ? ic("check") : i + 1}</span>
-        <div class="flex-1 rounded-2xl bg-slate-50 p-3"><div class="flex items-center justify-between gap-2"><span class="font-bold text-slate-800 text-[14px]">${esc(s.Admin_Custom_Notes || "قسط " + (i + 1))}</span>${pill(st, st === "Scheduled" ? "مجدول" : null)}</div>
-          <div class="flex items-center justify-between mt-1.5 text-[13px]"><span class="text-slate-500 flex items-center gap-1">${ic("calendar-range")} ${esc(day(s.Due_Date))}</span><span class="num"><b class="text-slate-900">${fmt(s.Scheduled_Amount)}</b>${n(s.Paid_Amount) ? ` <span class="text-emerald-600 text-xs">(مسدد ${fmt(s.Paid_Amount)})</span>` : ""}</span></div></div></li>`;
-    }).join("")}</ol>` : Art.empty("wallet", "لا يوجد جدول أقساط بعد", "يُنشأ الجدول تلقائياً بعد صدور الفاتورة."))}
-    ${UI.section(`${ic("receipt", "text-brand-600")} إيصالات السداد`, "", pays.length ? `<ul class="space-y-2.5">${pays.map(p => `<li class="flex items-center gap-3 rounded-2xl ring-1 ring-slate-100 p-3 ${isTrue(p.Is_Voided) ? "opacity-50" : ""}">
-        <span class="w-11 h-11 rounded-xl ${n(p.Amount) < 0 ? "bg-sky-50 text-sky-600" : "bg-emerald-50 text-emerald-600"} flex items-center justify-center text-lg">${ic(p.Payment_Method === "CASH" ? "banknote" : p.Payment_Method === "PAYROLL" ? "building-2" : "smartphone")}</span>
-        <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 text-[14px]">${n(p.Amount) < 0 ? "رد رصيد" : "سداد"} · ${esc(ar(p.Payment_Method))}</div><div class="text-[11.5px] text-slate-400 num">${esc(p.Receipt_No)} · ${esc(dt(p.Payment_Date))}${isTrue(p.Is_Voided) ? " · ملغى" : ""}</div></div>
-        <div class="font-bold num ${n(p.Amount) < 0 ? "text-sky-600" : "text-slate-900"}">${fmt(Math.abs(n(p.Amount)))}</div><button class="icon-btn w-9 h-9" data-act="printRcptE" data-id="${esc(p.Receipt_No)}" aria-label="الإيصال">${ic("download")}</button></li>`).join("")}</ul>` : Art.empty("wallet", "لا توجد مدفوعات بعد", "إيصالاتك هتظهر هنا بعد أول سداد."))}
-  </div>`;
-});
+// (مسار /e/pay مُعرَّف بالكامل في emp-extra.js)
 
 // ============================================================ حسابي
 let ME_MORE = false;

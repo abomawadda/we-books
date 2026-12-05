@@ -1008,7 +1008,7 @@ on("wlOpen", () => {
         <button type="button" class="icon-btn w-7 h-7 text-rose-500" data-act="wlRemove" data-id="${esc(b.Book_ID)}" aria-label="حذف">${ic("trash-2", "!w-3.5 !h-3.5")}</button>
       </li>`).join("")}</ul>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" class="btn btn-outline btn-sm" data-act="budgetSim">${ic("calculator")} محاكي الميزانية</button>
+        ${priceMasked() ? "" : `<button type="button" class="btn btn-outline btn-sm" data-act="budgetSim">${ic("calculator")} محاكي الميزانية</button>`}
         <button type="button" class="btn btn-ghost btn-sm text-rose-600" data-act="wlClear">${ic("trash-2")} مسح القائمة</button>
       </div>
     </div>`;
@@ -1031,7 +1031,7 @@ function wishlistCard() {
     </div>
     <div class="grid grid-cols-2 gap-2 mt-3">
       ${open ? `<button type="button" class="btn btn-success btn-sm" data-act="wlToCart">${ic("shopping-cart")} حوّلها لحجز الآن</button><button type="button" class="btn btn-outline btn-sm !bg-white" data-act="wlOpen">${ic("eye")} مراجعة القائمة</button>`
-        : `<button type="button" class="btn btn-primary btn-sm" data-act="wlOpen">${ic("bookmark")} عرض وتعديل القائمة</button><button type="button" class="btn btn-outline btn-sm !bg-white" data-act="budgetSim">${ic("calculator")} محاكي الميزانية</button>`}
+        : `<button type="button" class="btn btn-primary btn-sm" data-act="wlOpen">${ic("bookmark")} عرض وتعديل القائمة</button>${priceMasked() ? "" : `<button type="button" class="btn btn-outline btn-sm !bg-white" data-act="budgetSim">${ic("calculator")} محاكي الميزانية</button>`}`}
     </div>
   </section>`;
 }
@@ -1080,7 +1080,7 @@ function simHTML() {
   </div>`;
 }
 window.simRefresh = function () { if (SIM.m) SIM.m.body.innerHTML = simHTML(); };
-on("budgetSim", () => {
+on("budgetSim", () => { if (priceMasked()) return toast("المحاكي يتاح بعد صدور الفاتورة النهائية وإظهار الأسعار", "info");
   const wl = wlStats(), cartT = Emp.totals();
   const s = (APP.emp && APP.emp.settings) || {};
   SIM.total = (Emp.open() && cartT.net > 0) ? Math.round(cartT.net) : (wl.net > 0 ? Math.round(wl.net) : (myKids().length ? myKids().length * 500 : 1000));
@@ -1099,8 +1099,8 @@ _wrap("/e/me", view => {
   const wl = wlStats();
   const btn = view.querySelector('[data-act="faq"]');
   if (btn) {
-    btn.insertAdjacentHTML("beforebegin", `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب المقدم والقسط الشهري وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`
-      + (wl.count ? `<button type="button" data-act="wlOpen" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">⭐</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">قائمتي للمرحلة القادمة</b><span class="text-[12px] text-slate-500 num">${booksWord(wl.count)} · ${fmt(wl.net)} ج.م</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""));
+    btn.insertAdjacentHTML("beforebegin", (priceMasked() ? "" : `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب المقدم والقسط الشهري وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`)
+      + (wl.count ? `<button type="button" data-act="wlOpen" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">⭐</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">قائمتي للمرحلة القادمة</b><span class="text-[12px] text-slate-500 num">${booksWord(wl.count)}${priceMasked() ? "" : ` · ${fmt(wl.net)} ج.م`}</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""));
   }
   if (totSave > 0) {
     const firstCard = view.querySelector("section.card");
