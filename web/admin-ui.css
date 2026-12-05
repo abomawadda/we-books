@@ -252,37 +252,79 @@
 }
 
 /* ------------------------------------------- High-Contrast Enterprise Tables */
-.adm-shell .tbl {
+.adm-shell div:has(> .tbl),
+[role="dialog"] div:has(> .tbl) {
+  border: 1.5px solid #d5c8ec;
+  border-radius: 1rem;
+  box-shadow: 0 2px 8px -4px rgba(58, 32, 89, 0.12);
+}
+.adm-shell .tbl,
+[role="dialog"] .tbl {
   font-size: 13px;
   line-height: 1.45;
   border-collapse: separate;
   border-spacing: 0;
 }
-.adm-shell .tbl thead th {
+.adm-shell .tbl thead th,
+[role="dialog"] .tbl thead th {
   background: linear-gradient(180deg, #f3effb 0%, #eae3f7 100%);
   color: #3a2059;
   font-size: 12px;
   font-weight: 800;
   padding: 0.72rem 0.85rem;
-  border-bottom: 2px solid #d5c8ec;
-  border-left: 0 !important;
+  border-bottom: 2px solid #cbbbe8;
+  border-left: 1px solid #dcd1f0 !important;
   letter-spacing: 0;
 }
-.adm-shell .tbl tbody td {
-  padding: 0.68rem 0.85rem;
-  border-bottom: 1px solid #ece8f3;
+.adm-shell .tbl thead th:last-child,
+[role="dialog"] .tbl thead th:last-child {
   border-left: 0 !important;
+}
+.adm-shell .tbl tbody td,
+[role="dialog"] .tbl tbody td {
+  padding: 0.68rem 0.85rem;
+  border-bottom: 1px solid #e7e1f2;
+  border-left: 1px solid #ede8f5 !important;
   color: #1e293b;
   background-color: #ffffff;
 }
-.adm-shell .tbl tbody tr:nth-child(even) td {
+.adm-shell .tbl tbody td:last-child,
+[role="dialog"] .tbl tbody td:last-child {
+  border-left: 0 !important;
+}
+.adm-shell .tbl tbody tr:nth-child(even) td,
+[role="dialog"] .tbl tbody tr:nth-child(even) td {
   background-color: #faf9fd;
 }
-.adm-shell .tbl tbody tr:hover td {
+.adm-shell .tbl tbody tr:hover td,
+[role="dialog"] .tbl tbody tr:hover td {
   background-color: #f3eefc !important;
 }
-.adm-shell .tbl tbody tr:last-child td {
+.adm-shell .tbl tbody tr:last-child td,
+[role="dialog"] .tbl tbody tr:last-child td {
   border-bottom: 0;
+}
+.adm-shell .tbl tfoot td,
+[role="dialog"] .tbl tfoot td {
+  background: #f3effb;
+  color: #2e1650;
+  font-weight: 800;
+  padding: 0.7rem 0.85rem;
+  border-top: 2px solid #cbbbe8;
+  border-left: 1px solid #dcd1f0 !important;
+}
+.adm-shell .tbl tfoot td:last-child,
+[role="dialog"] .tbl tfoot td:last-child {
+  border-left: 0 !important;
+}
+/* Center all numeric columns (headers, cells & footers) directly under each other */
+.adm-shell .tbl thead th.num,
+.adm-shell .tbl tbody td.num,
+.adm-shell .tbl tfoot td.num,
+[role="dialog"] .tbl thead th.num,
+[role="dialog"] .tbl tbody td.num,
+[role="dialog"] .tbl tfoot td.num {
+  text-align: center !important;
 }
 /* Opaque sticky actions column — prevents bleed-through during horizontal scroll */
 .adm-shell .tbl thead th.col-act {
@@ -290,7 +332,7 @@
   left: 0;
   z-index: 4;
   background: linear-gradient(180deg, #eee8f9 0%, #e4dbf5 100%);
-  border-right: 1px solid #d5c8ec;
+  border-right: 1.5px solid #cbbbe8;
   box-shadow: 6px 0 14px -8px rgba(34, 16, 58, 0.22);
 }
 .adm-shell .tbl tbody td.col-act {
@@ -298,7 +340,7 @@
   left: 0;
   z-index: 2;
   background-color: #ffffff;
-  border-right: 1px solid #e6e0f0;
+  border-right: 1.5px solid #dfd7ee;
   box-shadow: 6px 0 14px -8px rgba(34, 16, 58, 0.16);
 }
 .adm-shell .tbl tbody tr:nth-child(even) td.col-act {
