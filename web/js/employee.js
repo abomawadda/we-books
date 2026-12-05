@@ -867,7 +867,7 @@ function betweenView() {
     ? (st === "Completed" ? "المرحلة خلصت ✨" : "الحجز مغلق حالياً — لم تحجز في هذه المرحلة")
     : (st === "Completed" ? "المرحلة خلصت ✨" : st === "Delivering" ? "دلوقتي وقت التسليم 📦" : "الحجز اتقفل — كتبك في الطريق 🚚");
   const heroSub = !booked ? "لم تسجّل حجزاً في هذه المرحلة. سجّل أبناءك الآن وتابع موعد فتح المرحلة القادمة." : "";
-  return `<div class="max-w-xl mx-auto">
+  return `<div class="max-w-xl lg:max-w-4xl mx-auto">
     <section class="rounded-3xl p-5 mb-4 text-white relative overflow-hidden shadow-soft" style="background:linear-gradient(140deg,#552c83,#2e1650)">
       <span class="absolute -left-10 -top-10 w-40 h-40 rounded-full bg-white/5"></span><span class="absolute -right-6 -bottom-12 w-32 h-32 rounded-full bg-gold-400/10"></span>
       <div class="relative flex items-center gap-3"><span class="w-12 h-12 rounded-2xl bg-gold-400 text-brand-950 flex items-center justify-center shrink-0">${ic(booked ? (psi.icon || "package-check") : "calendar-clock", "!w-6 !h-6")}</span>
@@ -934,7 +934,7 @@ function bagHTML() {
       <div class="h-2 rounded-full bg-white/15 overflow-hidden"><span class="block h-full rounded-full bg-gold-400 transition-all" style="width:${nSub ? Math.round(nOn / nSub * 100) : 0}%"></span></div></div></div>
   <div class="space-y-3">${BAG.rows.map((r, i) => { const [c1] = toneOf(r.s); return `<section class="rounded-2xl ring-1 ring-slate-200 bg-slate-50/60 p-3">
     <div class="flex items-center gap-2 mb-2"><span class="w-1.5 h-6 rounded-full" style="background:${c1}"></span><b class="text-[15px] text-slate-900 flex-1">${esc(r.s)}</b><span class="text-[11.5px] ${r.on ? "font-bold text-emerald-700" : "text-slate-400"}">${r.on ? "✓ " + (Object.keys(r.sel).length > 1 ? Object.keys(r.sel).length + " كتب" : "تم الاختيار") : r.opts.length + (r.opts.length > 2 ? " كتب" : r.opts.length === 2 ? " كتابين" : " كتاب")}</span></div>
-    <div class="grid sm:grid-cols-2 gap-1.5">${r.opts.map(o => opt(r, i, o)).join("")}</div>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">${r.opts.map(o => opt(r, i, o)).join("")}</div>
     ${Object.keys(r.sel).map(id => { const o = r.opts.find(x => x.Book_ID === id) || {}, q = r.sel[id]; return `<div class="mt-2 flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-white shadow-soft" style="background:linear-gradient(135deg,#552c83 0%,#7a45b8 55%,#c99a2e 130%)"><span class="flex-1 min-w-0 text-[12.5px] font-bold leading-tight"><span class="block truncate">${esc(o.Publisher || id)}</span>${o.Book_Part ? `<span class="block text-[11px] font-normal text-brand-100 truncate">${esc(o.Book_Part)}</span>` : ""}</span>
       <span class="flex items-center gap-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 p-1 shrink-0"><button type="button" class="w-9 h-9 rounded-lg bg-white/90 text-brand-800 text-lg font-bold active:scale-90 transition disabled:opacity-40" data-act="bagQty" data-id="${i}|${esc(id)}|-1" aria-label="أقل" ${q <= 1 ? "disabled" : ""}>−</button>
         <b class="w-8 text-center num text-[17px] text-white">${q}</b>
@@ -1250,7 +1250,7 @@ on("planDown", v => { APP.plan.down = v; Emp.dirty = true; const html = planPrev
 Router.add("/e/cart", view => {
   if (!APP.emp.activePhase) { view.innerHTML = Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز» 😊", `<a href="#/e/books" class="btn btn-primary btn-sm mt-4">${ic("library")} ابدأ الحجز</a>`); return; }
   const t = Emp.totals();
-  view.innerHTML = `<div class="max-w-xl mx-auto"><div id="cartHead" class="sticky top-16 z-30 -mx-4 px-4 pt-1 bg-slate-50/95 backdrop-blur">${UI.pageHead(`${ic("shopping-cart", "text-brand-600")} سلة الكتب`, t.count ? booksWord(t.count) + " · " + esc(APP.emp.activePhase.Phase_Name) : esc(APP.emp.activePhase.Phase_Name), `<a href="#/e/books" class="btn btn-outline btn-sm">${ic("plus")} أضف كتب</a>`)}</div>
+  view.innerHTML = `<div class="max-w-xl lg:max-w-4xl mx-auto"><div id="cartHead" class="sticky top-16 z-30 -mx-4 px-4 lg:mx-0 lg:px-0 pt-1 bg-slate-50/95 backdrop-blur">${UI.pageHead(`${ic("shopping-cart", "text-brand-600")} سلة الكتب`, t.count ? booksWord(t.count) + " · " + esc(APP.emp.activePhase.Phase_Name) : esc(APP.emp.activePhase.Phase_Name), `<a href="#/e/books" class="btn btn-outline btn-sm">${ic("plus")} أضف كتب</a>`)}</div>
     <section class="card card-pad"><div class="cart-body"></div></section></div>`;
   refreshCartViews();
   const ch = $("#cartHead"); if (ch) document.documentElement.style.setProperty("--cartHead", ch.offsetHeight + "px");
@@ -1440,8 +1440,8 @@ function wzFamily() {
     </div>
 
     ${ks.length || WZ.temp.length ? `<div class="flex items-center justify-between mb-2"><span class="text-[13.5px] font-bold text-slate-800">${gTxt("تحب نبدأ بحجز مين الأول؟", "تحبي نبدأ بحجز مين الأول؟")}</span><span class="text-[11.5px] text-slate-500">${gTxt("اضغط على أي فرد للبدء", "اضغطي على أي فرد للبدء")}</span></div>` : ""}
-    ${kids.length ? `<div class="text-[12px] font-bold text-brand-700 mb-1.5">أبنائي</div><div class="grid sm:grid-cols-2 gap-2.5 mb-4">${kids.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
-    ${rels.length ? `<div class="text-[12px] font-bold text-sky-700 mb-1.5">أقاربي</div><div class="grid sm:grid-cols-2 gap-2.5 mb-4">${rels.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
+    ${kids.length ? `<div class="text-[12px] font-bold text-brand-700 mb-1.5">أبنائي</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${kids.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
+    ${rels.length ? `<div class="text-[12px] font-bold text-sky-700 mb-1.5">أقاربي</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${rels.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
     ${WZ.temp.length ? `<div class="text-[12px] font-bold text-slate-600 mb-1.5">صفوف بدون تسجيل</div><div class="flex flex-wrap gap-2 mb-4">${WZ.temp.map((t, j) => { const mIdx = ms.findIndex(x => x._temp && x.grade === t.grade); return `<span class="chip">${esc(gradeTitle(t.grade))}${mIdx >= 0 ? `<button type="button" data-act="wzStartOne" data-id="${mIdx}" class="text-brand-700 font-bold mr-1 underline">احجز</button>` : ""}<button data-act="wzTempDel" data-id="${j}" class="text-rose-500" aria-label="حذف">${ic("x")}</button></span>`; }).join("")}</div>` : ""}
     <div class="grid grid-cols-2 gap-2.5">
       <button class="rounded-2xl p-3.5 border-2 border-dashed border-brand-300 bg-brand-50/40 hover:bg-brand-50 text-brand-800 font-bold text-[13.5px] flex items-center justify-center gap-1.5 transition" data-act="${kids.length ? "kidsAddNew" : "kidsEdit"}">${ic("plus")} ${kids.length ? "إضافة ابن / بنت" : gTxt("أضف أبنائي (الأسهل)", "أضيفي أبنائي (الأسهل)")}</button>
@@ -1454,7 +1454,7 @@ function wzMember() {
   const ms = wzMembers(), m = ms[WZ.i]; if (!m) return wzReviewHTML();
   wzFocus(m);
   const mode = WZ.mode[WZ.i];
-  const mkHead = withBagProg => `<div class="sticky top-16 z-20 -mx-4 px-4 pt-2 pb-2.5 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">
+  const mkHead = withBagProg => `<div class="sticky top-16 z-20 -mx-4 px-4 lg:mx-0 lg:px-0 pt-2 pb-2.5 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">
     ${wzSteps(true)}
     <div class="rounded-2xl p-3 text-white shadow-sm" style="background:linear-gradient(135deg,#6a3aa0,#381c62)">
       <div class="flex items-center gap-2.5">
@@ -1596,7 +1596,7 @@ function wzGuidedHTML(m) {
         ? gTxt("اضغط «أيوه ضيفه» أو «مش محتاج» عشان نكمل.", "اضغطي «أيوه ضيفه» أو «مش محتاج» عشان نكمل.")
         : gTxt("اختار كتاب أو أكتر (مثلاً شرح + تدريبات) وعدّل عدد النسخ لو محتاج.", "اختاري كتاب أو أكتر (مثلاً شرح + تدريبات) وعدّلي عدد النسخ لو محتاجة.")
     )}
-    <div class="space-y-2 mb-4">${opts.map(o => {
+    <div class="grid lg:grid-cols-2 gap-2.5 mb-4">${opts.map(o => {
       const on = !!r.sel[o.Book_ID], q = r.sel[o.Book_ID] || 0, lg = pubLogo(o.Publisher), pop = popInfo(o), isPref = g.prefPub && o.Publisher === g.prefPub, wasSaved = saved.has(o.Book_ID);
       const pxHtml = priceMasked() ? PRICE_HIDDEN_HTML : o.Book_Status === "Pricing" ? `<span class="text-[11px] font-bold text-amber-700">🚚 يتسعّر مع الشحنة</span>` : `<b class="block num text-brand-800 text-[15px]">${fmt(o.Emp_Selling_Price)} <span class="text-[10.5px] font-normal">ج.م</span></b><span class="block text-[10.5px] text-slate-400 line-through num">${fmt(o.Cover_Price)}</span>`;
       return `<div class="rounded-2xl ring-2 transition overflow-hidden ${on ? "bg-brand-50/70 ring-brand-600 shadow-sm" : "bg-white ring-slate-200"}">
@@ -1770,8 +1770,8 @@ Router.add("/e/wiz", view => {
   if (!APP.emp.activePhase || !Emp.open()) { view.innerHTML = Art.empty("calendar", "الحجز مغلق حالياً", "تابع الإشعارات لمعرفة موعد الحجز القادم"); return; }
   if (!WZ._loaded) { wzLoad(); WZ._loaded = true; }
   const body = WZ.step === "member" ? wzMember() : WZ.step === "afterMember" ? wzAfterMemberHTML() : WZ.step === "review" ? wzReviewHTML() : WZ.step === "pay" ? wzPayHTML() : wzFamily();
-  const topSteps = WZ.step === "member" ? "" : `<div class="sticky top-16 z-20 -mx-4 px-4 pt-2 pb-1 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">${wzSteps(true)}</div>`;
-  view.innerHTML = `<div class="max-w-xl mx-auto">${topSteps}${body}<div class="h-6"></div></div>`;
+  const topSteps = WZ.step === "member" ? "" : `<div class="sticky top-16 z-20 -mx-4 px-4 lg:mx-0 lg:px-0 pt-2 pb-1 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">${wzSteps(true)}</div>`;
+  view.innerHTML = `<div class="max-w-xl lg:max-w-5xl mx-auto pb-20 md:pb-14">${topSteps}${body}</div>`;
   if (WZ.step === "pay") refreshCartViews();
 });
 const bagRenderInline = () => { const el = $("#wzBag"); if (el) el.innerHTML = bagHTML(); const pr = $("#wzBagProg"); if (pr) pr.innerHTML = bagProgHTML(); };
@@ -2011,7 +2011,7 @@ Router.add("/e/me", view => {
   ].filter(Boolean).join("");
 
   view.innerHTML = `
-  <div class="max-w-2xl mx-auto space-y-4">
+  <div class="max-w-2xl lg:max-w-5xl mx-auto space-y-4">
     <section class="hero rounded-4xl text-white p-6 shadow-lift">
       <div class="flex items-center gap-4">
         ${UI.avatar(p.fullName || u.fullName, "w-16 h-16 text-xl ring-2 ring-white/25")}

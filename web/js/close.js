@@ -296,7 +296,8 @@ function proxyBar() {
   let el = document.getElementById("wb-proxy");
   if (!EmpProxy.on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "wb-proxy"; document.body.appendChild(el); }
-  el.style.cssText = "position:fixed;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:55;max-width:560px;margin:0 auto";
+  el.removeAttribute("style");
+  el.className = "fixed z-[55] left-2.5 right-2.5 bottom-[calc(76px+env(safe-area-inset-bottom))] max-w-[560px] mx-auto md:left-5 md:right-auto md:bottom-5 md:w-[390px] md:mx-0";
   el.innerHTML = `<div class="flex items-center gap-2 rounded-2xl bg-amber-500 text-amber-950 shadow-lg ring-2 ring-amber-300 px-3 py-2"><span class="text-[20px]">🧑‍💼</span>
     <div class="flex-1 min-w-0 text-[12.5px] leading-tight"><b class="block truncate">بتحجز نيابة عن: ${esc(EmpProxy.name)}</b><span class="num opacity-80">${esc(EmpProxy.empId)} · نفس شاشات الموظف بالظبط</span></div>
     <button class="btn btn-dark btn-xs shrink-0" data-act="proxyExit">${ic("arrow-right")} رجوع للإدارة</button></div>`;
