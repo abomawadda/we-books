@@ -1002,7 +1002,7 @@ on("wlOpen", () => {
       </div>
       <ul class="divide-y divide-slate-100 rounded-2xl ring-1 ring-slate-200 px-3 max-h-[45vh] overflow-y-auto">${st.items.map(({ b, q }) => `<li class="py-2.5 flex items-center gap-2 text-[13px]">
         <div class="flex-1 min-w-0"><b class="block text-slate-900 truncate">${esc(b.Book_Name)}</b><span class="text-[11.5px] text-slate-500">${esc(b.Subject || "")} · ${esc(gradeShort(b.Grade || ""))} · ×${q}</span></div>
-        <span class="num font-bold text-brand-800 whitespace-nowrap">${fmt(n(b.Emp_Selling_Price) * q)} ج.م</span>
+        <span class="num font-bold text-brand-800 whitespace-nowrap">${moneyTxt(n(b.Emp_Selling_Price) * q)}</span>
         <button type="button" class="icon-btn w-7 h-7 text-rose-500" data-act="wlRemove" data-id="${esc(b.Book_ID)}" aria-label="حذف">${ic("trash-2", "!w-3.5 !h-3.5")}</button>
       </li>`).join("")}</ul>
       <div class="grid grid-cols-2 gap-2">
