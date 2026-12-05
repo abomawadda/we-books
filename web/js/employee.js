@@ -604,7 +604,7 @@ function kdHTML() {
 }
 const kdRender = () => { if (KD.m && KD.m.body) { KD.m.body.innerHTML = kdHTML(); const b = KD.m.root.querySelector("[data-act=kdSave]"); if (b) { const n2 = KD.list.filter(x => x.grade).length; b.disabled = !n2; } } };
 function kidsEditor(addRel, opt) { opt = opt || {};
-  const ks = (APP.emp.employee.kids || []).map(k => ({ name: k.name || "", gender: k.gender || "b", grade: k.grade || "", type: k.type || "", track: k.track || "", rel: k.rel || "", _nameOk: true, _trackOk: true, _typeOk: true, _saved: true, _origGrade: k.grade || "", _origBen: kidBen(k) }));
+  const ks = (APP.emp.employee.kids || []).map(k => ({ coreId: k.coreId || "", name: k.name || "", gender: k.gender || "b", grade: k.grade || "", type: k.type || "", track: k.track || "", rel: k.rel || "", _nameOk: true, _trackOk: !!k.grade, _typeOk: !!k.grade, _saved: true, _origGrade: k.grade || "", _origBen: kidBen(k) }));
   KD.list = ks.length ? ks : [kdBlank(addRel)];
   if (addRel && ks.length) KD.list.push(kdBlank(true));
   if (opt.addNew && ks.length) KD.list.push(kdBlank());
@@ -668,7 +668,7 @@ on("kdDel", async () => {
   if (!(await UI.confirm({ title: "حذف " + nm + "؟", message: msg.join("\n"), ok: open && cnt ? "احذف وألغِ حجزه" : "احذف", tone: "danger", icon: "trash-2" }))) return;
   KD.list.splice(KD.i, 1); KD.i = Math.max(0, KD.i - 1);
   if (saved) {
-    const kids = (r.employee.kids || []).filter(x => !same(x)).map(x => ({ name: x.name || "", gender: x.gender || "b", grade: x.grade, type: x.type || "", track: x.track || "", rel: x.rel || "" }));
+    const kids = (r.employee.kids || []).filter(x => !same(x)).map(x => ({ coreId: x.coreId || "", name: x.name || "", gender: x.gender || "b", grade: x.grade, type: x.type || "", track: x.track || "", rel: x.rel || "" }));
     const res = await call("SAVE_MY_KIDS", { kids }, { block: true });
     if (!res.success) { toast(res.message, "danger"); KD.list.splice(KD.i, 0, k); return kdRender(); }
     r.employee.kids = kids.map(x => Object.assign({ promoted: 0 }, x));
@@ -683,7 +683,7 @@ on("kdDel", async () => {
   kdRender(); Shell.rerender(); toast(`اتحذف ${nm} من العيلة`, "success");
 });
 on("kdSave", async () => {
-  const kids = KD.list.filter(k => k.grade).map(k => ({ name: (k.name || "").trim(), gender: k.gender, grade: k.grade, type: k.type || "", track: gradeTracks(k.grade).includes(k.track) ? k.track : "", rel: k.rel || "" }));
+  const kids = KD.list.filter(k => k.grade).map(k => ({ coreId: k.rel ? "" : (k.coreId || ""), name: (k.name || "").trim(), gender: k.gender, grade: k.grade, type: k.type || "", track: gradeTracks(k.grade).includes(k.track) ? k.track : "", rel: k.rel || "" }));
   if (!kids.length) return toast("اختر الصف لفرد واحد على الأقل", "warning");
   const noName = kids.findIndex(k => k.rel && !k.name); if (noName >= 0) { KD.i = KD.list.indexOf(KD.list.filter(k => k.grade)[noName]); kdRender(); return toast("اكتب اسم القريب", "warning"); }
   const seen = {}, dup = kids.find(k => { const key = (k.name + "|" + k.rel).trim(); if (k.name && seen[key]) return true; seen[key] = 1; return false; });
