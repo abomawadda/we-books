@@ -68,7 +68,9 @@ const store = {
           const mine = reqs.filter(r => r.emp).map(r => r.tbl);
           const emp = reqs.find(r => r.emp)?.emp;
           const [a, b] = await Promise.all([
-            all.length ? tx`select tbl, id, ord, data from books.records where tbl = any(${all}) order by ord` : [],
+            all.length ? (readOnly && emp
+              ? tx`select tbl, id, ord, data from books.records where tbl = any(${all}) and (tbl <> '08_Reservations_Items' or emp_id = ${emp} or coalesce(data->>'Allocation_Status','') not like 'Cancelled%') order by ord`
+              : tx`select tbl, id, ord, data from books.records where tbl = any(${all}) order by ord`) : [],
             mine.length ? tx`select tbl, id, ord, data from books.records where tbl = any(${mine}) and emp_id = ${emp} order by ord` : []
           ]);
           const by: Record<string, any[]> = {};

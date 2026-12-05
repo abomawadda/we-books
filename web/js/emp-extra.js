@@ -1269,5 +1269,29 @@ _wrap("/e/me", view => {
   </button>`);
 });
 
-
-
+// إشعار تلقائي للعضو عند صدور الفاتورة النهائية لمرحلة كانت أسعارها مخفية
+const _notifListRev = Notif.list;
+Notif.list = function () {
+  const out = _notifListRev.call(Notif);
+  if (!APP.user || APP.user.userType !== "EMPLOYEE" || !APP.emp) return out;
+  const rev = APP.emp.revealedPhases || {}, invs = APP.emp.myInvoices || [], phs = APP.emp.phases || [];
+  Object.keys(rev).forEach(pid => {
+    const inv = invs.find(v => v.Phase_ID === pid && n(v.Net_Final_Invoice_Amount) > 0);
+    if (!inv) return;
+    const ph = phs.find(p => p.Phase_ID === pid), nm = ph ? ph.Phase_Name : pid;
+    const id = "finalInvRev:" + pid + ":" + String(rev[pid]).slice(0, 10);
+    out.unshift({ id, tone: "green", ico: "receipt", title: `صدرت فاتورتك النهائية لـ «${nm}»`,
+      body: `صافي الفاتورة ${fmt(inv.Net_Final_Invoice_Amount)} ج.م — اضغط لمراجعة التفاصيل والسداد`, to: "/e/pay", time: rev[pid] });
+    try {
+      const pk = "wb_rev_push_" + id;
+      if (pushOn() && !localStorage.getItem(pk) && navigator.serviceWorker) {
+        localStorage.setItem(pk, "1");
+        navigator.serviceWorker.ready.then(reg => reg && reg.showNotification && reg.showNotification(`🧾 صدرت فاتورتك النهائية — ${nm}`, {
+          body: `صافي الفاتورة ${fmt(inv.Net_Final_Invoice_Amount)} ج.م — افتح التطبيق لمراجعة التفاصيل.`,
+          icon: "icons/app-192.png", dir: "rtl", lang: "ar", data: { url: "./#/e/pay" }
+        })).catch(() => {});
+      }
+    } catch (_) {}
+  });
+  return out;
+};
