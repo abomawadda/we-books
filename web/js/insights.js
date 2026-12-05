@@ -186,7 +186,7 @@ on("pplCsv", () => {
 
 // ---------------------------------------------------------------- تقارير المدير الإضافية + التنبؤ بالطلب (R17)
 REPORTS.unshift(["R00", "presentation", "تقرير المجلس", "صفحة واحدة بالأرقام الرئيسية للطباعة"]);
-REPORTS.push(["R15", "building-2", "ربحية الناشرين", "إيراد وتكلفة وهامش كل ناشر"], ["R16", "wand-sparkles", "ماذا لو؟", "أثر تغيير خصم الموظفين على النقابة"], ["R17", "trending-up", "التنبؤ بالطلب", "توقع الكميات والميزانية من بيانات الأسرة وقوائم الرغبات"]);
+REPORTS.push(["R15", "building-2", "ربحية الناشرين", "إيراد وتكلفة وهامش كل ناشر"], ["R16", "wand-sparkles", "ماذا لو؟", "أثر تغيير خصم الموظفين على النقابة"], ["R18", "trending-up", "التنبؤ بالطلب", "توقع الكميات والميزانية من بيانات الأسرة وقوائم الرغبات"]);
 const WHATIF = { pct: null };
 /** حساب التنبؤ بالطلب للمرحلة القادمة من بيانات الأسرة (بعد الترقية التلقائية) + قوائم الرغبات + الحجوزات التاريخية */
 function demandForecast() {
@@ -227,7 +227,7 @@ function phaseMoney() {
   const { b } = maps(); let cover = 0, emp = 0, cost = 0, qty = 0, unpriced = 0;
   const pub = {};
   phaseItems().forEach(i => {
-    const bk = b[i.Book_ID] || {}, q = n(i.Net_Billable_Qty) || n(i.Requested_Qty), ep = n(i.Unit_Emp_Price) || n(bk.Emp_Selling_Price), cp = n(i.Unit_Cover_Price) || n(bk.Cover_Price), co = n(bk.Standard_Net_Cost);
+    const bk = b[i.Book_ID] || {}, billed = Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), q = billed > 0 ? Math.max(0, billed - n(i.Returned_Qty)) : n(i.Requested_Qty), ep = n(i.Unit_Emp_Price) || n(bk.Emp_Selling_Price), cp = n(i.Unit_Cover_Price) || n(bk.Cover_Price), co = n(bk.Standard_Net_Cost);
     if (!ep) { unpriced += q; return; }
     qty += q; cover += q * cp; emp += q * ep; cost += q * co;
     const p = pub[bk.Publisher || "غير محدد"] = pub[bk.Publisher || "غير محدد"] || { q: 0, cover: 0, emp: 0, cost: 0, books: new Set() };
@@ -238,11 +238,11 @@ function phaseMoney() {
 const _renderReport = renderReport;
 renderReport = async function () {
   const sel = Rep.sel, area = $("#repArea");
-  if (!["R00", "R15", "R16", "R17"].includes(sel)) return _renderReport();
+  if (!["R00", "R15", "R16", "R18"].includes(sel)) return _renderReport();
   if (!A() || !area) return;
   const M = phaseMoney(), ph = phaseObj(), d = A(), { e, b } = maps();
   let h = "";
-  if (sel === "R17") {
+  if (sel === "R18") {
     const rows = demandForecast();
     const totKids = sum(rows, "kids"), totWish = sum(rows, "wishQty"), totEst = sum(rows, "estQty"), totVal = sum(rows, "estVal");
     h = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">

@@ -171,7 +171,7 @@ async function health() {
   return { success: Object.values(jobs).every((j: any) => j.ok), jobs };
 }
 
-const READ_ONLY = new Set(['GET_PUBLIC_INIT_DATA', 'GET_EMPLOYEE_PORTAL_DATA', 'ADMIN_EMP_PORTAL', 'GET_ADMIN_DASHBOARD_DATA', 'GET_SETTLEMENT_REPORT', 'LOGIN_EMPLOYEE', 'GET_PRICING_DATA', 'COMPARE_PRICE_LISTS']);
+const READ_ONLY = new Set(['GET_PUBLIC_INIT_DATA', 'GET_EMPLOYEE_PORTAL_DATA', 'ADMIN_EMP_PORTAL', 'GET_ADMIN_DASHBOARD_DATA', 'GET_SETTLEMENT_REPORT', 'LOGIN_EMPLOYEE', 'GET_PRICING_DATA', 'COMPARE_PRICE_LISTS', 'GET_AUDIT_LOG', 'GET_SUPPLIER_PORTAL']);
 const EXPIRED = { success: false, message: 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى.' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey, x-client-info' };
 const reply = (o: any, status = 200, gz = false) => {
@@ -290,7 +290,11 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     if ((r = await one('17_Employee_Payments', 'Receipt_No')).length) { const p = r[0];
       fields = [['نوع المستند', 'إيصال سداد'], ['الحالة', String(p.Is_Voided).toUpperCase() === 'TRUE' ? 'ملغي ❌' : 'ساري ✅'], ['العضو', await emp(p.Emp_ID)], ['المبلغ', money(p.Amount)], ['التاريخ', d10(p.Payment_Date)], ['الفاتورة', p.Emp_Inv_ID]]; }
     else if ((r = await one('15_Employee_Invoices', 'Emp_Inv_ID')).length) { const v = r[0];
-      fields = [['نوع المستند', 'فاتورة بيع كتب'], ['الحالة', ST[v.Invoice_Status] || v.Invoice_Status], ['العضو', await emp(v.Emp_ID)], ['المرحلة', await phase(v.Phase_ID)], ['صافي الفاتورة', money(v.Net_Final_Invoice_Amount)], ['المسدد', money(v.Total_Paid_Amount)], ['المتبقي', money(v.Remaining_Balance)], ['تاريخ الإصدار', d10(v.Issue_Date)]]; }
+      const [hp] = await sql`select data->>'Setting_Value' as v from books.records where tbl = '01_Settings' and data->>'Setting_Key' = 'HIDE_PRICES_PHASES' limit 1`;
+      let isH = false; try { const hm = JSON.parse(hp?.v || '{}')[String(v.Phase_ID)]; isH = !!(hm && hm.hidden && !hm.revealedAt); } catch {}
+      fields = isH
+        ? [['نوع المستند', 'فاتورة بيع كتب'], ['الحالة', 'قيد التوزيع — الأسعار تظهر بعد الإصدار النهائي'], ['العضو', await emp(v.Emp_ID)], ['المرحلة', await phase(v.Phase_ID)]]
+        : [['نوع المستند', 'فاتورة بيع كتب'], ['الحالة', ST[v.Invoice_Status] || v.Invoice_Status], ['العضو', await emp(v.Emp_ID)], ['المرحلة', await phase(v.Phase_ID)], ['صافي الفاتورة', money(v.Net_Final_Invoice_Amount)], ['المسدد', money(v.Total_Paid_Amount)], ['المتبقي', money(v.Remaining_Balance)], ['تاريخ الإصدار', d10(v.Issue_Date)]]; }
     else if ((r = await one('07_Reservations_Header', 'Res_ID')).length) { const h = r[0];
       const [c] = await sql`select count(*)::int as n, coalesce(sum((data->>'Requested_Qty')::numeric),0)::int as q from books.records where tbl = '08_Reservations_Items' and data->>'Res_ID' = ${ref} and coalesce(data->>'Allocation_Status','') not like 'Cancelled%'`;
       fields = [['نوع المستند', 'طلب حجز كتب'], ['الحالة', ST[h.Res_Status] || h.Res_Status || 'مؤكد'], ['العضو', await emp(h.Emp_ID)], ['المرحلة', await phase(h.Phase_ID)], ['عدد النسخ', c?.q || 0], ['آخر تعديل', d10(h.Last_Modified_At || h.Created_At)]]; }
@@ -311,7 +315,8 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     const fk = 'REG:' + (clientIp || 'x');
     if (await isLocked(fk)) return { success: false, message: 'تسجيلات كثيرة من نفس الجهاز. حاول بعد 15 دقيقة.' };
     const res = await rt.run(store, action, rt.apiFn(action, payload, null));
-    if (res && res.success) { await registerFail(fk); res.sessionToken = await issue(res.user); }
+    await registerFail(fk);
+    if (res && res.success) res.sessionToken = await issue(res.user);
     return res;
   }
   if (action === 'LOGIN_EMPLOYEE' || action === 'LOGIN_ADMIN') {
@@ -323,7 +328,7 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     return res;
   }
   let session = null;
-  if (action !== 'GET_PUBLIC_INIT_DATA') { session = await verify(token); if (!session) return EXPIRED; }
+  if (action !== 'GET_PUBLIC_INIT_DATA' && action !== 'GET_SUPPLIER_PORTAL' && action !== 'SUPPLIER_UPDATE_PO_ITEM') { session = await verify(token); if (!session) return EXPIRED; }
   // لوحة الإدارة: بصمة البيانات (عدد الصفوف + آخر تعديل + نسخة المنطق). لو زي اللي عند المتصفح ← بلا إعادة إرسال
   if (action === 'GET_ADMIN_DASHBOARD_DATA' && session && session.userType === 'ADMIN') {
     const [v] = await sql`select count(*)::text as c, coalesce(max(xmin::text::bigint), 0)::text as x from books.records`;
@@ -341,7 +346,7 @@ Deno.serve(async (req: Request) => {
   await ready;
   if (req.method === 'GET' && new URL(req.url).searchParams.has('health')) { const h = await health(); return reply(h, h.success ? 200 : 503); }
   if (req.method !== 'POST') return reply({ success: true, service: 'we-books', version: (await runtime()).E.SYSTEM_CONFIG.VERSION, db: dbMode });
-  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  const ip = (req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',').pop() || '').trim();
   let body: any;
   try { body = JSON.parse(await req.text()); } catch { return reply({ success: false, message: 'طلب غير صالح.' }, 400); }
   if (!body || typeof body.action !== 'string') return reply({ success: false, message: 'طلب غير صالح.' }, 400);

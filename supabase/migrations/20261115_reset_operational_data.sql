@@ -2,7 +2,7 @@
 -- تأخذ نسخة احتياطية كاملة أولًا ثم تحذف: المراحل والحجوزات والتوريدات والفواتير والأقساط والمدفوعات والمخزون والمصروفات
 -- وسجل التدقيق وإغلاقات الخزينة، وتصفّر الترقيم (21_Doc_Counters). لا تمس: الإعدادات، الحسابات، الموظفين، المكتبات، الكتب والأسعار.
 -- التشغيل: select books.reset_operational_data();   (الاسترجاع من النسخة: books.records_backup_reset_20261115)
-create or replace function books.reset_operational_data() returns jsonb language plpgsql security definer set search_path = books, public as 332
+create or replace function books.reset_operational_data() returns jsonb language plpgsql security definer set search_path = books, public as $$
 declare n int; res jsonb;
 begin
   execute 'create table if not exists books.records_backup_reset_20261115 as select now() as backed_up_at, r.* from books.records r';
@@ -15,5 +15,5 @@ begin
       '21_Doc_Counters','22_Cash_Closings') returning tbl)
   select jsonb_object_agg(tbl, c) into res from (select tbl, count(*) c from d group by tbl) x;
   return coalesce(res, '{}'::jsonb);
-end 332;
+end $$;
 revoke all on function books.reset_operational_data() from public, anon, authenticated;

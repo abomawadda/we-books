@@ -316,7 +316,7 @@ on("relQuick", () => { Router.go("/e/books"); setTimeout(() => ACTIONS.addBen(),
 
 // ============================================================ الكتالوج والسلة
 /** سعر بند: رقم، أو «مع الشحنة» لكتاب لم يُسعَّر بعد */
-const lineAmt = l => n(l.price) ? fmt(l.qty * n(l.price)) : "🚚 مع الشحنة";
+const lineAmt = l => priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? fmt(l.qty * n(l.price)) : "🚚 مع الشحنة";
 const pubLogo = (p, sub) => logoFor(APP.emp && APP.emp.pubLogos, p, sub);
 on("coverZoom", id => {
   const b = APP.emp.books.find(x => x.Book_ID === id); if (!b || !b.Cover_URL) return;
@@ -350,7 +350,7 @@ function cartHTML() {
         <div class="flex-1 min-w-0"><div class="font-bold text-[14px] text-slate-900 truncate">${esc(g.title)}</div>${g.sub ? `<div class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</div>` : ""}</div>
         <div class="text-left shrink-0"><div class="font-bold text-[13.5px] text-brand-800 num">${moneyTxt(g.net)}</div><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3">${g.lines.map(l => `<li class="flex items-center gap-3 py-2.5">
-      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(l.name)}</div><div class="text-[12px] text-slate-500 num">${n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">🚚 السعر جاي مع الشحنة</span>`}</div></div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">🚚 السعر جاي مع الشحنة</span>`}</div></div>
       ${open ? `<div class="stepper scale-90 origin-left"><button data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= (n(s.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>` : `<span class="font-bold num">${l.qty}</span>`}
     </li>`).join("")}</ul></section>`).join("")
     : Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز» 😊"))}
@@ -358,7 +358,7 @@ function cartHTML() {
   <div class="rounded-2xl bg-slate-50 p-3.5 mt-3 space-y-1.5 text-[13.5px]">
     <div class="flex justify-between text-slate-500"><span>قبل الخصم</span><span class="line-through num">${moneyTxt(t.cover)}</span></div>
     <div class="flex justify-between text-emerald-600 font-semibold"><span>توفيرك</span><span class="num">${moneyTxt(t.cover - t.net)}</span></div>
-    ${(() => { const u = cartLines().filter(l => !n(l.price)).reduce((a, l) => a + l.qty, 0); return u ? `<div class="text-[12px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">🚚 ${booksWord(u)} سعرها جاي مع الشحنة — هتتضاف للإجمالي وقتها بخصم العاملين</div>` : ""; })()}
+    ${priceMasked() ? `<div class="text-[12px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">🔒 الأسعار مخفية حالياً — هتظهر الفاتورة النهائية بعد التوزيع من الإدارة</div>` : (() => { const u = cartLines().filter(l => !n(l.price)).reduce((a, l) => a + l.qty, 0); return u ? `<div class="text-[12px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">🚚 ${booksWord(u)} سعرها جاي مع الشحنة — هتتضاف للإجمالي وقتها بخصم العاملين</div>` : ""; })()}
     <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><span class="font-bold text-slate-900">الإجمالي</span><span class="text-xl font-bold text-brand-800 num">${money(t.net)}</span></div>
   </div>
 
@@ -382,7 +382,7 @@ function payBlock() {
     <div class="grid grid-cols-2 gap-2">${typeBtn("ONE", "banknote", "كاش", "مرة واحدة — كامل المبلغ عند الاستلام", false)}${typeBtn("INSTALLMENT", "calendar-check", "تقسيط", "مقدم عند الاستلام + أقساط شهرية", !instOk)}</div></div>
   ${p.method === "INSTALLMENT" ? `<div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">٢</span> نظام التقسيط</div><div class="rounded-2xl ring-1 ring-brand-100 bg-brand-50/30 p-3.5 space-y-3">
     <div class="grid grid-cols-2 gap-3">
-      <div><div class="label">المقدم</div><div class="seg grid-cols-2"><button data-act="planDownType" data-id="PERCENTAGE" aria-pressed="${p.downType === "PERCENTAGE"}" ${open ? "" : "disabled"}>نسبة %</button><button data-act="planDownType" data-id="FIXED" aria-pressed="${p.downType === "FIXED"}" ${open ? "" : "disabled"}>مبلغ</button></div></div>
+      <div><div class="label">المقدم</div><div class="seg grid-cols-2"><button data-act="planDownType" data-id="PERCENTAGE" aria-pressed="${p.downType === "PERCENTAGE"}" ${open ? "" : "disabled"}>نسبة %</button><button data-act="planDownType" data-id="FIXED" aria-pressed="${p.downType === "FIXED"}" ${open && !priceMasked() ? "" : "disabled"}>مبلغ</button></div></div>
       <div><label class="label" for="planDown">${p.downType === "PERCENTAGE" ? "النسبة %" : "المبلغ ج.م"}</label><input id="planDown" type="number" inputmode="decimal" class="input input-sm !h-[44px] num" value="${esc(p.down)}" data-input="planDown" ${open ? "" : "disabled"}></div>
     </div>
     <div><div class="label">عدد الأقساط الشهرية</div><div class="flex flex-wrap gap-2">${Array.from({ length: n(s.MAX_INSTALLMENT_COUNT) || 4 }, (_, i) => i + 1).map(c => `<button class="chip !h-9 !w-11 justify-center" data-act="planCount" data-id="${c}" aria-pressed="${n(p.count) === c}" ${open ? "" : "disabled"}>${c}</button>`).join("")}</div></div>
@@ -720,7 +720,7 @@ on("kdSave", async () => {
   const msg = [added.length ? "اتضاف " + added.map(lbl).join(" و") : "", removed.length ? "اتشال " + removed.map(lbl).join(" و") : ""].filter(Boolean).join(" · ");
   toast((msg || (kids.length > 1 ? `اتحفظت عيلتك (${kids.length} أفراد)` : "اتحفظ")) + " 🎉" + (moved ? " — ونقلنا كتب القريب لاسمه الجديد، أكّد الحجز عشان يتحدث" : "") + (dropKeys.length ? " — واتشالت كتب الصف القديم" : ""), "success");
   const last = KD._addRel ? kids.length - 1 : 0;
-  if (Router.current === "/e/wiz") { WZ.sel = null; wzSave(); setTimeout(() => Shell.rerender(), 350); return; }
+  if (Router.current === "/e/wiz") { WZ.sel = null; BAG._for = ""; wzSave(); setTimeout(() => Shell.rerender(), 350); return; }
   // تعديل بيانات العيلة مش سيناريو حجز: نفتح كتب الابن بس لو الحجز مفتوح وإحنا أصلاً في صفحة احجز
   if (!Emp.open() || !["/e/books", "/e/home"].includes(Router.current)) { setTimeout(() => Shell.rerender(), 350); return; }
   setTimeout(() => openKid(last), 350); // بعد اكتمال رجوع السجل الخاص بإغلاق النافذة
@@ -957,7 +957,7 @@ on("bagOpen", () => { BAG.inline = false; BAG._for = ""; Emp.modePick = false;
       : `<div class="grid gap-2 w-full"><button type="button" class="btn btn-primary w-full" data-act="wlSaveBag">⭐ احفظ الشنطة لقائمتي القادمة</button><div class="text-[11.5px] text-slate-500 text-center">معاينة وتجهيز — تتحول لحجز بضغطة فور فتح المرحلة</div></div>` });
   bagRender();
 });
-on("bagQty", v => { const [i, id, d] = String(v).split("|"), r = BAG.rows[+i]; if (!r.sel[id]) return; r.sel[id] = Math.min(10, Math.max(1, r.sel[id] + +d)); bagRender(); if (navigator.vibrate) navigator.vibrate(6); });
+on("bagQty", v => { const [i, id, d] = String(v).split("|"), r = BAG.rows[+i], mx = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3; if (!r.sel[id]) return; r.sel[id] = Math.min(mx, Math.max(1, r.sel[id] + +d)); bagRender(); if (navigator.vibrate) navigator.vibrate(6); });
 on("bagPick", v => { const [i, id] = String(v).split("|"), r = BAG.rows[+i]; if (r.sel[id]) delete r.sel[id]; else r.sel[id] = 1; bagRender(); });
 on("bagAdd", () => {
   if (!Emp.open()) return toast("الحجز مغلق حالياً", "warning");
@@ -1216,7 +1216,7 @@ on("addBundle", async pub => {
   const add = list.filter(b => !APP.cart[ck(b.Book_ID, Emp.ben)]);
   if (!add.length) return toast("كل كتب " + pub + " في السلة بالفعل ✅", "info");
   const sum = add.reduce((s, b) => s + n(b.Emp_Selling_Price), 0);
-  if (!await UI.confirm({ title: "إضافة سلسلة " + pub, message: `${add.map(b => "• " + b.Subject + (b.Book_Part ? " (" + b.Book_Part + ")" : "")).join("\n")}\n\n${add.length} كتب بإجمالي ${fmt(sum)} ج.م`, ok: "أضف للسلة", icon: "sparkles" })) return;
+  if (!await UI.confirm({ title: "إضافة سلسلة " + pub, message: `${add.map(b => "• " + b.Subject + (b.Book_Part ? " (" + b.Book_Part + ")" : "")).join("\n")}\n\n${add.length} كتب${priceMasked() ? "" : ` بإجمالي ${fmt(sum)} ج.م`}`, ok: "أضف للسلة", icon: "sparkles" })) return;
   add.forEach(b => { APP.cart[ck(b.Book_ID, Emp.ben)] = 1; });
   Emp.dirty = true; renderBookGrid(); refreshCartViews(); toast(`اتضاف ${add.length} كتب للسلة 🛒`, "success");
 });
@@ -1282,8 +1282,11 @@ function resGroups(lines) {
     g.lines.push(l); g.count += l.qty; g.net += l.qty * n(l.price); g.cover += l.qty * n(l.cover);
   });
   Object.values(map).forEach(g => {
-    if (g.key.startsWith("ben:")) { const b = g.key.slice(4), ri = ks.findIndex(k => kidBen(k) === b), rk = ks[ri];
-      g.title = rk ? rk.name + " (" + rk.rel + ")" : b; g.emoji = "🧒"; g.sub = rk ? gradeTitle(rk.grade) : "قريب"; g.ord = rk ? 500 + ri : 900; return; }
+    if (g.key.startsWith("ben:")) { const b = g.key.slice(4), ri = ks.findIndex(k => kidBen(k) === b), rk = ks[ri], isOwn = (rk && !rk.rel) || / — (?:ابن|بنت)$/.test(b);
+      g.title = rk ? (rk.rel ? rk.name + " (" + rk.rel + ")" : kidName(rk, ri)) : b.replace(/ — (?:ابن|بنت)$/, "");
+      g.emoji = rk ? kidEmoji(rk) : (isOwn ? "📚" : "🧒");
+      g.sub = rk ? gradeTitle(rk.grade) : (isOwn ? gradeTitle((g.lines[0] || {}).grade || "") : "قريب");
+      g.ord = rk ? (rk.rel ? 500 + ri : ri) : (isOwn ? 100 : 900); return; }
     const grade = g.key.slice(2), kids = ks.map((k, i) => ({ k, i })).filter(x => x.k.grade === grade && !x.k.rel);
     g.title = kids.length ? kids.map(x => kidName(x.k, x.i)).join(" و") : gradeTitle(grade) || "كتب أخرى";
     g.emoji = kids.length ? kidEmoji(kids[0].k) : "📚"; g.sub = kids.length ? gradeTitle(grade) : ""; g.ord = kids.length ? kids[0].i : 100 + (go[grade] ?? 99);
@@ -1593,7 +1596,7 @@ function wzGuidedHTML(m) {
           <span class="flex items-center gap-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 p-0.5">
             <button type="button" class="w-8 h-8 rounded-lg bg-white/90 text-brand-800 text-base font-bold active:scale-90 disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|-1" ${q <= 1 ? "disabled" : ""}>−</button>
             <b class="w-7 text-center num text-[16px]">${q}</b>
-            <button type="button" class="w-8 h-8 rounded-lg bg-gold-400 text-brand-950 text-base font-bold active:scale-90 disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|1" ${q >= 10 ? "disabled" : ""}>+</button>
+            <button type="button" class="w-8 h-8 rounded-lg bg-gold-400 text-brand-950 text-base font-bold active:scale-90 disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|1" ${q >= (n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>+</button>
           </span></div>` : ""}
       </div>`;
     }).join("")}</div>
@@ -1602,7 +1605,8 @@ function wzGuidedHTML(m) {
         ? `<div class="grid grid-cols-2 gap-2">
             <button type="button" data-act="wgSkipSubj" class="btn btn-outline">${ic("x")} مش محتاج</button>
             <button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary btn-lg">${ic("check")} أيوه ضيفه ←</button>
-          </div>`
+          </div>
+          <button type="button" data-act="wgPrev" class="btn btn-ghost btn-sm w-full">${ic("arrow-right")} ${idx > 0 ? "المادة السابقة" : "خطة المواد"}</button>`
         : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary btn-lg w-full" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `تمام — خلصت ${esc(r.s)} (${booksWord(selIds.reduce((a, id) => a + r.sel[id], 0))}) ←` : `اختار كتاب من ${esc(r.s)} أولاً`}</button>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm">${ic("arrow-right")} ${idx > 0 ? "المادة السابقة" : "خطة المواد"}</button>
@@ -1637,7 +1641,7 @@ function wzGuidedHTML(m) {
   }
 
   // 4) ملخص شنطة الابن
-  const picked = BAG.rows.filter(r => r.on);
+  const picked = rows.filter(r => r.on);
   const totalCopies = picked.reduce((a, r) => a + Object.keys(r.sel).reduce((b, id) => b + r.sel[id], 0), 0);
   return `${botBubble(
     `🎒 شنطة <span class="text-brand-800">${name}</span> جاهزة!`,
@@ -1670,7 +1674,7 @@ on("wgPick", v => {
 on("wgQty", v => {
   const c = wgCtx(); if (!c) return;
   const [subj, id, d] = String(v).split("|"), r = BAG.rows.find(x => x.s === subj); if (!r || !r.sel[id]) return;
-  r.sel[id] = Math.min(10, Math.max(1, r.sel[id] + +d));
+  r.sel[id] = Math.min(n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3, Math.max(1, r.sel[id] + +d));
   bagApplyRow(r); Emp.dirty = true; refreshCartViews(); Shell.rerender();
 });
 function wgFinishCurrent(skipped) {
@@ -1679,7 +1683,7 @@ function wgFinishCurrent(skipped) {
   if (skipped) { r.sel = {}; c.g.skipped[r.s] = true; } else { delete c.g.skipped[r.s]; }
   bagApplyRow(r); Emp.dirty = true; refreshCartViews();
   c.g.lastSubj = r.s; c.g.lastSkipped = !!skipped;
-  c.g.phase = c.g.si + 1 < rows.length ? "between" : "summary";
+  c.g.phase = c.g.fromSummary ? "summary" : (c.g.si + 1 < rows.length ? "between" : "summary"); c.g.fromSummary = false;
   wzSave(); Shell.rerender(); scrollTo({ top: 0 });
 }
 on("wgDoneSubj", () => wgFinishCurrent(false));
@@ -1692,7 +1696,7 @@ on("wgPickAndNext", v => {
 });
 on("wgNextSubj", () => { const c = wgCtx(); if (!c) return; c.g.si = Math.min(wzGuideActiveRows(c.g).length - 1, c.g.si + 1); c.g.phase = "pick"; wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
 on("wgPrev", () => { const c = wgCtx(); if (!c) return; if (c.g.si > 0) { c.g.si--; c.g.phase = "pick"; } else { c.g.phase = "plan"; } wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
-on("wgEditSubj", j => { const c = wgCtx(); if (!c) return; c.g.si = +j || 0; c.g.phase = "pick"; wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
+on("wgEditSubj", j => { const c = wgCtx(); if (!c) return; c.g.fromSummary = c.g.phase === "summary"; c.g.si = +j || 0; c.g.phase = "pick"; wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
 on("wgSummary", () => { const c = wgCtx(); if (!c) return; c.g.phase = "summary"; wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
 
 function wzAfterMemberHTML() {
@@ -1741,6 +1745,7 @@ function wzPayHTML() {
 }
 Router.add("/e/wiz", view => {
   if (!APP.emp.activePhase || !Emp.open()) { view.innerHTML = Art.empty("calendar", "الحجز مغلق حالياً", "تابع الإشعارات لمعرفة موعد الحجز القادم"); return; }
+  if (!WZ._loaded) { wzLoad(); WZ._loaded = true; }
   const body = WZ.step === "member" ? wzMember() : WZ.step === "afterMember" ? wzAfterMemberHTML() : WZ.step === "review" ? wzReviewHTML() : WZ.step === "pay" ? wzPayHTML() : wzFamily();
   view.innerHTML = `<div class="max-w-xl mx-auto">${wzSteps()}${body}<div class="h-6"></div></div>`;
   if (WZ.step === "pay") refreshCartViews();
@@ -1843,8 +1848,8 @@ on("wzEdit", v => { const [ben, grade] = String(v).split("|"); const ms = wzMemb
 /** ملخص نصي للحجز للمشاركة على واتساب */
 function resShareText() {
   const gs = resGroups(cartLines()), t = Emp.totals(), pc = Emp.planCalc(t.net);
-  if (priceMasked()) return `📚 ${Brand.platform || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""}`).join("\n")).join("\n\n") + `\n\n🔒 الأسعار تظهر في الفاتورة النهائية بعد التوزيع`;
-  return `📚 ${Brand.platform || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""} = ${n(l.price) ? fmt(l.qty * n(l.price)) : "السعر مع الشحنة"}`).join("\n") + `\nالإجمالي: ${fmt(g.net)} ج.م`).join("\n\n")
+  if (priceMasked()) return `📚 ${(Brand.get && Brand.get().platform) || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""}`).join("\n")).join("\n\n") + `\n\n🔒 الأسعار تظهر في الفاتورة النهائية بعد التوزيع`;
+  return `📚 ${(Brand.get && Brand.get().platform) || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""} = ${n(l.price) ? fmt(l.qty * n(l.price)) : "السعر مع الشحنة"}`).join("\n") + `\nالإجمالي: ${fmt(g.net)} ج.م`).join("\n\n")
     + `\n\n💰 الإجمالي: ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)` + (APP.plan.method === "INSTALLMENT" ? `\nمقدم ${fmt(pc.down)} ثم ${pc.cnt} أقساط × ${fmt(pc.per)}` : `\nالسداد: ${Doc.methodAr(APP.plan.method)}`);
 }
 on("shareWa", () => { window.open("https://wa.me/?text=" + encodeURIComponent(resShareText()), "_blank"); });

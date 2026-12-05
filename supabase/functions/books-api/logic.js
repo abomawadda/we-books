@@ -651,7 +651,7 @@ const ACTION_ACL = {
   SAVE_CART_DRAFT: ["EMPLOYEE"],
   SAVE_WISHLIST: ["EMPLOYEE"],
   BOOK_PICKUP_SLOT: ["EMPLOYEE"],
-  TOGGLE_PARCEL_PACKED: ["Coordinator", "Warehouse", "Store"],
+  TOGGLE_PARCEL_PACKED: ["Coordinator", "Warehouse"],
   SUBMIT_PAYMENT_CLAIM: ["EMPLOYEE"],
   REVIEW_PAYMENT_CLAIM: ["Finance"],
   ARCHIVE_PHASE: [],
@@ -664,7 +664,7 @@ const ACTION_ACL = {
   GET_ADMIN_DASHBOARD_DATA: ADMIN_ROLES,
   GET_SETTLEMENT_REPORT: ADMIN_ROLES,
   SAVE_SETTING: ["Admin"],
-  SAVE_PO_TRACKING: ["Coordinator", "Store", "Finance"],
+  SAVE_PO_TRACKING: ["Coordinator", "Warehouse", "Finance"],
   SAVE_SUPPLIER: ["Coordinator"],
   DELETE_SUPPLIER: ["Coordinator"],
   RESET_OPERATIONAL_DATA: ["Admin"],
@@ -1315,12 +1315,14 @@ const OperationsEngine = {
     if (!out.hiddenPricePhases.length) return out;
     const isHid = r => !!hid[Util.str(r.Phase_ID)];
     if (out.pricesHidden) out.books = (out.books || []).map(b => Object.assign({}, b, { Cover_Price: 0, Emp_Selling_Price: 0, Supplier_Discount_Pct: "", Initial_Purchase_Price: "", Standard_Net_Cost: "", Emp_Discount_Pct: "", Volume_Discount_Share_Pct: "", Price_Hidden: true }));
-    out.myReservations = (out.myReservations || []).map(h => isHid(h) ? Object.assign({}, h, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Price_Hidden: true }) : h);
+    out.myReservations = (out.myReservations || []).map(h => isHid(h) ? Object.assign({}, h, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Invoice_Adjustment: 0, Price_Hidden: true }) : h);
     out.myReservationItems = (out.myReservationItems || []).map(i => isHid(i) ? Object.assign({}, i, { Unit_Cover_Price: 0, Unit_Emp_Price: 0, Total_Emp_Line_Amount: 0, Price_Hidden: true }) : i);
-    // الفاتورة والأقساط لا تظهر إلا بعد الإصدار النهائي
+    // الفاتورة والأقساط والمدفوعات لا تظهر إلا بعد الإصدار النهائي
     out.myInvoices = (out.myInvoices || []).filter(v => !isHid(v));
     const invOk = {}; out.myInvoices.forEach(v => invOk[Util.str(v.Emp_Inv_ID)] = 1);
-    out.myInstallments = (out.myInstallments || []).filter(i => invOk[Util.str(i.Emp_Inv_ID)] || !/^EINV-/.test(Util.str(i.Emp_Inv_ID)) || !hid[Util.str(i.Emp_Inv_ID).replace(/^EINV-/, "").split("-").slice(0, -1).join("-")]);
+    const invHid = id => { const s = Util.str(id); return !invOk[s] && /^EINV-/.test(s) && !!hid[s.replace(/^EINV-/, "").split("-").slice(0, -1).join("-")]; };
+    out.myInstallments = (out.myInstallments || []).filter(i => !invHid(i.Emp_Inv_ID));
+    out.myPayments = (out.myPayments || []).filter(p => !invHid(p.Emp_Inv_ID));
     return out;
   },
   /** تشغيل/إيقاف إخفاء الأسعار لمرحلة */
@@ -1587,8 +1589,8 @@ const OperationsEngine = {
 
       const method = Util.str(payload.paymentMethod) || "INSTALLMENT";
       Util.require(["INSTALLMENT", "CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "طريقة سداد غير معروفة.");
-      const downType = payload.downPaymentType === "FIXED" ? "FIXED" : "PERCENTAGE";
-      const downInput = Util.num(payload.downPaymentInput);
+      let downType = payload.downPaymentType === "FIXED" ? "FIXED" : "PERCENTAGE";
+      let downInput = Util.num(payload.downPaymentInput);
       let instCount = parseInt(payload.installmentCount, 10) || settings.DEFAULT_INSTALLMENT_COUNT || 2;
       const warnings = [];
 
@@ -1602,7 +1604,14 @@ const OperationsEngine = {
         Util.require(instCount >= 1 && instCount <= maxInstH, "عدد الأقساط المسموح من 1 إلى " + maxInstH + ".");
         plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date);
         const minDownH = FinancialEngine.roundUpEmployeePrice(totalEmp * (settings.MIN_DOWN_PAYMENT_PCT || 0) / 100);
-        if (plan.downPaymentAmount < minDownH) plan = FinancialEngine.calculateInstallmentPlan(totalEmp, "PERCENTAGE", settings.MIN_DOWN_PAYMENT_PCT || 0, instCount, phase.Delivery_Start_Date);
+        if (plan.downPaymentAmount < minDownH) { downType = "PERCENTAGE"; downInput = settings.MIN_DOWN_PAYMENT_PCT || 0; plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date); }
+      } else if (method === "INSTALLMENT" && totalEmp === 0 && result.length > 0) {
+        const allowed0 = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
+        Util.require(allowed0, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
+        const maxInst0 = settings.MAX_INSTALLMENT_COUNT || 4;
+        Util.require(instCount >= 1 && instCount <= maxInst0, "عدد الأقساط المسموح من 1 إلى " + maxInst0 + ".");
+        if (downType === "FIXED" || downInput < (settings.MIN_DOWN_PAYMENT_PCT || 0)) { downType = "PERCENTAGE"; downInput = settings.MIN_DOWN_PAYMENT_PCT || 0; }
+        plan = FinancialEngine.calculateInstallmentPlan(0, downType, downInput, instCount, phase.Delivery_Start_Date);
       } else if (method === "INSTALLMENT" && totalEmp > 0) {
         const allowed = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
         Util.require(allowed, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
@@ -1848,6 +1857,8 @@ const OperationsEngine = {
         if (dupCat === "deceased") return { success: false, exists: true, message: "هذا الحساب غير متاح للدخول." };
         const CAT_LABEL = { emp: "المصرية للاتصالات", retiree: "معاش / استقالة", outsource: "شركات التعهيد", guest: "زائر" };
         const lbl = CAT_LABEL[dupCat] || dupCat;
+        const natOk = Util.str(dup.National_ID_Last4) && nid.slice(-4) === Util.str(dup.National_ID_Last4);
+        if (!natOk) return { success: false, exists: true, message: "رقم الموبايل ده مسجّل بالفعل — ادخل من تبويب «دخول» أو تواصل مع الإدارة." };
         const sameCat = dupCat === Util.str(p.category);
         return {
           success: false, exists: true, portalCategory: dupCat, empId: Util.str(dup.Emp_ID),
@@ -2889,15 +2900,16 @@ const OperationsEngine = {
         const p = FinancialEngine.calculateBookPricing(inp.Cover_Price, inp.Supplier_Discount_Pct, 0,
           inp.Emp_Discount_Pct !== undefined && inp.Emp_Discount_Pct !== "" ? inp.Emp_Discount_Pct : st.UNIFIED_EMP_DISCOUNT_PCT);
         if (map[id]) updated++; else { added++; byUpper[id.toUpperCase()] = id; }
-        map[id] = {
+        map[id] = Object.assign({}, old, {
           Book_ID: id, Book_Name: cand.Book_Name, Stage: inp.Stage || old.Stage || "", Grade: cand.Grade, Subject: cand.Subject,
           Publisher: cand.Publisher || "-", Supplier_ID: sup.Supplier_ID, Cover_Price: p.coverPrice,
           Supplier_Discount_Pct: p.supplierDiscountPct, Initial_Purchase_Price: p.initialPurchasePrice,
           Volume_Discount_Share_Pct: 0, Standard_Net_Cost: p.standardNetCost,
           Emp_Discount_Pct: p.empDiscountPct, Emp_Selling_Price: p.empSellingPrice,
           School_Types: cand.School_Types, Book_Part: cand.Book_Part, Cover_URL: old.Cover_URL || "",
+          Tracks: inp.Tracks !== undefined ? inp.Tracks : (old.Tracks || ""),
           Book_Status: inp.Book_Status || (old.Book_Status && old.Book_Status !== "Pricing" ? old.Book_Status : "Available")
-        };
+        });
       });
       DB_Engine.overwriteTableData(S.BOOKS, Object.keys(map).map(k => map[k]));
       DB_Engine.logAudit(session.userId, session.role, "Catalog", "BULK_IMPORT_BOOKS", "-", null, { added: added, updated: updated });
@@ -2991,9 +3003,9 @@ const OperationsEngine = {
       const all = DB_Engine.getAllRecords(S.EMPLOYEES);
       const emp = all.find(e => Util.str(e.Emp_ID) === id);
       Util.require(emp, "الموظف غير موجود: " + id);
-      const hasRes = DB_Engine.getAllRecords(S.RES_HEADERS).some(r => Util.str(r.Emp_ID) === id);
-      const hasInv = DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Emp_ID) === id);
-      const hasPay = DB_Engine.getAllRecords(S.EMP_PAYMENTS).some(p => Util.str(p.Emp_ID) === id);
+      const hasRes = DB_Engine.getAllRecords(S.RES_HEADER).some(r => Util.str(r.Emp_ID) === id) || DB_Engine.getAllRecords(S.RES_ITEMS).some(r => Util.str(r.Emp_ID) === id);
+      const hasInv = DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Emp_ID) === id) || DB_Engine.getAllRecords(S.INSTALLMENTS).some(v => Util.str(v.Emp_ID) === id);
+      const hasPay = DB_Engine.getAllRecords(S.EMP_PAYMENTS).some(p => Util.str(p.Emp_ID) === id) || DB_Engine.getAllRecords(S.DELIVERY_RETURNS).some(p => Util.str(p.Party_ID) === id);
       Util.require(!hasRes && !hasInv && !hasPay, "لا يمكن حذف موظف له حجوزات أو فواتير أو إيصالات سابقة — يمكنك إيقاف حسابه (موقوف) للحفاظ على السجل المالي.");
       DB_Engine.overwriteTableData(S.EMPLOYEES, all.filter(e => Util.str(e.Emp_ID) !== id));
       DB_Engine.logAudit(session.userId, session.role, "Employees", "DELETE_EMPLOYEE", id, emp, null);
@@ -3116,7 +3128,7 @@ const OperationsEngine = {
         if (!/^\d{4}$/.test(nat) || !/^01\d{9}$/.test(mob)) { errors.push("سطر " + (idx + 1) + " (" + id + "): رقم قومي أو موبايل غير صحيح"); return; }
         const old = map[id];
         if (old) updated++; else added++;
-        map[id] = {
+        map[id] = Object.assign({}, old || {}, {
           Emp_ID: id, Full_Name: Util.str(inp.Full_Name) || (old ? old.Full_Name : ""), National_ID_Last4: nat, Mobile: mob,
           Department: inp.Department || (old ? old.Department : ""), Job_Title: inp.Job_Title || (old ? old.Job_Title : ""),
           Member_State: inp.Member_State || (old ? old.Member_State : ""),
@@ -3124,7 +3136,7 @@ const OperationsEngine = {
           Installment_Allowed: inp.Installment_Allowed !== undefined ? inp.Installment_Allowed !== false : (old ? old.Installment_Allowed : true),
           Max_Credit_Limit: Util.num(inp.Max_Credit_Limit) || (old ? old.Max_Credit_Limit : ""),
           Notes: inp.Notes || (old ? old.Notes : ""), Updated_At: Util.now(), Kids_JSON: old ? old.Kids_JSON || "" : ""
-        };
+        });
       });
       DB_Engine.overwriteTableData(S.EMPLOYEES, Object.keys(map).map(k => map[k]));
       DB_Engine.logAudit(session.userId, session.role, "Employees", "BULK_IMPORT", "-", null, { added: added, updated: updated });
@@ -4081,7 +4093,7 @@ const OperationsEngine = {
         let h = headers.concat(newHeaders).find(x => Util.str(x.Emp_ID) === empId && Util.str(x.Phase_ID) === toId);
         if (!h) {
           const src = headers.find(x => Util.str(x.Res_ID) === Util.str(i.Res_ID)) || {};
-          h = Object.assign({}, src, { Res_ID: "RES-" + toId + "-" + empId, Phase_ID: toId, Created_At: Util.nowPrecise(), Last_Modified_At: Util.nowPrecise(), Res_Status: "Active" });
+          h = Object.assign({}, src, { Res_ID: "RES-" + toId + "-" + empId, Phase_ID: toId, Created_At: Util.nowPrecise(), Last_Modified_At: Util.nowPrecise(), Res_Status: "Active", Invoice_Adjustment: 0, Adjustment_Reason: "", Cancel_Request: "", Feedback: "", Total_Cover_Value: 0, Total_Emp_Value: 0 });
           delete h._rowIndex;
           newHeaders.push(h);
         }
@@ -4102,6 +4114,7 @@ const OperationsEngine = {
       DB_Engine.overwriteTableData(S.RES_ITEMS, all.concat(added));
       if (newHeaders.length) DB_Engine.insertRecordsBatch(S.RES_HEADER, newHeaders);
       this.syncEmployeeInvoicesForPhase_(fromId);
+      if (DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Phase_ID) === toId)) this.syncEmployeeInvoicesForPhase_(toId);
       DB_Engine.logAudit(session.userId, session.role, "Allocation", "CARRY_WAITLIST", fromId + "->" + toId, null, { moved: moved });
       return { success: true, message: "تم ترحيل " + moved + " نسخة لعدد " + Object.keys(people).length + " موظف إلى " + toPhase.Phase_Name + " بأسبقيتهم الأصلية." };
     });
@@ -4469,8 +4482,19 @@ const OperationsEngine = {
       const closed = DB_Engine.getAllRecords(S.CASH_CLOSINGS).find(c => Util.str(c.Closing_Date) === day && c.Payment_Method === p.Payment_Method);
       Util.require(!closed, "يوم " + day + " مُقفَل للخزينة. لا يمكن إلغاء إيصال بعد الإقفال؛ سجّل تسوية بدلاً من ذلك.");
       DB_Engine.updateRecordByPK(S.EMP_PAYMENTS, "Payment_ID", p.Payment_ID, { Is_Voided: true, Void_Reason: reason, Voided_By: Util.actor(session) });
+      const phasesToSync = {};
       const inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === p.Emp_Inv_ID);
-      if (inv) this.syncEmployeeInvoicesForPhase_(inv.Phase_ID);
+      if (inv) phasesToSync[inv.Phase_ID] = 1;
+      if (p.Payment_Method === "CREDIT" && (p.Payment_Type === "CREDIT_OUT" || p.Payment_Type === "CREDIT_IN")) {
+        const pairNo = p.Payment_Type === "CREDIT_OUT" ? Util.str(p.Receipt_No).replace(/-OUT$/, "-IN") : Util.str(p.Receipt_No).replace(/-IN$/, "-OUT");
+        const pair = pairNo !== p.Receipt_No ? DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(x => x.Receipt_No === pairNo && !Util.bool(x.Is_Voided)) : null;
+        if (pair) {
+          DB_Engine.updateRecordByPK(S.EMP_PAYMENTS, "Payment_ID", pair.Payment_ID, { Is_Voided: true, Void_Reason: "إلغاء مقابل لـ " + p.Receipt_No + ": " + reason, Voided_By: Util.actor(session) });
+          const inv2 = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === pair.Emp_Inv_ID);
+          if (inv2) phasesToSync[inv2.Phase_ID] = 1;
+        }
+      }
+      Object.keys(phasesToSync).forEach(ph => this.syncEmployeeInvoicesForPhase_(ph));
       DB_Engine.logAudit(session.userId, session.role, "Payments", "VOID", p.Receipt_No, p, { reason: reason });
       return { success: true, message: "تم إلغاء الإيصال " + p.Receipt_No + " وإعادة حساب رصيد الموظف." };
     });
@@ -4486,6 +4510,10 @@ const OperationsEngine = {
       const amount = FinancialEngine.roundCurrency(payload.amount || credit);
       Util.require(credit > 0 && amount > 0 && amount <= credit + 0.001, "الرصيد الدائن المستحق للموظف " + credit + " ج.م.");
       const method = Util.str(payload.paymentMethod) || "CASH";
+      Util.require(["CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "وسيلة رد غير صالحة.");
+      const todayDay = Util.today();
+      const closedDay = DB_Engine.getAllRecords(S.CASH_CLOSINGS).find(c => Util.str(c.Closing_Date) === todayDay && c.Payment_Method === method);
+      Util.require(!closedDay, "يوم " + todayDay + " مُقفَل للخزينة لوسيلة " + method + ".");
       const receiptNo = Counter.next("REFUND", "RFD");
       DB_Engine.insertRecordsBatch(S.EMP_PAYMENTS, [{
         Payment_ID: "RFD-" + new Date().getTime(), Receipt_No: receiptNo, Emp_ID: inv.Emp_ID, Emp_Inv_ID: inv.Emp_Inv_ID, Payment_Date: Util.now(),
@@ -4694,7 +4722,7 @@ const OperationsEngine = {
     const cogs = sumMove(["OUT_EMP_DELIVERY", "IN_EMP_RETURN"]);
     const shrink = sumMove(["ADJUST_LOSS", "ADJUST_GAIN"]);
     const purchasesNet = R(supLed.filter(l => l.Trans_Type === "INVOICE_CREDIT").reduce((s, l) => s + Util.num(l.Credit_Amount), 0));
-    const claims = R(supLed.filter(l => l.Trans_Type === "DAMAGE_CLAIM").reduce((s, l) => s + Util.num(l.Debit_Amount), 0));
+    const claims = R(supLed.filter(l => l.Trans_Type === "DAMAGE_CLAIM").reduce((s, l) => s + Util.num(l.Debit_Amount), 0) - supLed.filter(l => l.Trans_Type === "DAMAGE_CLAIM_VOID").reduce((s, l) => s + Util.num(l.Credit_Amount), 0));
     const supReturns = R(supLed.filter(l => l.Trans_Type === "RETURN_DEBIT_NOTE").reduce((s, l) => s + Util.num(l.Debit_Amount), 0));
     const supPaid = R(supLed.filter(l => l.Trans_Type === "PAYMENT_DEBIT").reduce((s, l) => s + Util.num(l.Debit_Amount), 0));
     const supVoids = R(supLed.filter(l => l.Trans_Type === "INVOICE_VOID").reduce((s, l) => s + Util.num(l.Debit_Amount) - Util.num(l.Credit_Amount), 0));
@@ -4705,7 +4733,7 @@ const OperationsEngine = {
     const collected = R(cashPays.filter(p => Util.num(p.Amount) > 0).reduce((s, p) => s + Util.num(p.Amount), 0));
     const refunds = R(-cashPays.filter(p => Util.num(p.Amount) < 0).reduce((s, p) => s + Util.num(p.Amount), 0));
     const byMethod = {};
-    pays.forEach(p => byMethod[p.Payment_Method] = R((byMethod[p.Payment_Method] || 0) + Util.num(p.Amount)));
+    cashPays.filter(p => Util.num(p.Amount) > 0).forEach(p => byMethod[p.Payment_Method] = R((byMethod[p.Payment_Method] || 0) + Util.num(p.Amount)));
     const receivables = R(invoices.reduce((s, i) => s + Math.max(0, Util.num(i.Remaining_Balance)), 0));
     const creditsDue = R(invoices.reduce((s, i) => s + Util.num(i.Credit_Balance), 0));
 
