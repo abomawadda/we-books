@@ -102,6 +102,7 @@ const Shell = {
             <button class="btn btn-gold btn-lg w-full !text-brand-950">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
           </form>
           <p id="lgShield" class="text-center text-[11.5px] text-brand-200/70 mt-4 flex items-center justify-center gap-1.5">${ic("shield-check")} اتصال آمن · لا تشارك بيانات دخولك</p>
+          <p class="text-center text-[11px] text-brand-200/70 mt-3">${esc((window.APP_CONFIG || {}).COPYRIGHT || "")} · الإصدار ${esc((window.APP_CONFIG || {}).APP_VERSION || "")}</p>
           <div class="text-center mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px]">${tab === "emp" ? `<button type="button" data-act="helpForm" class="text-gold-300 font-semibold hover:underline">${ic("key-round", "ml-1")} نسيت بياناتي / مش قادر أدخل</button><button type="button" data-act="faq" class="text-gold-300 font-semibold hover:underline">${ic("info", "ml-1")} أسئلة شائعة</button>` : ""}<button type="button" data-act="contact" class="text-gold-300 font-semibold hover:underline">${ic("headset", "ml-1")} تواصل مع المسؤول</button></div>
           ${Brand.get().credit ? `<p id="lgCredit" class="lg:hidden text-center text-[11px] text-brand-300/70 mt-2.5">${esc(Brand.get().credit)}</p>` : ""}
           <div class="text-center mt-3">${tab === "adm"
@@ -331,7 +332,8 @@ on("userMenu", () => {
       ${admin ? `<button data-act="changePw" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("key-round")}</span><span class="flex-1 font-semibold">تغيير كلمة المرور</span>${ic("chevron-left", "text-slate-400")}</button>` : ""}
       <button data-act="installApp" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1"><span class="block font-semibold">تثبيت كتطبيق</span><span class="block text-xs text-slate-500">أيقونة على الشاشة الرئيسية للموبايل</span></span>${ic("chevron-left", "text-slate-400")}</button>
       <button data-act="logout" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-rose-100 text-rose-600 hover:bg-rose-50 text-right"><span class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center">${ic("log-out")}</span><span class="flex-1 font-semibold">تسجيل الخروج</span></button>
-    </div>`, { title: "الحساب" });
+      ${(window.APP_CONFIG || {}).UNION_URL ? `<a href="${esc(window.APP_CONFIG.UNION_URL)}" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("arrow-right")}</span><span class="flex-1 font-semibold">العودة لتطبيق نقابتي</span></a>` : ""}
+    </div><p class="text-center text-[11px] text-slate-400 mt-3">${esc((window.APP_CONFIG || {}).COPYRIGHT || "")} · الإصدار ${esc((window.APP_CONFIG || {}).APP_VERSION || "")}</p>`, { title: "الحساب" });
   Shell._userSheet = m;
 });
 on("changePw", () => { if (Shell._userSheet) Shell._userSheet.close(); Shell.changePassword(false); });
