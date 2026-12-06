@@ -375,6 +375,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 window.addEventListener("DOMContentLoaded", async () => {
   // رابط التحقق من مستند (رمز QR): صفحة عامة مستقلة بلا دخول ولا شاشة بداية
   if (/^#\/v\//.test(location.hash) && typeof DocVerify !== "undefined") { DocVerify.render(decodeURIComponent(location.hash.slice(4))); return; }
+  // دخول موحّد من تطبيق النقابة: ‎#sso=<JSON{token,user}>‎ يُحفظ كجلسة ثم يُمسح من الرابط
+  if (/^#sso=/.test(location.hash)) { try { const x = JSON.parse(decodeURIComponent(location.hash.slice(5))); if (x && x.token && x.user) { store.set("session", x); store.set("cache", null); } } catch (_) {} history.replaceState(null, "", location.pathname + location.search + "#/" + (((store.get("session") || {}).user || {}).userType === "ADMIN" ? "a/dash" : "e/home")); }
   const s = store.get("session");
   if (s && s.token) {
     APP.token = s.token; APP.user = s.user;
