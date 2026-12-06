@@ -128,7 +128,7 @@ const Shell = {
   },
   enter(res) {
     APP.token = res.sessionToken; APP.user = res.user; APP.emp = null; APP.adm = null; APP.settlement = null;
-    store.set("session", { token: APP.token, user: APP.user });
+    store.set("session", { token: APP.token, user: APP.user }); store.set("viaSso", null);
     const scope = res.user.userType === "ADMIN" ? "/a/dash" : "/e/home";
     if (location.hash !== "#" + scope) location.hash = scope; else Router.render();
     return reloadData();
@@ -298,6 +298,9 @@ async function logout(silent) {
   Shell.type = null;
   if (silent) toast("انتهت الجلسة، سجّل الدخول مرة أخرى.", "warning");
   history.replaceState(null, "", location.pathname + location.search);
+  // من دخل عبر نقابتي يعود إليها عند الخروج (أو انتهاء الجلسة) بدل شاشة دخول الكتب
+  const U = (window.APP_CONFIG || {}).UNION_URL;
+  if (store.get("viaSso") && U) { store.set("viaSso", null); location.replace(U); return; }
   Shell.renderLogin();
 }
 
@@ -378,7 +381,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   // رابط التحقق من مستند (رمز QR): صفحة عامة مستقلة بلا دخول ولا شاشة بداية
   if (/^#\/v\//.test(location.hash) && typeof DocVerify !== "undefined") { DocVerify.render(decodeURIComponent(location.hash.slice(4))); return; }
   // دخول موحّد من تطبيق النقابة: ‎#sso=<JSON{token,user}>‎ يُحفظ كجلسة ثم يُمسح من الرابط
-  if (/^#sso=/.test(location.hash)) { try { const x = JSON.parse(decodeURIComponent(location.hash.slice(5))); if (x && x.token && x.user) { store.set("session", x); store.set("cache", null); } } catch (_) {} history.replaceState(null, "", location.pathname + location.search + "#/" + (((store.get("session") || {}).user || {}).userType === "ADMIN" ? "a/dash" : "e/home")); }
+  if (/^#sso=/.test(location.hash)) { try { const x = JSON.parse(decodeURIComponent(location.hash.slice(5))); if (x && x.token && x.user) { store.set("session", x); store.set("cache", null); store.set("viaSso", true); } } catch (_) {} history.replaceState(null, "", location.pathname + location.search + "#/" + (((store.get("session") || {}).user || {}).userType === "ADMIN" ? "a/dash" : "e/home")); }
   const s = store.get("session");
   if (s && s.token) {
     APP.token = s.token; APP.user = s.user;
