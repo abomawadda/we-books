@@ -374,7 +374,9 @@ const supLink = ok(api('CREATE_SUPPLIER_LINK', { supplierId: supRow.Supplier_ID,
 assert.ok(supLink.token && supLink.token.startsWith('SUP-'), 'supplier portal token generated');
 const supPortal1 = ok(api('GET_SUPPLIER_PORTAL', { supplierToken: supLink.token }, ''), 'supplier opens portal with public token (no login)');
 assert.strictEqual(supPortal1.supplierName, supRow.Supplier_Name);
-ok(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: supLink.token, bookId: bk1.Book_ID, status: 'Partial', availQty: 7, shipDate: '2028-12-01', note: 'متاح 7 نسخ فقط' }, ''), 'supplier updates book availability');
+// التحديث مسموح فقط لكتب طلبية المكتبة (تحصين 3.46.23)
+if (supPortal1.items.length) ok(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: supLink.token, bookId: supPortal1.items[0].bookId, status: 'Partial', availQty: 1 }, ''), 'supplier updates own PO book');
+else fail(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: supLink.token, bookId: bk1.Book_ID, status: 'Partial', availQty: 1 }, ''), 'book outside PO rejected');
 checks += 6;
 
 // ============================================================================

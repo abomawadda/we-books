@@ -3905,7 +3905,9 @@ const OperationsEngine = {
       const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "SUPPLIER_PORTAL_TOKENS");
       let map = {}; try { map = JSON.parse((row && row.Setting_Value) || "{}"); } catch (e) { map = {}; }
       const token = "SUP-" + supId + "-" + phaseId + "-" + Utilities.getUuid().replace(/-/g, "").slice(0, 16).toUpperCase();
-      map[token] = { supplierId: supId, supplierName: sup.Supplier_Name, phaseId: phaseId, createdAt: Util.now(), by: Util.actor(session), updates: {} };
+      // رابط واحد فعّال لكل مكتبة/مرحلة: إلغاء الروابط السابقة، وصلاحية 30 يوماً
+      Object.keys(map).forEach(k => { const m = map[k] || {}; if (m.supplierId === supId && m.phaseId === phaseId) delete map[k]; });
+      map[token] = { supplierId: supId, expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), supplierName: sup.Supplier_Name, phaseId: phaseId, createdAt: Util.now(), by: Util.actor(session), updates: {} };
       const val = JSON.stringify(map);
       if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: val, Updated_At: Util.now() });
       else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "SUPPLIER_PORTAL_TOKENS", Setting_Value: val, Data_Type: "JSON", Description: "رموز بوابة المكتبات", Updated_At: Util.now() }]);
@@ -3913,13 +3915,18 @@ const OperationsEngine = {
       return { success: true, token: token, supplierName: sup.Supplier_Name, message: "تم إنشاء رابط بوابة المكتبة بنجاح 🔗" };
     });
   },
+  // الروابط القديمة بلا expiresAt تُحسب من createdAt (30 يوماً)
+  _supLinkExpired: function(meta) {
+    const t = Date.parse(meta.expiresAt || "") || ((Date.parse(meta.createdAt || "") || 0) + 30 * 864e5);
+    return !(t > Date.now());
+  },
   getSupplierPortal: function(payload) {
     const S = this.S(), token = Util.str(payload && payload.supplierToken);
     Util.require(token, "رابط المكتبة غير صالح.");
     const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "SUPPLIER_PORTAL_TOKENS");
     let map = {}; try { map = JSON.parse((row && row.Setting_Value) || "{}"); } catch (e) { map = {}; }
     const meta = map[token];
-    Util.require(meta, "انتهت صلاحية رابط المكتبة أو أنه غير صحيح.");
+    Util.require(meta && !this._supLinkExpired(meta), "انتهت صلاحية رابط المكتبة أو أنه غير صحيح.");
     const ph = DB_Engine.getAllRecords(S.PHASES).find(p => Util.str(p.Phase_ID) === meta.phaseId) || {};
     const books = {}; DB_Engine.getAllRecords(S.BOOKS).forEach(b => { books[b.Book_ID] = b; });
     const snaps = DB_Engine.getAllRecords(S.PO_SNAPSHOT).filter(x => Util.str(x.Phase_ID) === meta.phaseId && Util.str(x.Supplier_ID) === meta.supplierId && Util.num(x.Net_Order_To_Supplier_Qty) > 0);
@@ -3935,11 +3942,14 @@ const OperationsEngine = {
       const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "SUPPLIER_PORTAL_TOKENS");
       let map = {}; try { map = JSON.parse((row && row.Setting_Value) || "{}"); } catch (e) { map = {}; }
       const meta = map[token];
-      Util.require(meta, "رابط المكتبة غير صالح.");
+      Util.require(meta && !this._supLinkExpired(meta), "انتهت صلاحية رابط المكتبة أو أنه غير صحيح.");
       Util.require(bookId, "حدد الكتاب.");
+      Util.require(DB_Engine.getAllRecords(S.PO_SNAPSHOT).some(x => Util.str(x.Phase_ID) === meta.phaseId && Util.str(x.Supplier_ID) === meta.supplierId && Util.str(x.Book_ID) === bookId && Util.num(x.Net_Order_To_Supplier_Qty) > 0), "هذا الكتاب ليس ضمن طلبية مكتبتك.");
+      const st = Util.str(payload.status) || "Available";
+      Util.require(["Available", "Partial", "Out_Of_Stock"].indexOf(st) >= 0, "حالة غير معروفة.");
       meta.updates = meta.updates || {};
       meta.updates[bookId] = {
-        status: Util.str(payload.status) || "Available",
+        status: st,
         availQty: Math.max(0, parseInt(payload.availQty, 10) || 0),
         shipDate: Util.str(payload.shipDate).slice(0, 20),
         note: Util.str(payload.note).slice(0, 150),

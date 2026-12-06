@@ -86,6 +86,19 @@ fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: '
 // رصيد افتتاحي متبقٍ: نسخة واحدة BK-101 في المخزن (مثل مرتجع من موسم سابق)
 ctx.__DB.insertRecordsBatch(S.INVENTORY, [{ Trans_ID: 'OPEN-1', Trans_Timestamp: '2027-01-01 08:00:00', Phase_ID: 'PH-00', Book_ID: 'BK-101', Batch_Ref_ID: 'PH-00', Movement_Type: 'OPENING_CARRYOVER', Qty_Change: 1, Unit_Actual_Cost: 102.6, Reference_Doc_ID: 'OPEN', Recorded_By: 'test', Notes: '' }]);
 const po = ok(api('GENERATE_PO_SNAPSHOT', { phaseId: 'PH-01' }, coord), 'po');
+{ // تحصين روابط بوابة المكتبات
+  const l1 = ok(api('CREATE_SUPPLIER_LINK', { supplierId: 'SUP-01', phaseId: 'PH-01' }, coord), 'sup link 1');
+  const l2 = ok(api('CREATE_SUPPLIER_LINK', { supplierId: 'SUP-01', phaseId: 'PH-01' }, coord), 'sup link 2');
+  fail(api('GET_SUPPLIER_PORTAL', { supplierToken: l1.token }, null), 'old link revoked', /انتهت صلاحية/);
+  const pr = ok(api('GET_SUPPLIER_PORTAL', { supplierToken: l2.token }, null), 'portal');
+  const bk = pr.items[0].bookId;
+  ok(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: l2.token, bookId: bk, status: 'Partial', availQty: 1 }, null), 'sup update own book');
+  fail(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: l2.token, bookId: 'BK-NOPE', status: 'Partial' }, null), 'foreign book', /ليس ضمن طلبية/);
+  fail(api('SUPPLIER_UPDATE_PO_ITEM', { supplierToken: l2.token, bookId: bk, status: 'Hacked' }, null), 'bad status', /غير معروفة/);
+  const row = rows(S.SETTINGS).find(r => r.Setting_Key === 'SUPPLIER_PORTAL_TOKENS'), m = JSON.parse(row.Setting_Value);
+  m[l2.token].expiresAt = '2000-01-01T00:00:00Z'; ctx.__DB.updateRecordByPK(S.SETTINGS, 'Setting_Key', 'SUPPLIER_PORTAL_TOKENS', { Setting_Value: JSON.stringify(m) });
+  fail(api('GET_SUPPLIER_PORTAL', { supplierToken: l2.token }, null), 'expired link', /انتهت صلاحية/);
+}
 const po101 = po.snapshot.find(p => p.Book_ID === 'BK-101');
 assert.deepStrictEqual([po101.Total_Requested_Qty, po101.Carryover_Stock_Qty, po101.Net_Order_To_Supplier_Qty], [5, 1, 4]);
 
