@@ -263,7 +263,7 @@ Router.add("/a/dash", view => {
   const annCnt = (d.announcements || []).filter(a => a.Active !== false).length;
 
   const tabBody = DASH_TAB === "system"
-    ? overviewKpis() + overviewSections()
+    ? overviewKpis() + overviewSections() + watchBox()
     : DASH_TAB === "ann"
       ? `<div class="mt-4">${UI.section(`${ic("megaphone", "text-brand-600")} الإعلانات للموظفين`, "إشعارات الموظفين: أخبار المرحلة ومواعيد الحجز والتسليم — تظهر في رئيسيته وجرس الإشعارات", annList(), lockedBtn("POST_ANNOUNCEMENT", `<button class="btn btn-primary btn-sm" data-act="annNew">${ic("plus")} إعلان جديد</button>`))}</div>`
       : `<div class="grid gap-4 sm:gap-5 lg:grid-cols-2 mt-4">
@@ -294,7 +294,7 @@ Router.add("/a/dash", view => {
   </section>
 
   ${dashQuickActions()}
-  ${todayStrip()}${typeof cancelReqBox === "function" ? cancelReqBox() : ""}${typeof retReqBox === "function" ? retReqBox() : ""}${readinessBox()}${pricingPriority()}${watchBox()}
+  ${todayStrip()}${typeof cancelReqBox === "function" ? cancelReqBox() : ""}${typeof retReqBox === "function" ? retReqBox() : ""}${readinessBox()}${pricingPriority()}
 
   <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-5">
     ${UI.kpi("الموظفون الحاجزون", fmt(people), { icon: "users", tone: "brand", href: "/a/res", foot: `من ${fmt(d.employees.length)} موظف مسجل` })}
@@ -3070,7 +3070,6 @@ Router.add("/a/settings", view => {
   const d = A();
   view.innerHTML = UI.pageHead("الإعدادات", APP.user.role === "Admin" ? "قواعد المبادرة العامة" : "للاطلاع فقط — التعديل للمدير",
     can("SAVE_BOOK") ? `<button class="btn btn-outline btn-sm" data-act="catalogMgr">${ic("sliders-horizontal")} إدارة قوائم الكتالوج</button>` : "")
-    + permsSection()
     + `<section class="card divide-y divide-slate-100">${d.settings.filter(s => s.Setting_Key !== "ROLE_PERMISSIONS").map(s => {
       const catTab = CATALOG_SETTING_TABS[s.Setting_Key];
       const cleanDesc = String(s.Description || s.Setting_Key).replace(/\s*\(مفصولة بفاصلة\)/g, "");
@@ -3088,6 +3087,7 @@ Router.add("/a/settings", view => {
         <div class="font-bold text-brand-800 num text-[15px] min-w-0 max-w-full [overflow-wrap:anywhere]">${esc(String(s.Setting_Value).replace(/،/g, "، "))}</div>
         ${can("SAVE_SETTING") ? `<button class="act-ic act-ic-edit" data-act="editSetting" data-id="${esc(s.Setting_Key)}" title="تعديل الإعداد" aria-label="تعديل الإعداد">${ic("pencil")}</button>` : ""}</div>`;
     }).join("")}</section>`
+    + permsSection()
     + (APP.user.role === "Admin" && APP.user.userId === "USR-01" ? `<section class="card card-pad mt-6 border border-rose-200 bg-rose-50/40">
       <h3 class="font-bold text-rose-700 flex items-center gap-2">${ic("triangle-alert")} منطقة الخطر · تصفير بيانات التشغيل</h3>
       <p class="text-[13px] text-slate-600 mt-1.5 leading-relaxed">يحذف نهائيًا: المراحل، الحجوزات، التوريدات، فواتير المكتبة والموظفين، الأقساط، الإيصالات والمدفوعات، المخزون، المصروفات، سجل التدقيق وإغلاقات الخزينة، ويُصفّر الترقيم. <b>يبقى:</b> الموظفون والكتب والأسعار والمكتبات والإعدادات والحسابات.</p>
@@ -3112,16 +3112,20 @@ const PERM_GROUPS = [
 ];
 const RISKY = ["VOID_EMPLOYEE_PAYMENT", "DELETE_EMP_INVOICE", "RECORD_STOCK_ADJUSTMENT", "MANUAL_ALLOCATION_OVERRIDE"];
 function permsSection() {
-  const acl = A().acl || ACL, admin = APP.user.role === "Admin";
+  const d = A(), acl = d.acl || ACL, admin = APP.user.role === "Admin";
+  const hasOtherRoles = (d.users || []).some(u => u.Role && u.Role !== "Admin" && isTrue(u.Is_Active !== "" ? u.Is_Active : true));
   if (!Q.perm) Q.perm = JSON.parse(JSON.stringify(acl));
   const P = Q.perm;
-  return `<section class="card mb-4"><div class="px-4 sm:px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-3">
-      <div><h2 class="card-title">${ic("shield-check", "text-brand-600")} الصلاحيات</h2><p class="card-sub">حدّد ما يستطيع كل دور فعله. المدير له كل الصلاحيات دائماً، والتعديل يسري فوراً على الجميع.</p></div>
-      ${admin ? `<div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-act="permReset">تراجع</button><button class="btn btn-primary btn-sm" data-act="permSave">${ic("check")} حفظ الصلاحيات</button></div>` : ""}</div>
-    <div class="px-3 sm:px-5 pb-4">
+  return `<details class="card mt-4 overflow-hidden" ${hasOtherRoles ? "open" : ""}>
+    <summary class="px-4 sm:px-5 py-3.5 cursor-pointer flex items-center justify-between gap-3 select-none list-none">
+      <div><h2 class="card-title">${ic("shield-check", "text-brand-600")} صلاحيات الأدوار الأخرى</h2><p class="card-sub">${hasOtherRoles ? "حدّد ما يستطيع كل دور فعله — المدير له كل الصلاحيات دائماً." : "النظام يعمل حالياً بحساب المدير فقط (كل الصلاحيات مفعّلة للمدير). افتح فقط عند إضافة أدوار أخرى."}</p></div>
+      <span class="text-xs font-semibold text-brand-700 shrink-0">${hasOtherRoles ? "عرض / طي" : "عرض المصفوفة"}</span>
+    </summary>
+    <div class="px-3 sm:px-5 pb-4 pt-2 border-t border-slate-100">
+      ${admin ? `<div class="flex justify-end gap-2 mb-3"><button class="btn btn-ghost btn-sm" data-act="permReset">تراجع</button><button class="btn btn-primary btn-sm" data-act="permSave">${ic("check")} حفظ الصلاحيات</button></div>` : ""}
       <div class="grid grid-cols-[1fr_repeat(3,3.6rem)] sm:grid-cols-[1fr_repeat(3,7rem)] items-center gap-y-0.5 sticky top-16 bg-white z-[1] py-2 border-b border-slate-100 text-[11.5px] sm:text-[12.5px] font-bold text-slate-500 text-center"><span class="text-right">العملية</span>${PERM_ROLES.map(r => `<span class="leading-tight">${r[2]}<span class="hidden sm:inline">${r[3]}</span></span>`).join("")}</div>
       ${PERM_GROUPS.map(g => `<div class="mt-3 mb-1 text-[12.5px] font-bold text-brand-800">${g[0]}</div>${g[1].map(([a, label]) => `<label class="grid grid-cols-[1fr_repeat(3,3.6rem)] sm:grid-cols-[1fr_repeat(3,7rem)] items-center py-2 border-b border-slate-50 text-[13px]"><span class="leading-snug pl-2">${label}${RISKY.includes(a) ? ` <span class="pill pill-red !text-[10px] !px-1.5">حساسة</span>` : ""}</span>${PERM_ROLES.map(([r]) => `<span class="text-center"><input type="checkbox" class="w-5 h-5 accent-brand-700 align-middle" data-change="permToggle" data-a="${a}" data-r="${r}" ${(P[a] || []).includes(r) ? "checked" : ""} ${admin ? "" : "disabled"}></span>`).join("")}</label>`).join("")}`).join("")}
-    </div></section>`;
+    </div></details>`;
 }
 on("permToggle", (v, el) => { const a = el.dataset.a, r = el.dataset.r, P = Q.perm; P[a] = (P[a] || []).filter(x => x !== r); if (el.checked) P[a].push(r); });
 on("permReset", () => { Q.perm = null; Shell.rerender(); });

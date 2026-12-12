@@ -37,12 +37,12 @@ const EMP_NAV = [
   ["home", "house", "الرئيسية"], ["books", "shopping-cart", "احجز"], ["orders", "package-check", "حجوزاتي"], ["pay", "wallet", "مدفوعاتي"], ["me", "user", "حسابي"]
 ];
 const ADMIN_NAV = [
-  { g: "", items: [["dash", "layout-dashboard", "لوحة القيادة"]] },
-  { g: "الإعداد", items: [["books", "library-big", "الكتب والأسعار"], ["phases", "calendar-range", "المراحل"], ["suppliers", "store", "المكتبات المتعاقدة"], ["employees", "users", "الموظفون"], ["people", "user-search", "متابعة الأعضاء"], ["settings", "sliders-horizontal", "الإعدادات"]] },
-  { g: "دورة التوريد", items: [["res", "notebook-pen", "الحجوزات"], ["po", "clipboard-list", "الحصر وطلب التوريد"], ["receive", "truck", "فاتورة المكتبة والجرد"], ["alloc", "list-ordered", "التوزيع حسب وقت الحجز"], ["gap", "scale", "فجوة التوريد"]] },
+  { g: "", items: [["dash", "layout-dashboard", "لوحة القيادة"], ["live", "activity", "غرفة المتابعة"]] },
+  { g: "الإعداد", items: [["books", "library-big", "الكتب والأسعار"], ["phases", "calendar-range", "المراحل"], ["suppliers", "store", "المكتبات المتعاقدة"], ["employees", "users", "الموظفون"], ["settings", "sliders-horizontal", "الإعدادات"]] },
+  { g: "دورة التوريد", items: [["res", "notebook-pen", "الحجوزات"], ["po", "clipboard-list", "الحصر وطلب التوريد"], ["receive", "truck", "فاتورة المكتبة والجرد"], ["alloc", "list-ordered", "التوزيع حسب وقت الحجز"]] },
   { g: "التسليم والتحصيل", items: [["dday", "scan-line", "يوم التسليم"], ["slots", "calendar-clock", "مواعيد الاستلام"], ["delivery", "package-check", "التسليم والمرتجعات"], ["collect", "hand-coins", "التحصيل والفواتير"], ["cash", "banknote", "الإيصالات والخزينة"]] },
-  { g: "الحسابات", items: [["ledger", "file-text", "كشف حساب المرحلة"], ["supplier", "landmark", "حساب المكتبة"], ["expenses", "coins", "المصروفات والمخزن"]] },
-  { g: "", items: [["reports", "chart-column", "التقارير والتصفية"], ["ask", "search", "اسأل البيانات"], ["audit", "history", "سجل التعديلات"], ["close", "lock", "إقرار نهاية الحملة"]] }
+  { g: "الحسابات والتقارير", items: [["ledger", "file-text", "كشف حساب المرحلة"], ["supplier", "landmark", "حساب المكتبة"], ["expenses", "coins", "المصروفات والمخزن"], ["reports", "chart-column", "التقارير والتصفية"], ["audit", "history", "سجل التعديلات"]] },
+  { g: "أدوات وتحليلات متقدمة", fold: true, items: [["people", "user-search", "متابعة الأعضاء"], ["gap", "scale", "فجوة التوريد"], ["late", "triangle-alert", "المتأخرات"], ["returns", "undo-2", "المرتجعات"], ["impact", "trending-up", "أثر المبادرة"], ["negotiate", "scale", "التفاوض مع المكتبة"], ["wa", "message-circle", "رسائل واتساب"], ["ask", "search", "اسأل البيانات"], ["close", "lock", "إقرار نهاية الحملة"]] }
 ];
 const ADMIN_BOTTOM = [["dash", "layout-dashboard", "الرئيسية"], ["dday", "scan-line", "يوم التسليم"], ["collect", "hand-coins", "التحصيل"], ["reports", "chart-column", "التقارير"]];
 const navLabel = key => { for (const g of ADMIN_NAV) for (const i of g.items) if ("/a/" + i[0] === key) return i[2]; const e = EMP_NAV.find(x => "/e/" + x[0] === key); return e ? e[2] : ""; };
@@ -141,7 +141,9 @@ const Shell = {
     if (Shell.collapsed === undefined) Shell.collapsed = !!store.get("sideCollapsed");
     const u = APP.user;
     const side = admin
-      ? ADMIN_NAV.map(g => `${g.g ? `<div class="grp px-3 pt-3 pb-1 text-[11px] font-semibold text-brand-300/70">${g.g}</div><div class="grp-div hidden h-px bg-white/10 my-1.5 mx-2"></div>` : ""}${g.items.map(i => Shell.sideItem("/a/" + i[0], i[1], i[2])).join("")}`).join("")
+      ? ADMIN_NAV.map(g => g.fold
+        ? `<details class="mt-2 pt-2 border-t border-white/10" ${g.items.some(i => Router.current === "/a/" + i[0]) ? "open" : ""}><summary class="grp px-3 py-1.5 text-[11px] font-semibold text-brand-200/80 hover:text-white cursor-pointer select-none flex items-center justify-between list-none"><span>${g.g}</span>${ic("chevron-down", "!w-3.5 !h-3.5 opacity-70")}</summary><div class="space-y-0.5 mt-0.5">${g.items.map(i => Shell.sideItem("/a/" + i[0], i[1], i[2])).join("")}</div></details>`
+        : `${g.g ? `<div class="grp px-3 pt-3 pb-1 text-[11px] font-semibold text-brand-300/70">${g.g}</div><div class="grp-div hidden h-px bg-white/10 my-1.5 mx-2"></div>` : ""}${g.items.map(i => Shell.sideItem("/a/" + i[0], i[1], i[2])).join("")}`).join("")
       : EMP_NAV.map(i => Shell.sideItem("/e/" + i[0], i[1], i[2])).join("");
     const bottom = admin
       ? ADMIN_BOTTOM.map(i => Shell.bottomItem("/a/" + i[0], i[1], i[2])).join("") + `<button class="bnav-item" data-act="moreMenu"><span class="bnav-ic">${ic("layout-grid", "text-[20px]")}</span>المزيد</button>`
@@ -333,8 +335,8 @@ on("userMenu", () => {
   const u = APP.user, admin = u.userType === "ADMIN";
   const m = UI.open(`<div class="flex items-center gap-4 mb-5">${UI.avatar(u.fullName, "w-14 h-14 text-lg")}<div><div class="font-bold text-slate-900 text-[17px]">${esc(u.fullName)}</div><div class="text-sm text-slate-500">${esc(ar(u.role))}${u.empId ? " · " + esc(u.empId) : ""}</div></div></div>
     <div class="space-y-2">
-      ${admin ? `<button data-act="changePw" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("key-round")}</span><span class="flex-1 font-semibold">تغيير كلمة المرور</span>${ic("chevron-left", "text-slate-400")}</button>` : ""}
-      <button data-act="installApp" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1"><span class="block font-semibold">تثبيت كتطبيق</span><span class="block text-xs text-slate-500">أيقونة على الشاشة الرئيسية للموبايل</span></span>${ic("chevron-left", "text-slate-400")}</button>
+      ${admin ? `<button data-act="changePw" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("key-round")}</span><span class="flex-1 font-semibold">تغيير كلمة المرور</span>${ic("chevron-left", "text-slate-400")}</button>
+      <button data-act="installApp" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1"><span class="block font-semibold">تثبيت كتطبيق</span><span class="block text-xs text-slate-500">أيقونة على الشاشة الرئيسية للموبايل</span></span>${ic("chevron-left", "text-slate-400")}</button>` : ""}
       <button data-act="logout" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-rose-100 text-rose-600 hover:bg-rose-50 text-right"><span class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center">${ic("log-out")}</span><span class="flex-1 font-semibold">تسجيل الخروج</span></button>
       ${(window.APP_CONFIG || {}).UNION_URL ? `<a href="${esc(window.APP_CONFIG.UNION_URL)}" class="w-full flex items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200 hover:bg-slate-50 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("arrow-right")}</span><span class="flex-1 font-semibold">العودة لتطبيق نقابتي</span></a>` : ""}
     </div><p class="text-center text-[11px] text-slate-400 mt-3">${esc((window.APP_CONFIG || {}).COPYRIGHT || "")} · الإصدار ${esc((window.APP_CONFIG || {}).APP_VERSION || "")}</p>`, { title: "الحساب" });
@@ -353,7 +355,7 @@ on("goClose", id => closeAndGo(id));
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; });
 on("installApp", async () => {
-  if (Shell._userSheet) Shell._userSheet.close();
+  if (Shell._userSheet) { Shell._userSheet.close(); Shell._userSheet = null; }
   if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   UI.open(`<div class="space-y-3 text-sm leading-relaxed text-slate-700">${ios
@@ -370,7 +372,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     if (hadCtrl) navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!busy()) return doReload();
       if (document.getElementById("swUpd")) return;
-      document.body.insertAdjacentHTML("beforeend", `<div id="swUpd" class="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[80] rounded-2xl bg-brand-900 text-white px-4 py-3 shadow-lg flex items-center gap-3 text-[13px]"><span class="flex-1">✨ فيه نسخة أحدث من التطبيق</span><button class="btn btn-sm bg-white text-brand-900" id="swUpdBtn">تحديث</button></div>`);
+      document.body.insertAdjacentHTML("beforeend", `<div id="swUpd" class="fixed inset-x-3 z-[80] rounded-2xl bg-brand-900 text-white px-4 py-3 shadow-lg flex items-center gap-3 text-[13px]" style="top:4.5rem"><span class="flex-1">فيه نسخة أحدث من التطبيق</span><button class="btn btn-sm bg-white text-brand-900" id="swUpdBtn">تحديث</button></div>`);
       document.getElementById("swUpdBtn").onclick = () => { if (typeof Emp !== "undefined" && Emp.dirty && !confirm("عندك تعديلات في السلة ما اتأكدتش — اتحفظت كمسودة وهترجعلك بعد التحديث. نحدّث؟")) return; doReload(); };
     });
     navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => { /* اختياري */ });

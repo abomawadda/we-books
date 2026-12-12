@@ -547,9 +547,9 @@ const Offline = {
   bar() {
     let el = document.getElementById("wb-offbar"); const off = !navigator.onLine, q = Offline.box().filter(x => x.who === Offline.who()).length;
     if (!off && !q) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement("div"); el.id = "wb-offbar"; el.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:60;padding:6px 12px calc(6px + env(safe-area-inset-bottom));font:600 12.5px Cairo,sans-serif;text-align:center;color:#fff"; document.body.appendChild(el); }
+    if (!el) { el = document.createElement("div"); el.id = "wb-offbar"; el.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:60;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;font:600 12.5px Cairo,sans-serif;text-align:center;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)"; document.body.appendChild(el); }
     el.style.background = off ? "#b45309" : "#047857";
-    el.textContent = off ? `📴 مفيش إنترنت — بتشوف آخر بيانات محفوظة${q ? ` · ${q} تعديل مستني يتبعت` : " · تقدر تعدّل حجزك وهيتحفظ لما النت يرجع"}` : `🔄 جاري إرسال ${q} تعديل…`;
+    el.textContent = off ? `مفيش إنترنت — بتشوف آخر بيانات محفوظة${q ? ` · ${q} تعديل مستني يتبعت` : " · تقدر تعدّل حجزك وهيتحفظ لما النت يرجع"}` : `جاري إرسال ${q} تعديل…`;
   }
 };
 const _callNet = call;
