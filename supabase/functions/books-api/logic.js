@@ -1239,9 +1239,10 @@ const OperationsEngine = {
     // rel = صلة القرابة لقريب (كتبه تُسجَّل باسمه كمستفيد)، وفارغة لأبناء الموظف
     const clean = kids.map(k => { const o = { name: Util.str(k.name).replace(/[|<>—]/g, " ").slice(0, 30), gender: k.gender === "g" ? "g" : "b",
       grade: Util.str(k.grade), type: Util.str(k.type), track: Util.str(k.track).slice(0, 40), rel: Util.str(k.rel).replace(/[|<>—]/g, " ").slice(0, 20) };
+      if (k.graduated && !o.grade) o.graduated = true;
       if (k.coreId && !o.rel) o.coreId = Util.str(k.coreId).slice(0, 40); return o; });
     clean.forEach((k, i) => Util.require(!k.rel || k.name, "اكتب اسم القريب رقم " + (i + 1) + "."));
-    clean.forEach((k, i) => { Util.require(grades.some(g => g.label === k.grade), "اختر صف الابن رقم " + (i + 1) + "."); Util.require(!k.type || lists.SCHOOL_TYPES.indexOf(k.type) !== -1, "نوع مدرسة غير صحيح."); });
+    clean.forEach((k, i) => { Util.require(k.graduated || grades.some(g => g.label === k.grade), "اختر صف الابن رقم " + (i + 1) + "."); Util.require(!k.type || lists.SCHOOL_TYPES.indexOf(k.type) !== -1, "نوع مدرسة غير صحيح."); });
     const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(e => Util.str(e.Emp_ID) === Util.str(empId));
     Util.require(emp, "الحساب غير موجود.");
     DB_Engine.updateRecordByPK(S.EMPLOYEES, "Emp_ID", empId, { Kids_JSON: JSON.stringify({ y: this.schoolYear_(), kids: clean }) });
@@ -1656,6 +1657,11 @@ const OperationsEngine = {
         Util.require(allowed, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
         const maxInst = settings.MAX_INSTALLMENT_COUNT || 4;
         Util.require(instCount >= 1 && instCount <= maxInst, "عدد الأقساط المسموح من 1 إلى " + maxInst + ".");
+        const hasUnpriced = result.some(x => !Util.num(x.Unit_Emp_Price));
+        if (hasUnpriced && downType === "FIXED") {
+          const pct = Math.max(settings.MIN_DOWN_PAYMENT_PCT || 0, Math.min(100, Math.ceil((downInput / totalEmp) * 100)));
+          downType = "PERCENTAGE"; downInput = pct;
+        }
         plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date);
         const minDown = FinancialEngine.roundUpEmployeePrice(totalEmp * (settings.MIN_DOWN_PAYMENT_PCT || 0) / 100);
         Util.require(plan.downPaymentAmount >= minDown, "الحد الأدنى للمقدم " + (settings.MIN_DOWN_PAYMENT_PCT || 0) + "% أي " + minDown + " ج.م.");
@@ -3918,7 +3924,8 @@ const OperationsEngine = {
   },
   // الروابط القديمة بلا expiresAt تُحسب من createdAt (30 يوماً)
   _supLinkExpired: function(meta) {
-    const t = Date.parse(meta.expiresAt || "") || ((Date.parse(meta.createdAt || "") || 0) + 30 * 864e5);
+    const exp = Util.parseDate(meta.expiresAt), cr = Util.parseDate(meta.createdAt);
+    const t = exp ? exp.getTime() : (cr ? cr.getTime() + 30 * 864e5 : 0);
     return !(t > Date.now());
   },
   getSupplierPortal: function(payload) {

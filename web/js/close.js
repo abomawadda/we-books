@@ -176,7 +176,7 @@ const _wrapA = (path, fn) => { const base = Router.routes[path]; if (base) Route
 // ================================================================ المتأخرات + تذكير واتساب
 ADMIN_NAV[3].items.push(["late", "triangle-alert", "المتأخرات"]);
 const lateRows = () => {
-  const d = A(), today = new Date().toISOString().slice(0, 10), { e } = maps(), by = {};
+  const d = A(), today = cairoToday(), { e } = maps(), by = {};
   d.installments.filter(i => n(i.Remaining_Inst_Amount) > 0 && String(i.Due_Date).slice(0, 10) < today).forEach(i => {
     const inv = d.empInvoices.find(x => x.Emp_Inv_ID === i.Emp_Inv_ID) || {}; const id = inv.Emp_ID || i.Emp_ID; if (!id) return;
     const o = by[id] = by[id] || { id, name: empName(e, id), mobile: (e[id] || {}).Mobile || "", amount: 0, n: 0, oldest: i.Due_Date };
@@ -204,7 +204,7 @@ _wrapA("/a/cash", view => {
   inp.insertAdjacentHTML("afterend", `<button class="btn btn-outline btn-sm w-full mb-3" data-act="cashReport">${ic("printer")} محضر اليوم (PDF)</button>`);
 });
 on("cashReport", () => {
-  const d = A(), { e } = maps(), dv = Q.cashDay || new Date().toISOString().slice(0, 10);
+  const d = A(), { e } = maps(), dv = Q.cashDay || cairoToday();
   const ps = d.empPayments.filter(p => day(p.Payment_Date) === dv), ok = ps.filter(p => !isTrue(p.Is_Voided));
   const byM = {}, byU = {}; ok.forEach(p => { byM[p.Payment_Method] = (byM[p.Payment_Method] || 0) + n(p.Amount); byU[p.Collected_By || "—"] = (byU[p.Collected_By || "—"] || 0) + n(p.Amount); });
   const t = (h, rows) => `<table><thead><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${h.length}" class="c sub">—</td></tr>`}</tbody></table>`;
@@ -274,6 +274,7 @@ call = function (action, payload, opts) {
     payload = Object.assign({}, payload || {});
     if (action === "GET_EMPLOYEE_PORTAL_DATA") { action = "ADMIN_EMP_PORTAL"; payload.empId = EmpProxy.empId; }
     else if (["SUBMIT_OR_UPDATE_RESERVATION", "SAVE_MY_KIDS", "WAITLIST_DECISION"].includes(action)) payload.empId = EmpProxy.empId;
+    else if (action === "SAVE_CART_DRAFT" || action === "SAVE_WISHLIST") return Promise.resolve({ success: true });
     else if (/^(EMP_|LOGOUT$|CHANGE_PASSWORD$)/.test(action)) return Promise.resolve({ success: false, message: "العملية دي للموظف نفسه — اخرج من «الحجز نيابة عن موظف» الأول." });
   }
   return _callProxy(action, payload, opts);
@@ -285,7 +286,7 @@ async function proxyStart(empId) {
   if (!r.activePhase || !r.activePhase.Booking_Open) { toast("الحجز مقفول في المرحلة دي — هيفتح محرر الإدارة المباشر", "info"); return ACTIONS.resEditQuick(empId); }
   EmpProxy.saved = { user: APP.user, adm: APP.adm, phaseId: APP.phaseId, hash: location.hash };
   Object.assign(EmpProxy, { on: true, empId, name: emp.Full_Name || empId });
-  APP.user = Object.assign({}, APP.user, { userType: "EMPLOYEE", empId, fullName: emp.Full_Name || empId, department: emp.Department || "", mobile: emp.Mobile || "", installmentAllowed: true, _proxy: true });
+  APP.user = Object.assign({}, APP.user, { userType: "EMPLOYEE", empId, fullName: emp.Full_Name || empId, department: emp.Department || "", mobile: emp.Mobile || "", installmentAllowed: !!(r.employee && r.employee.installmentAllowed), _proxy: true });
   APP.emp = r; APP.phasePicked = false; if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
   Emp.dirty = false; Emp.resetCart();
   try { localStorage.removeItem("wb_wz_" + empId); } catch (_) {}
@@ -319,14 +320,15 @@ function launchChecks() {
   const d = A(), sm = d.settingsMap || {}, sup = d.suppliers[0] || {};
   const pricing = d.books.filter(b => b.Book_Status === "Pricing").length;
   const defUsers = (d.users || []).filter(u => isTrue(u.Must_Change_Password) && isTrue(u.Is_Active !== "" ? u.Is_Active : true));
+  const hasReadyPhase = d.phases.some(p => p.Booking_Open || (p.Effective_Status || p.Phase_Status) === "Scheduled");
   return [
-    { ok: d.phases.some(p => p.Booking_Open), t: "مرحلة حجز مفتوحة بمواعيدها", tip: "افتح المرحلة وحدد بداية ونهاية الحجز", go: "/a/phases" },
-    { ok: !pricing, t: pricing ? `${fmt(pricing)} كتاب لسه من غير سعر` : "كل الكتب مسعّرة", tip: "التوزيع لا يخصص كتاباً بلا سعر", go: "/a/books" },
+    { ok: hasReadyPhase, t: d.phases.some(p => p.Booking_Open) ? "مرحلة حجز مفتوحة بمواعيدها" : hasReadyPhase ? "مرحلة حجز مجدولة بمواعيدها" : "لا توجد مرحلة حجز مفتوحة أو مجدولة", tip: "افتح المرحلة وحدد بداية ونهاية الحجز", go: "/a/phases" },
+    { ok: !pricing, t: pricing ? `${fmt(pricing)} كتاب لسه من غير سعر` : "كل الكتب مسعّرة", tip: "التوزيع لا يخصص كتاباً بلا سعر", go: "/a/books", soft: true },
     { ok: !!sm.PICKUP_SCHEDULE, t: "مواعيد ومكان الاستلام", tip: "تظهر للموظف في «حجوزاتي»", go: "/a/slots" },
     { ok: !!sm.PAY_INSTAPAY_LINK, t: "رابط دفع إنستاباي", tip: "يفتح تطبيق إنستاباي مباشرة للموظف (اختياري)", go: "/a/settings", soft: true },
-    { ok: !!(sup.Phone && sup.Contact_Person), t: "بيانات المكتبة (المسؤول والتليفون)", tip: (sup.Supplier_Name || "المكتبة") + " — تظهر في أوامر التوريد", go: "/a/suppliers" },
+    { ok: !!(sup.Phone && sup.Contact_Person && sup.Contact_Person !== "-"), t: "بيانات المكتبة (المسؤول والتليفون)", tip: (sup.Supplier_Name || "المكتبة") + " — تظهر في أوامر التوريد", go: "/a/suppliers" },
     { ok: !defUsers.length, t: defUsers.length ? `${defUsers.length} حساب إدارة بكلمة سر مؤقتة` : "كلمات سر الإدارة متغيرة", tip: defUsers.map(u => u.Username).join("، ") || "", go: "/a/settings" },
-    { ok: isTrue(sm.RESET_LOCKED), t: "قفل زر تصفير البيانات", tip: "يمنع المسح الكامل بالخطأ بعد الإطلاق", act: "lockReset" }
+    { ok: isTrue(sm.RESET_LOCKED), t: "قفل زر تصفير البيانات", tip: "يمنع المسح الكامل بالخطأ بعد الإطلاق", act: can("SAVE_SETTING") ? "lockReset" : "", go: "/a/settings" }
   ];
 }
 _wrapA("/a/dash", view => {
@@ -392,7 +394,7 @@ function funnelHTML(f) {
     ${(m.review || 0) > (m.submit || 0) ? `<p class="text-[12px] text-amber-700 bg-amber-50 rounded-xl p-2.5 mt-3">💡 ${fmt((m.review || 0) - (m.submit || 0))} وصلوا للمراجعة وما أكّدوش — ابعتلهم تذكير من «متابعة الأعضاء».</p>` : ""}`;
 }
 Router.add("/a/live", view => {
-  const d = A(), today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), { e, b } = maps();
+  const d = A(), today = cairoToday(), { e, b } = maps();
   const f = LIVE.f || { steps: [], recent: [], errs: [], days: [] }, rec = {}; (f.recent || []).forEach(x => { rec[x.step] = x.n; });
   const items = d.resItems.filter(i => String(i.Priority_Timestamp).slice(0, 10) === today && !String(i.Allocation_Status).startsWith("Cancelled"));
   const hdrs = d.resHeaders.filter(h => String(h.Last_Modified_At).slice(0, 10) === today).sort((x, y) => String(y.Last_Modified_At).localeCompare(String(x.Last_Modified_At)));

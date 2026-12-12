@@ -23,7 +23,7 @@ const sha256 = (s: string) => Array.from(createHash('sha256').update(s, 'utf8').
 // منطق العمل = supabase/functions/books-api/logic.js من GitHub مثبَّتاً على commit محدد (لا يتغير محتواه أبداً).
 // لتحديث المنطق بلا إعادة نشر: update books.config set value = '<commit>' where key = 'logic_commit';
 // (تلتقطه نسخ الخادم خلال 5 دقائق). CODE_COMMIT احتياطي إن لم يوجد الإعداد.
-const CODE_COMMIT = '4376f483935deb3f8419b7efde2d85b658a4c47b';
+const CODE_COMMIT = '7837dddcdbe04c23b51a77025ab71547356269bc';
 const codeUrl = (c: string) => `https://raw.githubusercontent.com/abomawadda/we-books/${c}/supabase/functions/books-api/logic.js`;
 let rtP: Promise<any> | null = null, rtCommit = '', rtChecked = 0;
 // يُقرأ أولاً من books.logic؛ وإن لم يوجد يُجلب من GitHub مرة واحدة ويُحفظ هناك (لا اعتماد على GitHub بعدها)
@@ -122,7 +122,7 @@ async function verify(token: string) {
   } else if (t.s && t.s.userType === 'EMPLOYEE') {
     const [e] = await sql`select data->>'Employment_Status' as es, data->>'Member_State' as ms from books.records where tbl = '03_Employees' and data->>'Emp_ID' = ${String(t.s.empId)} limit 1`;
     const st = `${e?.es || ''} ${e?.ms || ''}`;
-    if (!e || /موقوف|وفاة|متوفى/.test(st)) return null;
+    if (!e || /موقوف|وفاة|متوفى|محظور|مفصول|ملغي|مغلق/.test(st)) return null;
   }
   return t.s;
 }
@@ -277,6 +277,8 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     if (!s) return EXPIRED;
     if (!(s.userType === 'ADMIN' && s.role === 'Admin' && String(s.userId) === 'USR-01')) return { success: false, message: 'هذه العملية لمدير المنظومة فقط.' };
     if (String(payload?.confirm || '') !== 'تصفير') return { success: false, message: 'اكتب كلمة «تصفير» للتأكيد.' };
+    const [lk] = await sql`select data->>'Setting_Value' as v from books.records where tbl = '01_Settings' and data->>'Setting_Key' = 'RESET_LOCKED' limit 1`;
+    if (lk && String(lk.v).toLowerCase() === 'true') return { success: false, message: 'التصفير مقفول بعد الإطلاق (إعداد RESET_LOCKED).' };
     const name = 'records_backup_reset_' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     await sql.unsafe(`create table books.${name} as select now() as backed_up_at, r.* from books.records r`);
     await sql.unsafe(`alter table books.${name} enable row level security`);
