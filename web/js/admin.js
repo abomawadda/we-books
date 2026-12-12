@@ -4622,8 +4622,9 @@ function _wrapAdm(path, fn) { const base = Router.routes[path]; if (!base) retur
 _wrapAdm("/a/collect", view => {
   const claims = (A().paymentClaims || []).filter(c => c.status === "Pending").slice().reverse();
   if (!claims.length) return;
-  const rows = claims.map(c => `<li class="flex flex-wrap items-center gap-3 py-3">
-    ${c.imgData ? `<button type="button" class="w-12 h-12 rounded-xl overflow-hidden ring-1 ring-slate-200 shrink-0" data-act="zoomClaimImg" data-id="${esc(c.id)}" title="تكبير صورة الإيصال"><img src="${c.imgData}" alt="" class="w-full h-full object-cover"></button>` : `<span class="w-12 h-12 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">${ic("smartphone")}</span>`}
+const safeImg = u => /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(String(u || "")) ? esc(u) : "";
+  const rows = claims.map(c => { const img = safeImg(c.imgData); return `<li class="flex flex-wrap items-center gap-3 py-3">
+    ${img ? `<button type="button" class="w-12 h-12 rounded-xl overflow-hidden ring-1 ring-slate-200 shrink-0" data-act="zoomClaimImg" data-id="${esc(c.id)}" title="تكبير صورة الإيصال"><img src="${img}" alt="" class="w-full h-full object-cover"></button>` : `<span class="w-12 h-12 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">${ic("smartphone")}</span>`}
     <div class="flex-1 min-w-[180px]">
       <div class="flex flex-wrap items-center gap-1.5"><b>${empLink(c.empId, c.empName)}</b><span class="pill pill-brand num">${fmt(c.amount)} ج.م</span><span class="pill pill-gray">${esc(ar(c.method))}</span></div>
       <div class="text-[11.5px] text-slate-500 num mt-0.5">مرجع: <b>${esc(c.ref)}</b> · ${esc(c.invId)} · ${esc(dt(c.createdAt))}${c.note ? " · " + esc(c.note) : ""}</div>
@@ -4632,7 +4633,7 @@ _wrapAdm("/a/collect", view => {
       <button type="button" class="btn btn-success btn-xs" data-act="reviewClaim" data-id="${esc(c.id)}|Approved">${ic("check")} اعتماد وإصدار الإيصال</button>
       <button type="button" class="btn btn-outline btn-xs text-rose-600" data-act="reviewClaim" data-id="${esc(c.id)}|Rejected">${ic("x")} رفض</button>
     </div>` : ""}
-  </li>`).join("");
+  </li>`; }).join("");
   const head = view.firstElementChild;
   const box = `<section class="card card-pad mb-4 ring-2 ring-amber-300 bg-amber-50/40">
     <div class="flex items-center justify-between gap-2 mb-2"><h3 class="card-title text-amber-950">${ic("upload", "text-amber-600")} تحويلات بانتظار الاعتماد (${fmt(claims.length)})</h3><span class="text-xs text-amber-800">اعتمادها يُصدر الإيصال تلقائياً ويُسوّي أي رصيد سابق</span></div>
@@ -4641,8 +4642,10 @@ _wrapAdm("/a/collect", view => {
   if (head) head.insertAdjacentHTML("afterend", box); else view.insertAdjacentHTML("afterbegin", box);
 });
 on("zoomClaimImg", id => {
-  const c = (A().paymentClaims || []).find(x => x.id === id); if (!c || !c.imgData) return;
-  UI.open(`<div class="text-center"><img src="${c.imgData}" alt="صورة التحويل" class="max-h-[70vh] mx-auto rounded-2xl ring-1 ring-slate-200"><div class="text-xs text-slate-500 mt-2 num">${esc(c.empName)} · ${fmt(c.amount)} ج.م · مرجع ${esc(c.ref)}</div></div>`, { title: "صورة إشعار التحويل" });
+  const c = (A().paymentClaims || []).find(x => x.id === id);
+  const img = c && /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(String(c.imgData || "")) ? esc(c.imgData) : "";
+  if (!c || !img) return;
+  UI.open(`<div class="text-center"><img src="${img}" alt="صورة التحويل" class="max-h-[70vh] mx-auto rounded-2xl ring-1 ring-slate-200"><div class="text-xs text-slate-500 mt-2 num">${esc(c.empName)} · ${fmt(c.amount)} ج.م · مرجع ${esc(c.ref)}</div></div>`, { title: "صورة إشعار التحويل" });
 });
 on("reviewClaim", async arg => {
   const [claimId, decision] = String(arg || "").split("|");

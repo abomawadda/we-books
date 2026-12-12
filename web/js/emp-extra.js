@@ -57,7 +57,7 @@ on("shareSave", () => {
 // ---------------------------------------------------------------- قواعد التعديل بعد قفل الحجز
 function closedRulesBox() {
   const ph = (APP.emp || {}).activePhase || {}, items = Emp.phaseItems().filter(i => !String(i.Allocation_Status).startsWith("Cancelled"));
-  if (ph.Booking_Open || !items.length) return "";
+  if (ph.Booking_Open || st0(ph) === "Scheduled" || !items.length) return "";
   // بعد التوزيع/التسليم: رسالة «اتطلبت من المكتبة» مالهاش لازمة
   if (allocRan(ph, items)) {
     const left = items.reduce((s, i) => s + Math.max(0, n(i.Allocated_Qty) - n(i.Delivered_Qty)), 0);
@@ -76,7 +76,11 @@ const st0 = ph => ph.Effective_Status || ph.Phase_Status;
 
 // ---------------------------------------------------------------- تركيب الإضافات في الصفحات
 const _wrap = (path, fn) => { const base = Router.routes[path]; if (base) Router.add(path, view => { base(view); fn(view); }); };
-const afterHead = (view, html) => { if (!html) return; const h = view.firstElementChild; if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html); };
+const afterHead = (view, html) => {
+  if (!html) return;
+  const h = view.querySelector('[data-ann-wrap]') || view.firstElementChild;
+  if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html);
+};
 _wrap("/e/orders", view => { afterHead(view, closedRulesBox()); afterHead(view, savingsCard()); });
 
 // ---------------------------------------------------------------- خط أكبر (لكبار السن)
@@ -177,7 +181,10 @@ function backToOpenBar() {
 const _notifList2 = Notif.list;
 Notif.list = function () {
   const out = _notifList2.call(Notif);
-  if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) (APP.emp.phases || []).filter(p => p.Booking_Open).forEach(p => out.unshift({ id: "open-" + p.Phase_ID, icon: "calendar-check", tone: "green", title: `فُتح الحجز: ${p.Phase_Name} 🎉`, body: `الحجز متاح لحد ${day(p.End_DateTime)}`, href: "#/e/books" }));
+  if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) {
+    (APP.emp.phases || []).filter(p => p.Booking_Open).forEach(p => out.unshift({ id: "open-" + p.Phase_ID, icon: "calendar-check", tone: "green", title: `فُتح الحجز: ${p.Phase_Name} 🎉`, body: `الحجز متاح لحد ${day(p.End_DateTime)}`, href: "#/e/books" }));
+    (APP.emp.phases || []).filter(p => !p.Booking_Open && st0(p) === "Scheduled").forEach(p => out.unshift({ id: "sched-" + p.Phase_ID, icon: "clock", tone: "blue", title: `الحجز يبدأ قريباً: ${p.Phase_Name} 🗓️`, body: `يفتح الحجز يوم ${day(p.Start_DateTime)} — جهّز بيانات أولادك وتصفّح الكتب الآن`, href: "#/e/books" }));
+  }
   return out;
 };
 
@@ -453,6 +460,12 @@ const REL_YOU = { "ابن أخ": "ابن أخوك", "بنت أخ": "بنت أخ�
 function personOf(i, b) {
   const ks = (APP.emp.employee && APP.emp.employee.kids) || [];
   if (i.Beneficiary) {
+    const ownM = String(i.Beneficiary).match(/^(.+?)\s—\s(ابن|ابنة|بنت)$/);
+    if (ownM) {
+      const isG = ownM[2] !== "ابن", nm = ownM[1].trim();
+      const ix = ks.findIndex(k => !k.rel && String(k.name || "").trim() === nm);
+      return { key: "ben:" + i.Beneficiary, label: isG ? "بنتك" : "ابنك", name: nm, emoji: isG ? "👧" : "👦", grade: (ix >= 0 && ks[ix].grade) || b.Grade, ord: ix >= 0 ? ix : 20 };
+    }
     const rk = ks.find(k => k.rel && (String(k.name).trim() + " — " + k.rel) === i.Beneficiary);
     const name = rk ? rk.name : String(i.Beneficiary).split(" — ")[0], rel = rk ? rk.rel : (String(i.Beneficiary).split(" — ")[1] || "قريبك");
     return { key: "ben:" + i.Beneficiary, label: relYou(rel), name, emoji: rk && rk.gender === "g" ? "👧" : "🧒", grade: rk ? rk.grade : b.Grade, ord: 50 + ks.indexOf(rk) };
@@ -473,7 +486,7 @@ function relYou(rel) {
   return w.concat(last).join(" ");
 }
 // ---------------------------------------------------------------- فاتورة منفصلة لكل ابن/قريب
-const isFam = k => String(k).startsWith("ben:") && !/ — (?:ابن|بنت)$/.test(String(k));
+const isFam = k => String(k).startsWith("ben:") && !/ — (?:ابن|ابنة|بنت)$/.test(String(k));
 function personLines(key) {
   const r = APP.emp, bm = Emp.bookMap(), m = k => key === "grp:kids" ? !isFam(k) : key === "grp:fam" ? isFam(k) : k === key;
   return (r.myReservationItems || []).filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward").filter(i => m(personOf(i, bm[i.Book_ID] || {}).key));
@@ -641,6 +654,7 @@ let _installEvt = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _installEvt = e; });
 const isStandalone = () => (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 on("installApp", async () => {
+  if (Shell._userSheet) { Shell._userSheet.close(); Shell._userSheet = null; }
   if (_installEvt) { _installEvt.prompt(); const c = await _installEvt.userChoice; _installEvt = null; if (c && c.outcome === "accepted") toast("اتنزل التطبيق 🎉 هتلاقيه على الشاشة الرئيسية", "success"); return; }
   UI.open(isIOS() ? `<ol class="list-decimal pr-5 space-y-2 text-[14px]"><li>افتح الموقع من <b>Safari</b>.</li><li>اضغط زر المشاركة <b>⬆️</b> تحت.</li><li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b>.</li></ol>`
     : `<ol class="list-decimal pr-5 space-y-2 text-[14px]"><li>افتح الموقع من <b>Chrome</b>.</li><li>اضغط النقط التلاتة <b>⋮</b> فوق.</li><li>اختار <b>«تثبيت التطبيق»</b> أو «إضافة إلى الشاشة الرئيسية».</li></ol>`, { title: "نزّل التطبيق على موبايلك" });
@@ -787,27 +801,28 @@ if (typeof refreshCartViews === "function") { const _rcv0 = refreshCartViews; re
 // ================================================================ تحسينات السلة: تنبيهات قبل التأكيد + ملخص الدفع + مسودة على الخادم + تذكير القفل
 /** تنبيهات السلة: تغيّر السعر/التسعير، كتاب موقوف، نفس الكتاب لأكتر من ابن، تجاوز الحد الائتماني */
 function cartAlerts() {
-  const r = APP.emp || {}, bm = Emp.bookMap(), saved = {};
+  const r = APP.emp || {}, bm = Emp.bookMap(), saved = {}, masked = typeof priceMasked === "function" && priceMasked();
   Emp.activeItems().forEach(i => { saved[ck(i.Book_ID, i.Beneficiary)] = i; });
   const out = [], byBook = {};
   Object.keys(APP.cart).forEach(k => { const id = bk(k), b = bm[id], it = saved[k];
     (byBook[id] = byBook[id] || []).push(bn(k) || "");
     if (!b) out.push(["rose", "ban", `«${esc(id)}» مش متاح دلوقتي في الدليل — شيله من السلة.`]);
     else if (String(b.Book_Status || b.Status || "").match(/Discontinued|موقوف/i)) out.push(["rose", "ban", `«${esc(bookLbl(b, id))}» اتوقف — شيله أو بدّله.`]);
-    else if (it && n(it.Unit_Emp_Price) && n(b.Emp_Selling_Price) && Math.abs(n(it.Unit_Emp_Price) - n(b.Emp_Selling_Price)) > 0.004)
+    else if (!masked && it && n(it.Unit_Emp_Price) && n(b.Emp_Selling_Price) && Math.abs(n(it.Unit_Emp_Price) - n(b.Emp_Selling_Price)) > 0.004)
       out.push(["amber", "badge-percent", `سعر «${esc(bookLbl(b, id))}» اتغيّر من <b class="num">${fmt(it.Unit_Emp_Price)}</b> لـ <b class="num">${fmt(b.Emp_Selling_Price)}</b> ج.م.`]);
-    else if (it && !n(it.Unit_Emp_Price) && n(b.Emp_Selling_Price)) out.push(["emerald", "badge-percent", `«${esc(bookLbl(b, id))}» اتسعّر: <b class="num">${fmt(b.Emp_Selling_Price)}</b> ج.م.`]);
+    else if (!masked && it && !n(it.Unit_Emp_Price) && n(b.Emp_Selling_Price)) out.push(["emerald", "badge-percent", `«${esc(bookLbl(b, id))}» اتسعّر: <b class="num">${fmt(b.Emp_Selling_Price)}</b> ج.م.`]);
   });
   Object.keys(byBook).filter(id => byBook[id].length > 1).forEach(id => { const who = byBook[id].map(x => x || "ابنك").join(" و");
     out.push(["sky", "users", `«${esc(bookLbl(bm[id], id))}» في السلة لأكتر من فرد (${esc(who)}) — اتأكد إنك قاصد.`]); });
   // الحد الائتماني: المؤجل في هذا الحجز + المتبقي عليك من مراحل تانية
   const t = Emp.totals(), p = APP.plan || {};
-  if (p.method === "INSTALLMENT" && t.net > 0) { const pc = Emp.planCalc(t.net), deferred = Math.max(0, t.net - n(pc.down)),
+  if (!masked && p.method === "INSTALLMENT" && t.net > 0) { const pc = Emp.planCalc(t.net), deferred = Math.max(0, t.net - n(pc.down)),
       other = (r.myInvoices || []).filter(i => i.Phase_ID !== APP.phaseId).reduce((s, i) => s + n(i.Remaining_Balance), 0), lim = n((r.employee || {}).creditLimit);
     if (lim && deferred + other > lim) out.push(["rose", "triangle-alert", `المؤجل (<b class="num">${fmt(deferred)}</b>${other ? ` + <b class="num">${fmt(other)}</b> عليك من مراحل سابقة` : ""}) أكبر من حد التقسيط المسموح <b class="num">${fmt(lim)}</b> ج.م — زوّد المقدم أو قلّل الكتب أو ادفع نقداً.`]); }
   return out;
 }
 function cartPaySummary() {
+  if (typeof priceMasked === "function" && priceMasked()) return "";
   const t = Emp.totals(), p = APP.plan || {}; if (!t.count || !t.net) return "";
   if (p.method !== "INSTALLMENT") return `<div class="rounded-2xl bg-brand-50 ring-1 ring-brand-100 p-3 mt-3 text-[13px] text-brand-900">${ic("wallet", "inline -mt-0.5")} هتدفع <b class="num">${fmt(t.net)}</b> ج.م ${p.method === "CASH" ? "نقداً عند الاستلام" : "تحويل"} — ووفّرت <b class="num">${fmt(t.cover - t.net)}</b> ج.م.</div>`;
   const pc = Emp.planCalc(t.net), d = new Date(); d.setMonth(d.getMonth() + 1);
@@ -830,7 +845,9 @@ if (typeof refreshCartViews === "function") { const _rcv1 = refreshCartViews; re
 function draftRestore() {
   const r = APP.emp || {}, d = (r.employee || {}).cartDraft; if (!d || !d.cart || !Emp.open() || Emp.dirty || d.phaseId !== APP.phaseId) return;
   const h = (r.myReservations || []).find(x => x.Phase_ID === APP.phaseId), savedAt = String((h && (h.Last_Modified_At || h.Created_At)) || "");
-  if (savedAt && String(d.at) <= savedAt) return;
+  const dTs = toDate(d.at), sTs = toDate(savedAt);
+  if (sTs && dTs && dTs <= sTs) return;
+  if ((!sTs || !dTs) && savedAt && String(d.at).replace("T", " ").slice(0, 19) <= savedAt.replace("T", " ").slice(0, 19)) return;
   const cur = JSON.stringify(APP.cart), nx = JSON.stringify(d.cart); if (cur === nx || !Object.keys(d.cart).length) return;
   APP.cart = Object.assign({}, d.cart); Emp.dirty = true; _draftLast = nx;
   toast("رجّعنا سلتك اللي ما اتأكدتش (من آخر جهاز) — راجعها وأكّد 👌", "info"); if (typeof refreshCartViews === "function") refreshCartViews();
@@ -848,7 +865,7 @@ _wrap("/e/home", view => {
 
 // ================================================================ مرحلة مقفولة ومكانش ليه فيها حجز (وصلها من رابط/إشعار قديم): رسالة لطيفة بدل صفحة فاضية
 function noBookingPhaseCard() {
-  const r = APP.emp || {}, ph = r.activePhase; if (!ph || Emp.open()) return "";
+  const r = APP.emp || {}, ph = r.activePhase; if (!ph || Emp.open() || st0(ph) === "Scheduled") return "";
   if ((r.myReservationItems || []).some(i => i.Phase_ID === ph.Phase_ID) || (r.myInvoices || []).some(i => i.Phase_ID === ph.Phase_ID)) return "";
   const open = (r.phases || []).find(p => p.Booking_Open), mine = Shell.empPhases(r).filter(p => p.Phase_ID !== ph.Phase_ID).pop();
   const go = open ? `<button class="btn btn-primary btn-sm" data-act="setPhase" data-id="${esc(open.Phase_ID)}">${ic("sparkles")} الحجز مفتوح في «${esc(open.Phase_Name)}»</button>`
@@ -896,7 +913,7 @@ on("repeatAdd", v => { const x = repeatSuggestions().find(s => s.ix === +v); if 
 const BUDGET_KEY = g => "wb_budget_" + (g === "rel" ? "rel_" : "") + ((APP.user && APP.user.empId) || "");
 const budgetGet = g => { try { return n(localStorage.getItem(BUDGET_KEY(g))); } catch (_) { return 0; } };
 /** صافي السلة لكل مجموعة: fam = كتب ولادك، rel = كتب الأقارب */
-const budgetSpent = () => { const bm = Emp.bookMap(), o = { fam: 0, rel: 0 }; Object.keys(APP.cart || {}).forEach(k => { const b = bn(k), isRel = b && !/ — (?:ابن|بنت)$/.test(b); o[isRel ? "rel" : "fam"] += n(APP.cart[k]) * n((bm[bk(k)] || {}).Emp_Selling_Price); }); return o; };
+const budgetSpent = () => { const bm = Emp.bookMap(), o = { fam: 0, rel: 0 }; Object.keys(APP.cart || {}).forEach(k => { const b = bn(k), isRel = b && !/ — (?:ابن|ابنة|بنت)$/.test(b); o[isRel ? "rel" : "fam"] += n(APP.cart[k]) * n((bm[bk(k)] || {}).Emp_Selling_Price); }); return o; };
 on("setBudget", async () => {
   const hasRel = relOn();
   const v = await UI.form({ title: "ميزانية الكتب", intro: "حط أقصى مبلغ عايز تصرفه المرحلة دي — هننبهك لو السلة عدّته. محفوظة على موبايلك بس، وسيب الخانة فاضية عشان تشيلها.",
@@ -1280,8 +1297,8 @@ Notif.list = function () {
     if (!inv) return;
     const ph = phs.find(p => p.Phase_ID === pid), nm = ph ? ph.Phase_Name : pid;
     const id = "finalInvRev:" + pid + ":" + String(rev[pid]).slice(0, 10);
-    out.unshift({ id, tone: "green", ico: "receipt", title: `صدرت فاتورتك النهائية لـ «${nm}»`,
-      body: `صافي الفاتورة ${fmt(inv.Net_Final_Invoice_Amount)} ج.م — اضغط لمراجعة التفاصيل والسداد`, to: "/e/pay", time: rev[pid] });
+    out.unshift({ id, tone: "green", icon: "receipt", title: `صدرت فاتورتك النهائية لـ «${nm}»`,
+      body: `صافي الفاتورة ${fmt(inv.Net_Final_Invoice_Amount)} ج.م — اضغط لمراجعة التفاصيل والسداد`, href: "#/e/pay", time: rev[pid] });
     try {
       const pk = "wb_rev_push_" + id;
       if (pushOn() && !localStorage.getItem(pk) && navigator.serviceWorker) {

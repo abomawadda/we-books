@@ -818,8 +818,8 @@ function callServerApi(action, payload, sessionToken) {
       case "GET_PRICING_DATA": return E.getPricingData(payload);
       case "SAVE_PRICE_LIST": return E.savePriceList(session, payload);
       case "SAVE_PRICE_ITEMS": return E.savePriceItems(session, payload);
-      case "TRANSITION_PRICE_LIST": return E.transitionPriceList(session, payload);
-      case "REVISE_APPROVED_PRICE": return E.reviseApprovedPrice(session, payload);
+      case "TRANSITION_PRICE_LIST": return E.withReprice_(session, () => E.transitionPriceList(session, payload));
+      case "REVISE_APPROVED_PRICE": return E.withReprice_(session, () => E.reviseApprovedPrice(session, payload));
       case "COMPARE_PRICE_LISTS": return E.comparePriceLists(payload);
       case "SAVE_TRACKS_REGISTRY": return E.saveTracksRegistry(session, payload);
       case "SAVE_TRACK_CURRICULUM": return E.saveTrackCurriculum(session, payload);
@@ -1250,10 +1250,10 @@ const OperationsEngine = {
   getEmployeePortalData: function(empId, phaseId, opts) {
     const S = this.S();
     const frozenPh = {}; DB_Engine.getAllRecords(S.PO_SNAPSHOT).forEach(x => { frozenPh[Util.str(x.Phase_ID)] = true; });
-    const phases = DB_Engine.getAllRecords(S.PHASES).filter(p => p.Phase_Status !== "Draft")
+    const phases = DB_Engine.getAllRecords(S.PHASES).filter(p => p.Phase_Status !== "Draft" && p.Phase_Status !== "Archived")
       .map(p => Object.assign(p, { Effective_Status: this.effectiveStatus_(p), Booking_Open: this.isBookingOpen_(p), Po_Frozen: !!frozenPh[Util.str(p.Phase_ID)] }));
     const active = (phaseId && phases.find(p => Util.str(p.Phase_ID) === Util.str(phaseId)))
-      || phases.find(p => p.Booking_Open) || phases[phases.length - 1] || null;
+      || phases.find(p => p.Booking_Open) || phases.find(p => p.Effective_Status === "Scheduled") || phases[phases.length - 1] || null;
     const resItems = DB_Engine.getAllRecords(S.RES_ITEMS);
     const snap = this.getStockSnapshot_(resItems);
     // «الأكثر حجزاً»: عدد الموظفين الذين حجزوا كل كتاب (إحصاء مجمّع بلا أي بيانات شخصية)
@@ -3693,7 +3693,7 @@ const OperationsEngine = {
       Util.require(h, "مفيش حجز في المرحلة دي.");
       const frozen = DB_Engine.getAllRecords(S.PO_SNAPSHOT).some(p => Util.str(p.Phase_ID) === pid);
       const reason = Util.str(payload.reason).slice(0, 200) || "بدون سبب";
-      if (this.isBookingOpen_(phase) || !frozen) {
+      if (this.isBookingOpen_(phase) || (!frozen && ["Ordered", "Receiving", "Delivering"].indexOf(phase.Phase_Status) === -1)) {
         this.applyEmpCancel_(empId, pid, "ألغى الموظف طلبه: " + reason);
         DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, { Cancel_Request: JSON.stringify({ at: Util.now(), reason: reason, status: "Done", by: "employee" }), Last_Modified_At: Util.nowPrecise() });
         DB_Engine.logAudit(empId, "Employee", "Reservations", "EMP_CANCEL", h.Res_ID, null, { reason: reason, immediate: true });
@@ -3822,6 +3822,7 @@ const OperationsEngine = {
       Util.require(["INSTAPAY", "WALLET"].indexOf(method) !== -1, "وسيلة التحويل يجب أن تكون إنستاباي أو محفظة إلكترونية.");
       Util.require(ref.length >= 4, "أدخل رقم مرجع التحويل (4 أحرف على الأقل).");
       Util.require(imgData.length <= 90000, "حجم صورة الإيصال كبير جداً — أعد المحاولة.");
+      if (imgData) Util.require(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(imgData), "صيغة صورة الإيصال غير صالحة — ارفع صورة بصيغة JPG أو PNG أو WebP.");
       const dupPay = DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(p => !Util.bool(p.Is_Voided) && p.Payment_Method === method && Util.str(p.Transaction_Ref) === ref);
       Util.require(!dupPay, "رقم المرجع مسجَّل بالفعل في الإيصال " + (dupPay ? dupPay.Receipt_No : "") + ".");
       const list = this.paymentClaimsRead_();
@@ -4034,6 +4035,19 @@ const OperationsEngine = {
       DB_Engine.insertRecordsBatch(S.RES_AUDIT, [{ Log_ID: "RLOG-" + new Date().getTime() + "-" + i.Book_ID + "-" + cut, Res_ID: i.Res_ID, Emp_ID: empId, Book_ID: i.Book_ID, Action_Type: "EMP_CANCEL", Old_Qty: before, New_Qty: after, Priority_Timestamp_Applied: i.Priority_Timestamp, Action_Timestamp: Util.nowPrecise(), Rule_Applied: note + (i.Beneficiary ? " — لـ " + i.Beneficiary : "") }]);
     });
     DB_Engine.overwriteTableData(S.RES_ITEMS, all);
+    // تحديث رأس الحجز (الإجماليات وحالة الحجز) ليطابق البنود المتبقية بعد الإلغاء
+    const remItems = all.filter(i => Util.str(i.Emp_ID) === empId && Util.str(i.Phase_ID) === pid && !this.isCancelledItem_(i) && Util.num(i.Requested_Qty) > 0);
+    const hdr = DB_Engine.getAllRecords(S.RES_HEADER).find(x => Util.str(x.Emp_ID) === empId && Util.str(x.Phase_ID) === pid);
+    if (hdr) {
+      const bm = {}; DB_Engine.getAllRecords(S.BOOKS).forEach(b => { bm[b.Book_ID] = b; });
+      const totEmp = FinancialEngine.roundCurrency(remItems.reduce((s, i) => s + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0));
+      const totCov = FinancialEngine.roundCurrency(remItems.reduce((s, i) => s + Util.num(i.Requested_Qty) * (Util.num(i.Unit_Cover_Price) || Util.num((bm[i.Book_ID] || {}).Cover_Price)), 0));
+      DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", hdr.Res_ID, {
+        Total_Emp_Value: totEmp, Total_Cover_Value: totCov,
+        Res_Status: remItems.length ? hdr.Res_Status : "Cancelled",
+        Last_Modified_At: Util.nowPrecise()
+      });
+    }
     this.syncEmployeeInvoicesForPhase_(pid);
     return cut;
   },

@@ -252,10 +252,10 @@ const Shell = {
   },
   rerender() { if (APP.user) Shell.mount(Router.current, Router.routes[Router.current]); },
 
-  /** مراحل الموظف المعروضة: اللي حجز فيها + المفتوحة للحجز فقط (المرحلة المقفولة بلا حجز لا تظهر) */
+  /** مراحل الموظف المعروضة: اللي حجز فيها + المفتوحة أو المجدولة للحجز فقط */
   empPhases(d) {
     const mine = new Set([...(d.myReservations || []), ...(d.myReservationItems || []), ...(d.myInvoices || [])].map(x => x.Phase_ID));
-    return (d.phases || []).filter(p => p.Booking_Open || mine.has(p.Phase_ID));
+    return (d.phases || []).filter(p => p.Booking_Open || (p.Effective_Status || p.Phase_Status) === "Scheduled" || mine.has(p.Phase_ID));
   },
   renderPhaseBox() {
     const box = $("#phaseBox"); if (!box) return;
@@ -266,11 +266,11 @@ const Shell = {
     $("#hdSub").innerHTML = "";
     const list = APP.user.userType === "ADMIN" ? d.phases : Shell.empPhases(d);
     if (APP.user.userType !== "ADMIN" && list.length <= 1 && (!list.length || list[0].Phase_ID === APP.phaseId)) {
-      box.innerHTML = ph.Phase_Name ? `<span class="flex items-center gap-2 h-10 px-3 rounded-xl bg-white ring-1 ring-slate-200 max-w-[46vw] sm:max-w-xs"><span class="w-2 h-2 rounded-full shrink-0 ${st === "Open" ? "bg-emerald-500 animate-pulse" : "bg-slate-300"}"></span><span class="text-[13px] font-semibold text-slate-700 truncate">${esc(ph.Phase_Name)}</span></span>` : "";
+      box.innerHTML = ph.Phase_Name ? `<span class="flex items-center gap-2 h-10 px-3 rounded-xl bg-white ring-1 ring-slate-200 max-w-[46vw] sm:max-w-xs"><span class="w-2 h-2 rounded-full shrink-0 ${st === "Open" ? "bg-emerald-500 animate-pulse" : st === "Scheduled" ? "bg-sky-500" : "bg-slate-300"}"></span><span class="text-[13px] font-semibold text-slate-700 truncate">${esc(ph.Phase_Name)}</span></span>` : "";
       return;
     }
     box.innerHTML = `<button data-act="pickPhase" class="flex items-center gap-2 h-10 pl-2.5 pr-3 rounded-xl bg-white ring-1 ring-slate-200 hover:ring-brand-300 transition max-w-[46vw] sm:max-w-xs">
-      <span class="w-2 h-2 rounded-full shrink-0 ${st === "Open" ? "bg-emerald-500 animate-pulse" : st === "Completed" ? "bg-slate-300" : "bg-amber-500"}"></span>
+      <span class="w-2 h-2 rounded-full shrink-0 ${st === "Open" ? "bg-emerald-500 animate-pulse" : st === "Scheduled" ? "bg-sky-500" : st === "Completed" ? "bg-slate-300" : "bg-amber-500"}"></span>
       <span class="text-[13px] font-semibold text-slate-700 truncate">${esc(ph.Phase_Name || "اختر المرحلة")}</span>${ic("chevron-down", "text-slate-400")}</button>`;
   },
 
@@ -289,13 +289,13 @@ const Shell = {
 };
 
 async function logout(silent) {
-  if (APP.token && !silent) { call("LOGOUT"); try { Offline.prune(); } catch (_) {} }
-  APP.token = null; APP.user = null; APP.emp = null; APP.adm = null; APP.cart = {}; APP.phaseId = null;
+  if (APP.token && !silent) { try { await Promise.race([call("LOGOUT"), new Promise(r => setTimeout(r, 1200))]); } catch (_) {} try { Offline.prune(); } catch (_) {} }
+  APP.token = null; APP.user = null; APP.emp = null; APP.adm = null; APP.cart = {}; APP.phaseId = null; APP.phasePicked = false;
   store.set("session", null); store.set("cache", null);
   try { localStorage.removeItem("wb_outbox"); } catch (_) {}
-  try { if (typeof wzClear === "function") wzClear(); if (typeof WZ !== "undefined") WZ._loaded = false; if (typeof BAG !== "undefined") { BAG._for = ""; BAG.rows = []; } if (typeof Emp !== "undefined") { Emp.filter = { grade: "", type: "", track: "", q: "" }; Emp.ben = ""; Emp.browseGrades = []; Emp._dupOk = {}; } } catch (_) {}
+  try { if (typeof wzClear === "function") wzClear(); if (typeof WZ !== "undefined") WZ._loaded = false; if (typeof BAG !== "undefined") { BAG._for = ""; BAG.rows = []; } if (typeof Emp !== "undefined") { Emp.filter = { grade: "", type: "", track: "", q: "" }; Emp.ben = ""; Emp.browseGrades = []; Emp._dupOk = {}; Emp.dirty = false; Emp.cartStep = "list"; Emp.bookMode = ""; Emp.wzManual = null; } } catch (_) {}
   while (UI._stack.length) UI.close(UI._stack[UI._stack.length - 1], true);
-  Shell.type = null;
+  Shell.type = null; Shell.loginTab = null;
   if (silent) toast("انتهت الجلسة، سجّل الدخول مرة أخرى.", "warning");
   history.replaceState(null, "", location.pathname + location.search);
   // من دخل عبر نقابتي يعود إليها عند الخروج (أو انتهاء الجلسة) بدل شاشة دخول الكتب
@@ -314,12 +314,13 @@ on("refresh", async (_, el) => { el.classList.add("animate-spin"); APP.settlemen
 on("pickPhase", () => {
   const d = APP.user.userType === "ADMIN" ? APP.adm : APP.emp; if (!d) return;
   const list = APP.user.userType === "ADMIN" ? d.phases : Shell.empPhases(d);
-  const m = UI.open(`<div class="space-y-2">${list.slice().reverse().map(p => {
+  const body = list.length ? `<div class="space-y-2">${list.slice().reverse().map(p => {
     const st = p.Effective_Status || p.Phase_Status, cur = p.Phase_ID === APP.phaseId;
     return `<button data-act="setPhase" data-id="${esc(p.Phase_ID)}" class="w-full flex items-center gap-3 rounded-2xl p-3.5 text-right ring-1 transition ${cur ? "ring-brand-400 bg-brand-50" : "ring-slate-200 hover:bg-slate-50"}">
       <span class="w-10 h-10 rounded-xl flex items-center justify-center ${cur ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500"}">${ic("calendar-range")}</span>
-      <span class="flex-1 min-w-0"><span class="block font-bold text-slate-900 truncate">${esc(p.Phase_Name)}</span><span class="block text-xs text-slate-500 num">${esc(day(p.Start_DateTime))} ← ${esc(day(p.End_DateTime))}</span></span>${APP.user.userType !== "ADMIN" && p.Booking_Open && !(d.myReservationItems || []).some(i => i.Phase_ID === p.Phase_ID) ? `<span class="pill pill-green">ابدأ حجزك</span>` : pill(st)}</button>`;
-  }).join("")}</div>`, { title: "اختر المرحلة", sub: APP.user.userType === "ADMIN" ? "تُعرض البيانات والعمليات للمرحلة المختارة" : "مراحلك اللي حجزت فيها + المفتوحة للحجز" });
+      <span class="flex-1 min-w-0"><span class="block font-bold text-slate-900 truncate">${esc(p.Phase_Name)}</span><span class="block text-xs text-slate-500 num">${esc(day(p.Start_DateTime))} ← ${esc(day(p.End_DateTime))}</span></span>${APP.user.userType !== "ADMIN" && p.Booking_Open && !(d.myReservationItems || []).some(i => i.Phase_ID === p.Phase_ID) ? `<span class="pill pill-green">ابدأ حجزك</span>` : st === "Scheduled" ? `<span class="pill pill-brand">قريباً</span>` : pill(st)}</button>`;
+  }).join("")}</div>` : UI.empty("calendar", "لا توجد مراحل متاحة حالياً", "سيتم إشعارك فور فتح مرحلة جديدة.");
+  const m = UI.open(body, { title: "اختر المرحلة", sub: APP.user.userType === "ADMIN" ? "تُعرض البيانات والعمليات للمرحلة المختارة" : "مراحلك اللي حجزت فيها + المفتوحة والمجدولة للحجز" });
   Shell._phaseSheet = m;
 });
 on("setPhase", async id => {
