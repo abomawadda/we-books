@@ -86,11 +86,14 @@ const TONE = {
 const pill = (code, label, tone) => `<span class="pill pill-${tone || TONE[code] || "gray"}">${esc(label || ar(code))}</span>`;
 
 // ---------------------------------------------------------------- مؤشرات التحميل والتنبيهات
-let busyCount = 0;
+let busyCount = 0, blockCount = 0;
 function busy(on, blocking) {
   busyCount = Math.max(0, busyCount + (on ? 1 : -1));
   $("#topProgress").classList.toggle("hidden", busyCount === 0);
-  if (blocking !== undefined) $("#blocker").classList.toggle("hidden", !on);
+  if (blocking) {
+    blockCount = Math.max(0, blockCount + (on ? 1 : -1));
+    $("#blocker").classList.toggle("hidden", blockCount === 0);
+  }
 }
 function toast(msg, type) {
   const tone = { success: ["bg-slate-900 text-white", "circle-check", "text-emerald-400"], danger: ["bg-rose-600 text-white", "circle-alert", "text-white"], warning: ["bg-amber-50 text-amber-900 ring-1 ring-amber-200", "triangle-alert", "text-amber-500"], info: ["bg-white text-slate-800 ring-1 ring-slate-200", "info", "text-brand-600"] }[type || "success"];
@@ -523,12 +526,14 @@ const Offline = {
   },
   flushing: false,
   async flush() {
-    if (Offline.flushing || !navigator.onLine) return; const b = Offline.box(); if (!b.length) return;
+    if (Offline.flushing || !navigator.onLine || !APP.token) return;
+    const me = Offline.who(), b = Offline.box().filter(x => x.who === me);
+    if (!b.length) return;
     Offline.flushing = true; let sent = 0, failed = [];
     try {
       for (const x of b) {
-        const tk = APP.token; if (x.token) APP.token = x.token;
-        const r = await _callNet(x.action, x.payload, {}); APP.token = tk;
+        if (!APP.token || Offline.who() !== me) break;
+        const r = await _callNet(x.action, x.payload, {});
         if (Offline.netFail(r)) break;
         Offline.setBox(Offline.box().filter(y => y.id !== x.id));
         if (r.success) sent++; else failed.push(r.message);
