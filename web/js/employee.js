@@ -238,11 +238,11 @@ Router.add("/e/home", view => {
   // رسالة واحدة واضحة حسب موقفك الآن
   const psi = phaseStatusInfo(ph), carry = carryNotice(ph);
   let msg;
-  if (ph.Booking_Open && !reqQty) msg = { icon: "sparkles", title: "الحجز مفتوح دلوقتي! 🎉", sub: left !== null ? (left <= 0 ? "النهارده آخر يوم للحجز" : `باقي ${left} يوم على قفل الحجز`) : "اختار كتب أولادك بخصم العاملين", cta: "ابدأ الحجز خطوة بخطوة", href: "#/e/wiz", act: "wizStart" };
+  if (ph.Booking_Open && !reqQty) msg = { icon: "sparkles", title: "الحجز مفتوح دلوقتي!", sub: left !== null ? (left <= 0 ? "النهارده آخر يوم للحجز" : `باقي ${left} يوم على قفل الحجز`) : "اختار كتب أولادك بخصم العاملين", cta: "ابدأ الحجز خطوة بخطوة", href: "#/e/wiz", act: "wizStart" };
   else if (ph.Booking_Open) msg = { icon: "circle-check", title: `حجزك محفوظ — ${booksWord(reqQty)}`, sub: "عايز تضيف أو تغيّر؟ " + (left !== null ? (left <= 0 ? "النهارده آخر يوم للتعديل" : `التعديل متاح ${left} يوم كمان`) : "التعديل متاح طول فترة الحجز"), cta: "راجع وعدّل حجزك", href: "#/e/wiz", act: "wizStart" };
-  else if (ready) msg = { icon: "package-check", title: "كتبك جاهزة للتسليم 📦", sub: `${booksWord(ready)} في انتظارك` + (acc.netDue > 0 ? ` — الصافي المطلوب ${fmt(acc.netDue)} ج.م` : " — مفيش مبلغ مطلوب، تعالى استلم") + (carry ? `\n${carry.text}` : ""), cta: "رمز الاستلام", href: "", act: "myQr" };
-  else if (reqQty && deliv >= reqQty) msg = { icon: "circle-check", title: "استلمت كل كتب " + (ph.Phase_Name || "المرحلة دي") + " 🎉", sub: acc.netDue > 0 ? `صافي المتبقي عليك ${fmt(acc.netDue)} ج.م — تابعه من مدفوعاتي` : "بالتوفيق لأولادك في السنة الجديدة", cta: acc.netDue > 0 ? "مدفوعاتي" : "حجوزاتي", href: acc.netDue > 0 ? "#/e/pay" : "#/e/orders" };
-  else if (reqQty) msg = { icon: STAGES[Math.max(0, step)][1], title: STAGES[Math.max(0, step)][0] + " ⏳", sub: carry ? carry.text : "تابع كل خطوة لحظة بلحظة من «تتبّع طلبك» تحت", cta: "تابع طلبك", href: "#/e/orders" };
+  else if (ready) msg = { icon: "package-check", title: "كتبك جاهزة للتسليم", sub: `${booksWord(ready)} في انتظارك` + (acc.netDue > 0 ? ` — الصافي المطلوب ${fmt(acc.netDue)} ج.م` : " — مفيش مبلغ مطلوب، تعالى استلم") + (carry ? `\n${carry.text}` : ""), cta: "رمز الاستلام", href: "", act: "myQr" };
+  else if (reqQty && deliv >= reqQty) msg = { icon: "circle-check", title: "استلمت كل كتب " + (ph.Phase_Name || "المرحلة دي"), sub: acc.netDue > 0 ? `صافي المتبقي عليك ${fmt(acc.netDue)} ج.م — تابعه من مدفوعاتي` : "بالتوفيق لأولادك في السنة الجديدة", cta: acc.netDue > 0 ? "مدفوعاتي" : "حجوزاتي", href: acc.netDue > 0 ? "#/e/pay" : "#/e/orders" };
+  else if (reqQty) msg = { icon: STAGES[Math.max(0, step)][1], title: STAGES[Math.max(0, step)][0], sub: carry ? carry.text : "تابع كل خطوة لحظة بلحظة من «تتبّع طلبك» تحت", cta: "تابع طلبك", href: "#/e/orders" };
   else if ((ph.Effective_Status || ph.Phase_Status) === "Scheduled") msg = { icon: psi.icon, title: psi.title, sub: psi.sub, cta: "تصفّح الكتب وجهّز أولادك", href: "#/e/books" };
   else msg = { icon: psi.icon, title: psi.title, sub: carry ? carry.text : "لم تسجّل حجزاً في هذه المرحلة — " + psi.sub, cta: "", href: "" };
 
@@ -255,7 +255,7 @@ Router.add("/e/home", view => {
       <div class="absolute -left-16 -top-16 w-56 h-56 rounded-full bg-white/5"></div><div class="absolute left-10 -bottom-20 w-40 h-40 rounded-full bg-gold-400/10"></div>
       <div class="relative flex items-start justify-between gap-4">
         <div class="min-w-0">
-          <div class="text-brand-200 text-sm">${hi} 👋</div>
+          <div class="text-brand-200 text-sm">${hi}</div>
           <h1 class="font-bold mt-0.5 leading-snug break-words" style="font-size:clamp(18px,5.4vw,30px)">${esc(name)}</h1>
           <div class="flex flex-wrap items-center gap-2 mt-3">
             <span class="inline-flex items-center gap-1.5 rounded-full bg-gold-400 text-brand-950 px-3 py-1 text-[12.5px] font-bold">${ic("badge-percent")} خصم ${fmt(r.settings.UNIFIED_EMP_DISCOUNT_PCT)}%</span>
@@ -275,8 +275,7 @@ Router.add("/e/home", view => {
 
   </div>
 
-  ${ph.Booking_Open ? wzHomeCard(reqQty) : ""}
-  ${kidsHomeCard()}
+  ${!items.length ? kidsHomeCard() : ""}
   ${countdownHTML(nextMilestone(ph))}
   ${items.length ? `<section class="card card-pad mt-4 lg:mt-6"><div class="flex items-center justify-between mb-4"><h2 class="card-title">${ic("truck", "text-brand-600")} تتبّع طلبك</h2><a href="#/e/orders" class="text-[12.5px] font-semibold text-brand-700">التفاصيل ←</a></div>
     <div class="flex items-center gap-3"><div class="hidden sm:block w-28 shrink-0">${Art[["books", "calendar", "truck", "box", "party"][deliv >= reqQty && reqQty ? 4 : (ready || deliv) ? 3 : Math.max(0, step)]]("w-full h-auto")}</div><div class="flex-1 min-w-0">${tracker(items)}</div></div></section>` : ""}
@@ -298,19 +297,14 @@ Router.add("/e/home", view => {
       : UI.kpi("صافي المتبقي عليك", money(acc.netDue), { icon: "hand-coins", tone: acc.netDue > 0 ? "amber" : "green", foot: acc.lah > 0 && acc.alayh > 0 ? `فاتورة ${fmt(acc.alayh)} − رصيد لك ${fmt(acc.lah)}` : acc.netDue === 0 && acc.alayh === 0 ? "حسابك متزن" : "" })}
   </div>
 
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4 lg:mt-6">
-    ${relOn() && ph.Booking_Open ? `<button data-act="relQuick" class="card card-pad text-right flex items-center gap-3 active:scale-[.98] transition"><span class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center text-2xl shrink-0">${ic("users")}</span><span class="flex-1"><span class="block font-bold text-slate-900">احجز لقريب</span><span class="block text-[12.5px] text-slate-500 mt-0.5">${rels.length ? "حجزت لـ " + rels.map(esc).join("، ") : "ابن أخوك أو أختك أو حفيدك؟ احجز له على حسابك"}</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""}
-    <section class="card card-pad ${relOn() && ph.Booking_Open ? "lg:col-span-2" : "sm:col-span-2 lg:col-span-3"}">
-      <div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("smartphone", "text-brand-600")} تدفع إزاي؟</h2><button data-act="contact" class="btn btn-soft btn-xs">${ic("headset")} تواصل مع المسؤول</button></div>
-      <ul class="mt-3 space-y-2 text-[13.5px] text-slate-600">
-        <li class="flex gap-2.5">${ic("banknote", "text-emerald-600 mt-1 shrink-0")}<span>نقداً لأمين الصندوق وتاخد إيصال</span></li>
-        <li class="flex gap-2.5">${ic("smartphone", "text-sky-600 mt-1 shrink-0")}<span>محفظة أو إنستاباي باسم <b class="text-slate-800">${esc(r.settings.CASH_ACCOUNT_HOLDER || "")}</b> وابعت رقم التحويل</span></li>
-      </ul>
-    </section>
-  </div>`;
+  <section class="card card-pad mt-4 lg:mt-6">
+    <div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("smartphone", "text-brand-600")} تدفع إزاي؟</h2><button data-act="contact" class="btn btn-soft btn-xs">${ic("headset")} تواصل مع المسؤول</button></div>
+    <ul class="mt-3 space-y-2 text-[13.5px] text-slate-600">
+      <li class="flex gap-2.5">${ic("banknote", "text-emerald-600 mt-1 shrink-0")}<span>نقداً لأمين الصندوق وتاخد إيصال</span></li>
+      <li class="flex gap-2.5">${ic("smartphone", "text-sky-600 mt-1 shrink-0")}<span>محفظة أو إنستاباي باسم <b class="text-slate-800">${esc(r.settings.CASH_ACCOUNT_HOLDER || "")}</b> وابعت رقم التحويل</span></li>
+    </ul>
+  </section>`;
   startCountdown();
-  // أول دخول في الجلسة بدون حجز: نفتح معالج الحجز تلقائياً
-  try { if (ph.Booking_Open && !reqQty && !Emp.dirty && !sessionStorage.getItem("wb_wz_auto")) { sessionStorage.setItem("wb_wz_auto", "1"); setTimeout(() => { if (Router.current === "/e/home" && !UI._stack.length) ACTIONS.wizStart(); }, 200); } } catch (_) {}
 });
 on("relQuick", () => { Router.go("/e/books"); setTimeout(() => ACTIONS.addBen(), 300); });
 
@@ -334,8 +328,8 @@ function cartHTML() {
   const ids = Object.keys(APP.cart);
   // السلة بنفس السلوك في كل طرق الحجز: ١ الكتب (مراجعة) ← ٢ طريقة السداد ← ٣ التأكيد
   let step = Emp.cartStep || "list"; if (Emp._noList && step === "list") step = "pay"; if (!ids.length || !open) step = "list";
-  const stepBar = open && ids.length ? (() => { const st = [["list", "book-open", "الكتب"], ["pay", "wallet", "السداد"], ["confirm", "check-check", "التأكيد"]], k = st.findIndex(y => y[0] === step);
-    return `<ol class="sticky z-20 flex items-start mb-4 rounded-2xl p-3 ring-1 ring-brand-100 shadow-soft" style="top:${Emp._cartSheet || Router.current === "/e/wiz" ? "0" : "calc(4rem + var(--cartHead,4.5rem))"};background:linear-gradient(135deg,#faf7ff,#f1e9fc)">${st.map((x, i) => { const done = i < k, cur = i === k;
+  const stepBar = open && ids.length && Router.current !== "/e/wiz" ? (() => { const st = [["list", "book-open", "الكتب"], ["pay", "wallet", "السداد"], ["confirm", "check-check", "التأكيد"]], k = st.findIndex(y => y[0] === step);
+    return `<ol class="sticky z-20 flex items-start mb-4 rounded-2xl p-3 ring-1 ring-brand-100 shadow-soft" style="top:${Emp._cartSheet ? "0" : "calc(4rem + var(--cartHead,4.5rem))"};background:linear-gradient(135deg,#faf7ff,#f1e9fc)">${st.map((x, i) => { const done = i < k, cur = i === k;
       return `<li class="flex-1 flex flex-col items-center text-center relative">${i < st.length - 1 ? `<span class="absolute top-[19px] h-1 rounded-full ${done ? "bg-emerald-400" : "bg-brand-100"}" style="inset-inline-start:calc(50% + 22px);inset-inline-end:calc(-50% + 22px)"></span>` : ""}
         <span class="relative z-[1] w-10 h-10 rounded-2xl flex items-center justify-center transition ${done ? "bg-emerald-500 text-white" : cur ? "bg-brand-700 text-white ring-4 ring-gold-300 shadow-glow" : "bg-white text-slate-400 ring-1 ring-slate-200"}">${ic(done ? "check" : x[1], "!w-5 !h-5")}</span>
         <span class="mt-1.5 text-[11.5px] font-bold ${cur ? "text-brand-800" : done ? "text-emerald-700" : "text-slate-400"}"><span class="num">${i + 1}</span> ${x[2]}</span></li>`; }).join("")}</ol>`; })() : "";
@@ -350,20 +344,20 @@ function cartHTML() {
         <div class="flex-1 min-w-0"><div class="font-bold text-[14px] text-slate-900 truncate">${esc(g.title)}</div>${g.sub ? `<div class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</div>` : ""}</div>
         <div class="text-left shrink-0"><div class="font-bold text-[13.5px] text-brand-800 num">${!priceMasked() && g.count && !n(g.net) ? `<span class="text-amber-700 text-[12px]">جاري التسعير</span>` : moneyTxt(g.net)}</div><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3">${g.lines.map(l => `<li class="flex items-center gap-3 py-2.5">
-      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">🚚 السعر جاي مع الشحنة</span>`}</div></div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">السعر جاي مع الشحنة</span>`}</div></div>
       ${open ? `<div class="stepper scale-90 origin-left"><button data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= (n(s.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>` : `<span class="font-bold num">${l.qty}</span>`}
     </li>`).join("")}</ul></section>`).join("")
-    : Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز» 😊"))}
+    : Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز»"))}
 
   <div class="rounded-2xl bg-slate-50 p-3.5 mt-3 space-y-1.5 text-[13.5px]">
-    ${!priceMasked() && t.count && !n(t.net) ? `<div class="text-[12.5px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-2 leading-relaxed">🚚 كل الكتب في السلة <b>جاري تسعيرها</b> حالياً — هيتثبّت السعر بخصم العاملين فور التوريد وهتوصلك الفاتورة.</div>` : `
+    ${!priceMasked() && t.count && !n(t.net) ? `<div class="text-[12.5px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-2 leading-relaxed">كل الكتب في السلة <b>جاري تسعيرها</b> حالياً — هيتثبّت السعر بخصم العاملين فور التوريد وهتوصلك الفاتورة.</div>` : `
     <div class="flex justify-between text-slate-500"><span>قبل الخصم</span><span class="line-through num">${moneyTxt(t.cover)}</span></div>
     <div class="flex justify-between text-emerald-600 font-semibold"><span>توفيرك</span><span class="num">${moneyTxt(t.cover - t.net)}</span></div>
-    ${priceMasked() ? `<div class="text-[12px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">🔒 الأسعار مخفية حالياً — هتظهر الفاتورة النهائية بعد التوزيع من الإدارة</div>` : (() => { const u = cartLines().filter(l => !n(l.price)).reduce((a, l) => a + l.qty, 0); return u ? `<div class="text-[12px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">🚚 ${booksWord(u)} سعرها جاي مع الشحنة — هتتضاف للإجمالي وقتها بخصم العاملين</div>` : ""; })()}`}
+    ${priceMasked() ? `<div class="text-[12px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">الأسعار مخفية حالياً — هتظهر الفاتورة النهائية بعد التوزيع من الإدارة</div>` : (() => { const u = cartLines().filter(l => !n(l.price)).reduce((a, l) => a + l.qty, 0); return u ? `<div class="text-[12px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5">${booksWord(u)} سعرها جاي مع الشحنة — هتتضاف للإجمالي وقتها بخصم العاملين</div>` : ""; })()}`}
     <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><span class="font-bold text-slate-900">الإجمالي</span><span class="text-xl font-bold text-brand-800 num">${!priceMasked() && t.count && !n(t.net) ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(t.net)}</span></div>
   </div>
 
-  ${open ? (ids.length ? `<button data-act="cartStep" data-id="pay" class="btn btn-primary btn-lg w-full mt-4">${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعت — نختار طريقة السداد")} ←</button>
+  ${open ? (ids.length ? `<button data-act="cartStep" data-id="pay" class="btn btn-primary btn-lg w-full mt-4">${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>
       <div class="grid grid-cols-2 gap-2 mt-2"><a href="#/e/books" data-act="goClose" data-id="/e/books" class="btn btn-outline btn-sm justify-center">${ic("plus")} ضيف كتب</a>${Emp.dirty ? `<button data-act="cartLater" class="btn btn-outline btn-sm justify-center">${ic("clock")} احفظها لبعدين</button>` : `<button data-act="printRes" class="btn btn-outline btn-sm justify-center">${ic("download")} طلب الحجز</button>`}</div>
       ${Emp.dirty ? `<button data-act="discardDraft" class="btn btn-ghost btn-sm w-full mt-2 !text-rose-600">${ic("undo-2")} ${hadRes ? "تراجع عن التعديلات" : "إلغاء الطلب قبل التأكيد"}</button>` : ""}`
     : hadRes ? `<button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4">${ic("ban")} إلغاء حجزي</button>` : "")
@@ -1016,11 +1010,11 @@ function familyPanel() {
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0"><span class="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">${ic("users")}</span>
         <div class="min-w-0 leading-tight"><b class="block text-[15px] text-slate-900">أبنائي</b><span class="block text-[11px] text-slate-500">${nk ? nk + (nk === 1 ? " فرد" : " أفراد") : ""}${nk && nr ? " · " : ""}${nr ? nr + " قريب" : ""}</span></div></div>
-      <div class="flex items-center gap-1.5 shrink-0">${act("kidsAddNew", "plus", "إضافة", "bg-brand-700 text-white ring-brand-700")}${act("kidsEdit", "pencil", "تعديل", "bg-white text-slate-700 ring-slate-200")}${ro ? act("addRel", "users", "قريب", "bg-sky-50 text-sky-700 ring-sky-200") : ""}</div>
+      <div class="flex items-center gap-1.5 shrink-0">${act("kidsEdit", "pencil", "إدارة الأسرة", "bg-brand-700 text-white ring-brand-700")}${ro ? act("addRel", "users", "قريب", "bg-sky-50 text-sky-700 ring-sky-200") : ""}</div>
     </div>
-    ${(() => { const picked = ks.some(sel); return `<div class="mt-3 mb-2.5 rounded-2xl px-3 py-2 flex items-center gap-2 text-white shadow-soft ${picked ? "" : "animate-pulse"}" style="animation-iteration-count:4;background:linear-gradient(90deg,#c99a2e,#e0b84a 45%,#552c83)">
-      <span class="w-7 h-7 rounded-full bg-white/25 flex items-center justify-center shrink-0">${ic("users", "!w-4 !h-4")}</span>
-      <b class="text-[13.5px] flex-1">${picked ? gTxt("بتحجز لمين؟ تقدر تبدّل من هنا", "بتحجزي لمين؟ تقدري تبدّلي من هنا") : gTxt("👇 اختار الأول بتحجز لمين", "👇 اختاري الأول بتحجزي لمين")}</b>
+    ${(() => { const picked = ks.some(sel); return `<div class="mt-2.5 mb-2 rounded-2xl px-3 py-1.5 flex items-center gap-2 text-white shadow-soft ${picked ? "" : "animate-pulse"}" style="animation-iteration-count:4;background:linear-gradient(90deg,#c99a2e,#e0b84a 45%,#552c83)">
+      <span class="w-6 h-6 rounded-full bg-white/25 flex items-center justify-center shrink-0">${ic("users", "!w-3.5 !h-3.5")}</span>
+      <b class="text-[13px] flex-1">${picked ? gTxt("بتحجز لمين؟ تقدر تبدّل من هنا", "بتحجزي لمين؟ تقدري تبدّلي من هنا") : gTxt("اختار الأول بتحجز لمين", "اختاري الأول بتحجزي لمين")}</b>
       <span class="text-[11px] font-semibold bg-white/20 rounded-full px-2 py-0.5 shrink-0">${ks.length} ${ks.length > 2 ? "أفراد" : ks.length === 2 ? "فردين" : "فرد"}</span></div>`; })()}
     <div class="flex gap-2 overflow-x-auto snap-x pb-1 -mx-1 px-1" style="scrollbar-width:none">${ks.map(card).join("")}</div>
   </section>`;
@@ -1032,17 +1026,15 @@ function ctxBar() {
   let i = ks.findIndex(k => match(k, true)); if (i < 0) i = ks.findIndex(k => match(k, false));
   const cur = i >= 0 ? ks[i] : null;
   const who = cur
-    ? `<span class="w-9 h-9 shrink-0 rounded-xl bg-white/15 flex items-center justify-center text-[20px]">${kidEmoji(cur)}</span>
-       <div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 leading-none"><span class="text-[11px] text-brand-200">جارٍ الحجز الآن لـ</span>${schoolTypeBadge(cur.type)}</div>
-       <div class="font-bold text-[15px] truncate">${esc(kidName(cur, i))}<span class="font-medium text-brand-100"> · ${esc(gradeTitle(cur.grade))}</span></div></div>`
-    : `<div class="min-w-0 flex-1 text-[13px]">لم تحدد ابنًا للحجز — اختر من الأسماء</div>`;
-  const pills = ks.length > 1 ? `<div class="scroll-x !mx-0 !px-0 mt-2 !pb-0">${ks.map((k, j) => { const on = j === i, c = kidCartCount(k);
-    return `<button class="shrink-0 inline-flex items-center gap-1.5 h-8 rounded-full px-2.5 text-[12px] font-semibold ring-1 transition ${on ? "bg-gold-400 text-brand-950 ring-gold-400" : "bg-white/10 text-white ring-white/25 hover:bg-white/20"}" data-act="pickKid" data-id="${j}" aria-pressed="${on}">${kidEmoji(k)} ${esc(kidName(k, j))}${c ? `<span class="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] font-bold flex items-center justify-center ${on ? "bg-brand-900 text-white" : "bg-gold-400 text-brand-950"}">${c}</span>` : ""}</button>`; }).join("")}</div>` : "";
+    ? `<span class="w-8 h-8 shrink-0 rounded-xl bg-white/15 flex items-center justify-center text-[18px]">${kidEmoji(cur)}</span>
+       <div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 leading-none"><span class="text-[10.5px] text-brand-200">بتحجز دلوقتي لـ</span>${schoolTypeBadge(cur.type)}</div>
+       <div class="font-bold text-[14px] truncate">${esc(kidName(cur, i))}<span class="font-medium text-brand-100"> · ${esc(gradeTitle(cur.grade))}</span></div></div>`
+    : `<div class="min-w-0 flex-1 text-[13px]">اختار الابن من الأسماء فوق</div>`;
   // بدون ابن مسجّل (الحجز بالصف): الشريط يوضح الصف ونوع المدرسة والشعبة
-  const whoG = `<span class="w-9 h-9 shrink-0 rounded-xl bg-white/15 flex items-center justify-center text-[20px]">📚</span>
-       <div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 leading-none"><span class="text-[11px] text-brand-200">${gTxt("أنت تحجز الآن لـ", "أنتِ تحجزين الآن لـ")}</span>${schoolTypeBadge(f.type)}</div>
-       <div class="font-bold text-[15px] truncate">${esc(gradeTitle(f.grade))}${f.track ? `<span class="font-medium text-brand-100"> · ${esc(f.track)}</span>` : ""}</div></div>`;
-  return `<div id="ctxStick" class="hero text-white rounded-2xl px-3 py-2.5 mb-2 shadow-soft"><div class="flex items-center gap-2.5">${cur ? who : whoG}${Emp.wzManual ? `<button type="button" class="text-[12px] font-bold px-3 py-1.5 rounded-xl bg-gold-400 text-brand-950 shrink-0" data-act="${Emp.wzManual === "review" ? "wzBackReview" : "wzBack"}">${ic("check", "inline !w-3.5 !h-3.5")} ${Emp.wzManual === "review" ? "المراجعة" : "التالي"}</button>` : ""}<button type="button" class="${Emp.wzManual ? "hidden " : ""}text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl bg-white/15 shrink-0" data-act="famTop">${myKids().length > 1 ? "👨‍👩‍👧 ابن تاني" : "تغيير"}</button></div></div>`;
+  const whoG = `<span class="w-8 h-8 shrink-0 rounded-xl bg-white/15 flex items-center justify-center">${ic("book-open", "!w-4 !h-4")}</span>
+       <div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 leading-none"><span class="text-[10.5px] text-brand-200">${gTxt("بتحجز دلوقتي لـ", "بتحجزي دلوقتي لـ")}</span>${schoolTypeBadge(f.type)}</div>
+       <div class="font-bold text-[14px] truncate">${esc(gradeTitle(f.grade))}${f.track ? `<span class="font-medium text-brand-100"> · ${esc(f.track)}</span>` : ""}</div></div>`;
+  return `<div id="ctxStick" class="hero text-white rounded-2xl px-3 py-1.5 mb-1.5 shadow-soft"><div class="flex items-center gap-2">${cur ? who : whoG}${Emp.wzManual ? `<button type="button" class="text-[12px] font-bold px-3 py-1 rounded-xl bg-gold-400 text-brand-950 shrink-0" data-act="${Emp.wzManual === "review" ? "wzBackReview" : "wzBack"}">${ic("check", "inline !w-3.5 !h-3.5")} ${Emp.wzManual === "review" ? "المراجعة" : "التالي"}</button>` : ""}<button type="button" class="${Emp.wzManual ? "hidden " : ""}text-[11.5px] font-semibold px-2.5 py-1 rounded-xl bg-white/15 shrink-0" data-act="famTop">${myKids().length > 1 ? "تبديل الابن" : "تغيير"}</button></div></div>`;
 }
 function gradeList() {
   const f = Emp.filter;
@@ -1050,24 +1042,19 @@ function gradeList() {
   const list = APP.emp.books.filter(b => (multi ? Emp.browseGrades.includes(b.Grade) : b.Grade === f.grade) && typeOk(b, f.type));
   return { list, sorted: sortBooks(list) };
 }
-/** طرق الحجز/التصفّح: الشنطة · السلسلة · بنفسي — تعمل في وضع الحجز وفي وضع تصفّح الكتالوج */
+/** طرق الحجز/التصفّح: شريط فلاتر مختصر يظهر الكتب فوراً بدون حجب الكتالوج */
 function bookModeTabs() {
   const open = Emp.open();
-  const m = Emp.bookMode || (open ? "" : "manual");
-  const t = (id, e, ttl, sub, act) => `<button type="button" class="w-full text-right rounded-2xl px-3.5 py-3 ring-1 transition active:scale-[.99] flex items-center gap-3 ${m === id ? "bg-brand-700 text-white ring-brand-700 shadow-glow" : "bg-white text-slate-800 ring-slate-200"}" data-act="${act}" data-id="${id}" aria-pressed="${m === id}">
-    <span class="w-11 h-11 rounded-xl flex items-center justify-center text-[24px] shrink-0 ${m === id ? "bg-white/15" : "bg-slate-50"}">${e}</span>
-    <span class="flex-1 min-w-0 leading-tight"><b class="block text-[14.5px]">${ttl}</b><span class="block text-[12px] mt-0.5 ${m === id ? "text-brand-100" : "text-slate-500"}">${sub}</span></span>
-    <span class="shrink-0 ${m === id ? "text-gold-300" : "text-slate-300"}">${ic(m === id ? "circle-check" : "chevron-left")}</span></button>`;
-  // بعد اختيار الطريقة: سطر واحد مختصر بدل تكرار الاختيارات الثلاثة
-  if (m && !Emp.modePick) { const L = { manual: ["🔍", "أختار بنفسي"], series: ["📚", open ? "حجز بالسلسلة" : "تصفّح بالسلسلة"] }[m] || ["🔍", m];
-    return `<section class="mb-3"><div class="flex items-center gap-2 rounded-2xl bg-brand-50 ring-1 ring-brand-200 px-3 py-2"><span class="text-[20px]">${L[0]}</span>
-      <span class="flex-1 min-w-0 text-[13px] text-slate-600">${open ? "طريقة الحجز" : "طريقة التصفّح"}: <b class="text-brand-800">${L[1]}</b></span>
-      <button type="button" class="text-[12px] font-bold px-3 py-1.5 rounded-xl bg-white ring-1 ring-brand-200 text-brand-700" data-act="modeChange">تغيير</button></div></section>`; }
-  return `<section class="mb-4"><div class="text-[13px] font-bold text-slate-700 mb-2">${open ? gTxt("تحب تحجز إزاي؟", "تحبي تحجزي إزاي؟") : "طريقة التصفّح والمعاينة"}</div>
-    <div class="grid gap-2">${t("manual", "🔍", "أختار بنفسي", "كل الكتب مادة مادة — كتاب بكتاب", "bookMode")}${t("bag", "🎒", "جهّز الشنطة", open ? "كل مادة وكتبها — اختار لكل مادة بسرعة" : "معاينة كتاب لكل مادة وحساب إجمالي الشنطة", "bagOpen")}${t("series", "📚", open ? "حجز بالسلسلة" : "تصفّح بالسلسلة", open ? "كتب ناشر واحد بضغطة" : "كتب كل ناشر مجمّعة مع السعر والتوفير", "bookMode")}</div></section>`;
+  const m = Emp.bookMode || "manual";
+  const pillBtn = (id, icn, ttl, act) => `<button type="button" class="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-[12.5px] font-bold ring-1 transition active:scale-95 ${m === id ? "bg-brand-700 text-white ring-brand-700 shadow-xs" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"}" data-act="${act}" data-id="${id}" aria-pressed="${m === id}">${ic(icn, "!w-3.5 !h-3.5")} ${ttl}</button>`;
+  return `<div class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-2.5" style="scrollbar-width:none">
+    ${pillBtn("manual", "book-open", "كل الكتب", "bookMode")}
+    ${pillBtn("bag", "shopping-bag", open ? "جهّز الشنطة" : "معاينة الشنطة", "bagOpen")}
+    ${pillBtn("series", "layers", open ? "حجز بالسلسلة" : "تصفّح بالسلسلة", "bookMode")}
+  </div>`;
 }
-on("modeChange", () => { Emp.modePick = true; renderBookGrid(); });
-on("bookMode", v => { Emp.modePick = false; Emp.bookMode = Emp.bookMode === v ? (Emp.open() ? "" : "manual") : v; renderBookGrid(); const g = $("#bookGrid"); if (Emp.bookMode && g) { const y = g.getBoundingClientRect().top + scrollY - 140; if (y < scrollY) scrollTo({ top: y, behavior: "smooth" }); } });
+on("modeChange", () => { Emp.modePick = false; renderBookGrid(); });
+on("bookMode", v => { Emp.modePick = false; Emp.bookMode = v || "manual"; renderBookGrid(); });
 on("browseDirect", mode => {
   const m = mode || "manual";
   let gs = Array.isArray(Emp.browseGrades) && Emp.browseGrades.length ? Emp.browseGrades.slice() : [];
@@ -1121,19 +1108,10 @@ on("previewBundle", pub => {
       ${!priceMasked() && covP > sumP ? `<span class="font-bold text-emerald-700 num">توفير ${fmt(covP - sumP)} ج.م</span>` : ""}
     </div>
     <ul class="divide-y divide-slate-100 rounded-2xl ring-1 ring-slate-200 px-3">${bs.map(b => `<li class="py-2.5 flex items-center gap-2 text-[13px]"><div class="flex-1 min-w-0"><b class="block text-slate-900 truncate">${esc(b.Book_Name)}</b><span class="text-[11.5px] text-slate-500">${esc(b.Subject || "")} · ${esc(gradeShort(b.Grade || ""))}</span></div><span class="num font-bold text-brand-800 whitespace-nowrap">${moneyTxt(b.Emp_Selling_Price)}</span></li>`).join("")}</ul>
-  </div>`, { title: `📚 سلسلة ${pub}`, sub: "معاينة الكتب والأسعار (الحجز مغلق حالياً)", footer: `<button type="button" class="btn btn-primary w-full" data-act="wlAddBundle" data-id="${esc(pub)}">⭐ أضف السلسلة كلها لقائمتي القادمة</button>` });
+  </div>`, { title: `سلسلة ${pub}`, sub: "معاينة الكتب والأسعار (الحجز مغلق حالياً)", footer: `<button type="button" class="btn btn-primary w-full" data-act="wlAddBundle" data-id="${esc(pub)}">${ic("bookmark")} أضف السلسلة كلها لقائمتي القادمة</button>` });
 });
-/** فاصل السلة بعد قائمة الكتب */
-function cartDivider() {
-  const t = Emp.totals(); if (!t.count || !Emp.open()) return "";
-  const gs = resGroups(cartLines());
-  return `<div class="flex items-center gap-2 mt-6 mb-3"><span class="h-px flex-1 bg-slate-200"></span><span class="inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-800 px-3 py-1 text-[12.5px] font-bold">${ic("shopping-cart", "!w-4 !h-4")} السلة · ${booksWord(t.count)}</span><span class="h-px flex-1 bg-slate-200"></span></div>
-    <div class="space-y-2">${gs.map(g => `<section class="rounded-2xl bg-white ring-1 ring-slate-200 overflow-hidden">
-      <div class="flex items-center gap-2.5 px-3 py-2 bg-brand-50/50"><span class="text-[20px]">${g.emoji}</span><div class="flex-1 min-w-0"><b class="block text-[13.5px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="block text-[11px] text-brand-700">${esc(g.sub)}</span>` : ""}</div><b class="num text-[13px] text-brand-800">${moneyTxt(g.net)}</b></div>
-      <ul class="divide-y divide-slate-100 px-3">${g.lines.map(l => `<li class="flex items-center gap-2 py-2 text-[12.5px]"><span class="flex-1 min-w-0 truncate text-slate-700">${esc(l.name)}</span>${l.qty > 1 ? `<span class="num text-slate-400">×${l.qty}</span>` : ""}<span class="num font-semibold text-slate-800 whitespace-nowrap">${lineAmt(l)}</span></li>`).join("")}</ul></section>`).join("")}</div>
-    <div class="rounded-2xl bg-slate-50 px-3.5 py-2.5 mt-2 flex items-center justify-between text-[13px]"><span class="text-emerald-600 font-semibold">${gTxt("وفّرت", "وفّرتي")} ${moneyTxt(t.cover - t.net)}</span><span><span class="text-slate-500">الإجمالي </span><b class="num text-brand-800 text-[16px]">${money(t.net)}</b></span></div>
-    <div class="h-24"></div>`;
-}
+/** فاصل السلة بعد قائمة الكتب (أُزيل لتفادي تكرار السلة مع الشريط السفلي والعمود الجانبي) */
+function cartDivider() { return ""; }
 function renderBookGrid() {
   const r = APP.emp, f = Emp.filter, el = $("#bookGrid"); if (!el) return;
   let count = 0;
@@ -1151,11 +1129,12 @@ function renderBookGrid() {
       <button type="button" class="text-[12px] font-bold text-brand-700 hover:underline" data-act="backBrowsePicker">${ic("sliders-horizontal", "inline !w-3.5 !h-3.5")} تغيير المراحل / الصفوف</button>
     </div>` : "";
     const groups = []; sorted.forEach(b => { const key = multi ? `${b.Grade} · ${b.Subject}` : b.Subject; let g = groups.find(x => x.k === key); if (!g) groups.push(g = { k: key, sub: b.Subject, grade: b.Grade, items: [] }); g.items.push(b); });
+    const mode = Emp.bookMode || "manual";
     el.innerHTML = !list.length ? multiBar + Art.empty("books", "لا توجد كتب لهذا الاختيار", f.type ? (curKid() ? "مفيش كتب مسجّلة لمدارس " + f.type + " في الصف ده لسه." : "جرّب «كل المدارس».") : "", f.type ? `<button class="btn btn-outline mt-4" data-act="fTypeAll">${ic("layout-grid")} اعرض كتب كل المدارس</button>` : "")
-      : multiBar + (Emp.wzManual ? "" : bookModeTabs()) + (Emp.open() && !Emp.wzManual && !Emp.bookMode ? `<div id="cartDiv">${cartDivider()}</div>` : Emp.bookMode === "series" ? bundles(list) + `<div id="cartDiv">${cartDivider()}</div>` : groups.map(g => `<section class="mb-5 scroll-mt-48" id="sub_${esc(g.k)}"><div class="subj-head sticky z-[19] mb-2.5 flex items-center gap-2 rounded-2xl px-2 py-1.5 ring-1 shadow-sm" style="top:var(--subjTop,8.5rem);--tc:${g.sub === "__p" ? "#f59e0b" : toneOf(g.sub)[0]};background:linear-gradient(to left,color-mix(in srgb,var(--tc) 18%,#fff) 0%,#fff 80%);--tw-ring-color:color-mix(in srgb,var(--tc) 30%,#fff)">
+      : multiBar + (Emp.wzManual ? "" : bookModeTabs()) + (mode === "series" ? bundles(list) : groups.map(g => `<section class="mb-5 scroll-mt-48" id="sub_${esc(g.k)}"><div class="subj-head sticky z-[19] mb-2.5 flex items-center gap-2 rounded-2xl px-2 py-1.5 ring-1 shadow-sm" style="top:var(--subjTop,8.5rem);--tc:${g.sub === "__p" ? "#f59e0b" : toneOf(g.sub)[0]};background:linear-gradient(to left,color-mix(in srgb,var(--tc) 18%,#fff) 0%,#fff 80%);--tw-ring-color:color-mix(in srgb,var(--tc) 30%,#fff)">
           <span class="w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0 shadow-soft" style="background:var(--tc)">${ic("book-open", "!w-3.5 !h-3.5")}</span><h3 class="font-display font-bold text-slate-900 text-[14.5px] flex-1 min-w-0 truncate">${g.sub === "__p" ? "قريباً (جاري التسعير)" : esc(g.sub)}<span class="font-sans font-semibold text-[12px] text-slate-500"> — ${esc(gradeShort(g.grade || Emp.filter.grade || ""))}</span></h3><span class="text-[12px] text-slate-400 num">${g.items.length}</span>
           ${g.sub !== "__p" && subjRank(g.sub) < 8 ? `<span class="text-[10.5px] font-bold text-brand-600 bg-brand-50 rounded-full px-2 py-0.5">مادة أساسية</span>` : ""}</div>
-        <div class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">${g.items.map(bookCard).join("")}</div></section>`).join("") + `<div id="nextKid">${nextKidCard()}</div><div id="cartDiv">${cartDivider()}</div>`);
+        <div class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">${g.items.map(bookCard).join("")}</div></section>`).join("") + `<div id="nextKid">${nextKidCard()}</div>`) + `<div class="h-16 lg:h-4"></div>`;
   }
   const bc = $("#bookCount"); if (bc) bc.textContent = count ? count + " كتاب" : "";
   // اسم المادة يثبت تحت شريط البحث اللاصق مباشرة
@@ -1180,13 +1159,13 @@ Router.add("/e/books", view => {
           <div class="flex-1 min-w-0"><div class="text-[12px] text-brand-200">${(() => { const i = myKids().findIndex(k => k.grade === f.grade && (k.type || "") === (f.type || "") && kidBen(k) === Emp.ben); return i >= 0 && Emp.open() ? "كتب " + esc(kidName(myKids()[i], i)) + " " + kidEmoji(myKids()[i]) : "كتب"; })()}</div><div class="font-display font-bold text-[15px] leading-tight">${esc(gradeTitle(f.grade))}</div></div>
           <button class="btn btn-sm !bg-white/15 !text-white !ring-white/20" data-act="fGrade" data-id="">${ic("arrow-left-right")} تغيير</button></div>
         <div class="seg mt-3 !bg-white/10" style="grid-template-columns:repeat(${types.length + 1},1fr)">${[["", "كل المدارس"], ...types.map(t => [t, t])].map(t => `<button data-act="fType" data-id="${esc(t[0])}" aria-pressed="${f.type === t[0]}" class="!text-[13px] ${f.type === t[0] ? "" : curKid() ? "!text-white/45" : "!text-white/85"}">${f.type === t[0] && curKid() ? ic("lock", "inline !w-3 !h-3 -mt-0.5 ml-0.5") : ""}${esc(t[1])}</button>`).join("")}</div>${gradeTracks(f.grade).length ? `<div class="flex gap-1.5 overflow-x-auto mt-2 pb-0.5">${[["", "كل الشعب"], ...gradeTracks(f.grade).map(t => [t, t])].map(t => `<button data-act="fTrack" data-id="${esc(t[0])}" class="shrink-0 rounded-full px-3 h-8 text-[12px] font-bold ring-1 ${(f.track || "") === t[0] ? "bg-gold-400 text-brand-950 ring-gold-400" : "bg-white/10 text-white ring-white/25"}">${esc(t[1])}</button>`).join("")}</div>` : ""}</div>` : ""}
-      <div id="bkSticky" class="sticky top-16 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 pt-1 pb-2 bg-slate-50/90 backdrop-blur-xl">
+      <div id="bkSticky" class="sticky top-16 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 pt-1 pb-1.5 bg-slate-50/90 backdrop-blur-xl">
         ${ctxBar()}
         ${Emp.open() ? "" : `<div class="text-[12px] text-slate-500 mb-1">${ic("info", "inline -mt-0.5 !w-3.5 !h-3.5")} تصفّح للعلم بس — الأسعار ممكن تتغير والحجز هيتفتح مع المرحلة الجديدة</div>`}
-        <div class="input-icon ${Emp.open() ? "" : "hidden"}">${ic("search")}<input class="input !h-12 !rounded-2xl shadow-soft !ring-slate-200/80" placeholder="${f.grade ? "ابحث في كتب " + esc(gradeShort(f.grade)) : "ابحث باسم الكتاب أو الناشر أو المادة"}" value="${esc(f.q)}" data-input="bookSearch" type="search"></div>
-        ${relOn() && Emp.open() && Emp.ben && !myKids().some(k => kidBen(k) === Emp.ben) ? `<div class="mt-2 rounded-xl bg-sky-50 ring-1 ring-sky-200 text-sky-800 text-[12.5px] px-3 py-2 flex items-center gap-2">${ic("users")} تحجز الآن لـ <b>${esc(Emp.ben)}</b><button class="mr-auto text-sky-700 underline" data-act="pickBen" data-id="">رجوع لأبنائي</button></div>` : ""}
-        ${subs.length > 1 ? `<div class="scroll-x mt-2">${subs.map(x => `<button class="chip !h-8 !text-xs" data-act="jumpSubj" data-id="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
-        ${!f.grade && types.length && !Emp.open() ? `<div class="scroll-x mt-2"><span class="text-[12px] font-semibold text-slate-500 shrink-0 self-center">نوع المدرسة:</span>${[["", "الكل"], ...types.map(t => [t, t])].map(t => `<button class="chip !h-8 !text-xs" data-act="fType" data-id="${esc(t[0])}" aria-pressed="${f.type === t[0]}">${esc(t[1])}</button>`).join("")}</div>` : ""}
+        <div class="input-icon ${Emp.open() ? "" : "hidden"}">${ic("search")}<input class="input !rounded-2xl shadow-soft !ring-slate-200/80" style="height:2.5rem" placeholder="${f.grade ? "ابحث في كتب " + esc(gradeShort(f.grade)) : "ابحث باسم الكتاب أو الناشر أو المادة"}" value="${esc(f.q)}" data-input="bookSearch" type="search"></div>
+        ${relOn() && Emp.open() && Emp.ben && !myKids().some(k => kidBen(k) === Emp.ben) ? `<div class="mt-1.5 rounded-xl bg-sky-50 ring-1 ring-sky-200 text-sky-800 text-[12px] px-3 py-1.5 flex items-center gap-2">${ic("users")} تحجز الآن لـ <b>${esc(Emp.ben)}</b><button class="mr-auto text-sky-700 underline" data-act="pickBen" data-id="">رجوع لأبنائي</button></div>` : ""}
+        ${subs.length > 1 ? `<div class="scroll-x mt-1.5">${subs.map(x => `<button class="chip !h-8 !text-xs" data-act="jumpSubj" data-id="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+        ${!f.grade && types.length && !Emp.open() ? `<div class="scroll-x mt-1.5"><span class="text-[12px] font-semibold text-slate-500 shrink-0 self-center">نوع المدرسة:</span>${[["", "الكل"], ...types.map(t => [t, t])].map(t => `<button class="chip !h-8 !text-xs" data-act="fType" data-id="${esc(t[0])}" aria-pressed="${f.type === t[0]}">${esc(t[1])}</button>`).join("")}</div>` : ""}
       </div>
       <div class="flex items-center justify-between mb-2"><span id="bookCount" class="text-sm text-slate-500"></span>${Emp.open() ? `<span class="text-xs text-slate-400">أقصى ${fmt(r.settings.MAX_QTY_PER_BOOK || 3)} من نفس الكتاب</span>` : ""}</div>
       <div id="bookGrid"></div>
@@ -1779,7 +1758,7 @@ function wzReviewHTML() {
       <div class="flex justify-between text-emerald-600 font-semibold"><span>${gTxt("وفّرت 🎉", "وفّرتي 🎉")}</span><span class="num">${moneyTxt(t.cover - t.net)}</span></div>
       <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b>الإجمالي</b><span class="text-2xl font-bold text-brand-800 num">${money(t.net)}</span></div></div>
     <button class="btn btn-ghost w-full mt-2" data-act="wzToFamily">${ic("plus")} إضافة أو استكمال فرد آخر</button>
-    <button class="btn btn-primary btn-lg w-full mt-2" data-act="wzPay" ${t.count ? "" : "disabled"}>${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعت — نختار طريقة السداد")} ←</button>`;
+    <button class="btn btn-primary btn-lg w-full mt-2" data-act="wzPay" ${t.count ? "" : "disabled"}>${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>`;
 }
 function wzPayHTML() {
   return `<h1 class="font-display font-bold text-[22px] text-slate-900">السداد والتأكيد 💳</h1><p class="text-[13.5px] text-slate-500 mt-1 mb-4">${gTxt("اختار طريقة السداد، وبعدها راجع وأكّد الحجز.", "اختاري طريقة السداد، وبعدها راجعي وأكّدي الحجز.")}</p>
@@ -2072,13 +2051,28 @@ Router.add("/e/me", view => {
 
     ${reqsHtml}
 
-    <section class="card divide-y divide-slate-100">
-      <button data-act="kidsEdit" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-gold-50 flex items-center justify-center text-xl">👨‍👩‍👧</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">أسرتي وأبنائي (${fmt(myKids().length)})</b><span class="block text-[12px] text-slate-500">${myKids().length ? myKids().map((k, i) => esc(kidName(k, i)) + (k.grade ? " (" + esc(gradeShort(k.grade)) + ")" : "")).join("، ") : "أضف أفراد أسرتك وأبناءك لحجز أسرع"}</span></span>${ic("chevron-left", "text-slate-300")}</button>
-      <button data-act="faq" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">${ic("info")}</span><span class="flex-1 font-semibold">أسئلة شائعة</span>${ic("chevron-left", "text-slate-300")}</button>
-      <button data-act="contact" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">${ic("headset")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">تواصل مع المسؤول</b><span class="block text-[12px] text-slate-500">واتساب · اتصال · بريد</span></span>${ic("chevron-left", "text-slate-300")}</button>
-      <button data-act="pickPhase" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("calendar-range")}</span><span class="flex-1 font-semibold">تغيير المرحلة</span>${ic("chevron-left", "text-slate-400")}</button>
-      <button data-act="installApp" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1 font-semibold">تثبيت كتطبيق على الموبايل</span>${ic("chevron-left", "text-slate-400")}</button>
-      <button data-act="logout" class="w-full flex items-center gap-3 px-4 py-3.5 text-right text-rose-600"><span class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center">${ic("log-out")}</span><span class="flex-1 font-semibold">تسجيل الخروج</span></button>
+    <section class="card overflow-hidden">
+      <header class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 text-xs font-bold text-slate-600">الأسرة والكتب</header>
+      <div class="divide-y divide-slate-100" data-me-fam>
+        <button data-act="kidsEdit" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-700 flex items-center justify-center">${ic("users")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">أسرتي وأبنائي (${fmt(myKids().length)})</b><span class="block text-[12px] text-slate-500">${myKids().length ? myKids().map((k, i) => esc(kidName(k, i)) + (k.grade ? " (" + esc(gradeShort(k.grade)) + ")" : "")).join("، ") : "أضف أفراد أسرتك وأبناءك لحجز أسرع"}</span></span>${ic("chevron-left", "text-slate-300")}</button>
+      </div>
+    </section>
+
+    <section class="card overflow-hidden">
+      <header class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 text-xs font-bold text-slate-600">التطبيق والعرض</header>
+      <div class="divide-y divide-slate-100" data-me-app>
+        <button data-act="pickPhase" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("calendar-range")}</span><span class="flex-1 font-semibold">تغيير المرحلة</span>${ic("chevron-left", "text-slate-400")}</button>
+        <button data-act="installApp" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">تثبيت كتطبيق على الموبايل</b><span class="block text-[12px] text-slate-500">أيقونة سريعة على الشاشة الرئيسية</span></span>${ic("chevron-left", "text-slate-400")}</button>
+      </div>
+    </section>
+
+    <section class="card overflow-hidden">
+      <header class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 text-xs font-bold text-slate-600">المساعدة والحساب</header>
+      <div class="divide-y divide-slate-100">
+        <button data-act="faq" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">${ic("info")}</span><span class="flex-1 font-semibold">أسئلة شائعة</span>${ic("chevron-left", "text-slate-300")}</button>
+        <button data-act="contact" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">${ic("headset")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">تواصل مع المسؤول</b><span class="block text-[12px] text-slate-500">واتساب · اتصال · بريد</span></span>${ic("chevron-left", "text-slate-300")}</button>
+        <button data-act="logout" class="w-full flex items-center gap-3 px-4 py-3.5 text-right text-rose-600 hover:bg-rose-50/50"><span class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center">${ic("log-out")}</span><span class="flex-1 font-semibold">تسجيل الخروج</span></button>
+      </div>
     </section>
   </div>`;
 });

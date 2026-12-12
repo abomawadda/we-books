@@ -74,24 +74,41 @@ function closedRulesBox() {
 }
 const st0 = ph => ph.Effective_Status || ph.Phase_Status;
 
-// ---------------------------------------------------------------- تركيب الإضافات في الصفحات
+// ---------------------------------------------------------------- تركيب الإضافات في الصفحات بترتيب أولوية ثابت
 const _wrap = (path, fn) => { const base = Router.routes[path]; if (base) Router.add(path, view => { base(view); fn(view); }); };
-const afterHead = (view, html) => {
+const afterHead = (view, html, prio = 50) => {
   if (!html) return;
-  const h = view.querySelector('[data-ann-wrap]') || view.firstElementChild;
-  if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html);
+  let slot = view.querySelector(":scope > [data-slot-top], :scope > .lg\\:grid > :first-child > [data-slot-top], :scope > .max-w-2xl > [data-slot-top]");
+  if (!slot) {
+    slot = document.createElement("div");
+    slot.setAttribute("data-slot-top", "1");
+    const pickup = view.querySelector("[data-pickup-top]");
+    const ann = view.querySelector("[data-ann-wrap]");
+    const first = view.firstElementChild;
+    if (pickup) pickup.insertAdjacentElement("afterend", slot);
+    else if (ann) ann.insertAdjacentElement("afterend", slot);
+    else if (first && first.classList.contains("lg:grid") && first.firstElementChild) first.firstElementChild.prepend(slot);
+    else if (first && first.classList.contains("max-w-2xl") && first.firstElementChild) first.firstElementChild.insertAdjacentElement("afterend", slot);
+    else if (first) first.insertAdjacentElement("afterend", slot);
+    else view.prepend(slot);
+  }
+  const wrap = document.createElement("div");
+  wrap.dataset.prio = String(prio);
+  wrap.innerHTML = html;
+  const next = [...slot.children].find(el => Number(el.dataset.prio || 50) > prio);
+  if (next) slot.insertBefore(wrap, next); else slot.appendChild(wrap);
 };
-_wrap("/e/orders", view => { afterHead(view, closedRulesBox()); afterHead(view, savingsCard()); });
+_wrap("/e/orders", view => { afterHead(view, closedRulesBox(), 55); afterHead(view, savingsCard(), 60); });
 
 // ---------------------------------------------------------------- خط أكبر (لكبار السن)
 const BIG_KEY = "wb_bigtext";
-const applyBig = () => { let on_ = false; try { on_ = localStorage.getItem(BIG_KEY) === "1"; } catch (_) {} document.documentElement.style.zoom = on_ ? "1.15" : ""; return on_; };
+const applyBig = () => { let on_ = false; try { on_ = localStorage.getItem(BIG_KEY) === "1"; } catch (_) {} document.documentElement.style.zoom = ""; document.documentElement.style.fontSize = on_ ? "112%" : ""; return on_; };
 applyBig();
-on("bigText", () => { let v = false; try { v = localStorage.getItem(BIG_KEY) !== "1"; localStorage.setItem(BIG_KEY, v ? "1" : "0"); } catch (_) {} applyBig(); toast(v ? "تم تكبير الخط 👓" : "رجع الخط لحجمه العادي", "success"); Shell.rerender(); });
+on("bigText", () => { let v = false; try { v = localStorage.getItem(BIG_KEY) !== "1"; localStorage.setItem(BIG_KEY, v ? "1" : "0"); } catch (_) {} applyBig(); toast(v ? "تم تكبير الخط" : "رجع الخط لحجمه العادي", "success"); Shell.rerender(); });
 _wrap("/e/me", view => {
-  const btn = view.querySelector('[data-act="faq"]'); if (!btn) return;
+  const grp = view.querySelector("[data-me-app]") || view.querySelector('[data-act="faq"]')?.parentElement; if (!grp) return;
   let big = false; try { big = localStorage.getItem(BIG_KEY) === "1"; } catch (_) {}
-  btn.insertAdjacentHTML("beforebegin", `<button data-act="bigText" class="w-full flex items-center gap-3 px-4 py-3.5 text-right"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-[18px] font-bold">أ</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">خط أكبر</b><span class="text-[12px] text-slate-500">أسهل في القراءة</span></span><span class="w-11 h-6 rounded-full ${big ? "bg-emerald-500" : "bg-slate-200"} relative transition"><span class="absolute top-0.5 ${big ? "left-0.5" : "right-0.5"} w-5 h-5 rounded-full bg-white shadow"></span></span></button>`);
+  grp.insertAdjacentHTML("beforeend", `<button data-act="bigText" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-[18px] font-bold">أ</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">خط أكبر</b><span class="text-[12px] text-slate-500">أسهل في القراءة</span></span><span class="w-11 h-6 rounded-full ${big ? "bg-emerald-500" : "bg-slate-200"} relative transition"><span class="absolute top-0.5 ${big ? "left-0.5" : "right-0.5"} w-5 h-5 rounded-full bg-white shadow"></span></span></button>`);
 });
 
 // ---------------------------------------------------------------- كتب لم تصل بعد: ترحيل أو إنهاء الحجز على المتاح
@@ -139,7 +156,7 @@ function happyDialog(emoji, title, body, cta) {
   return UI.open(`<div class="text-center"><div class="text-[48px] leading-none">${emoji}</div><div class="font-display font-bold text-[19px] mt-2">${esc(title)}</div>
     <p class="text-[13.5px] text-slate-600 mt-2 leading-relaxed">${esc(body)}</p><button class="btn btn-primary w-full mt-4 !h-11" data-close>${esc(cta || "تمام 👌")}</button></div>`, { title: " " });
 }
-_wrap("/e/orders", view => afterHead(view, waitBox()));
+_wrap("/e/orders", view => afterHead(view, waitBox(), 15));
 
 // ---------------------------------------------------------------- الانتقال بين المراحل: الموظف في قلب الحدث
 /** ملخص حجز الموظف في مرحلة: محجوز/مُسلَّم/منتظر/مُرحَّل */
@@ -161,7 +178,7 @@ function newPhaseCard() {
   const s = phaseSummary(prev.Phase_ID), carriedHere = Emp.activeItems().filter(i => i.Carried_From_Item_ID).reduce((t, i) => t + n(i.Requested_Qty), 0); // الملغي بعد الترحيل لا يُحسب
   const line = [s.deliv ? `استلمت ${booksWord(s.deliv)}` : "", s.ready ? `${booksWord(s.ready)} جاهزة للاستلام` : "", s.wait ? `${booksWord(s.wait)} لسه موصلتش` : ""].filter(Boolean).join(" · ");
   return `<section class="card mb-4 overflow-hidden ring-2 ring-emerald-200"><div class="p-4" style="background:linear-gradient(135deg,#ecfdf5,#f5f3ff)">
-    <div class="text-[12px] font-bold text-emerald-700">🎉 مرحلة جديدة مفتوحة للحجز</div>
+    <div class="inline-flex items-center gap-1.5 text-[12px] font-bold text-emerald-700">${ic("sparkles", "!w-3.5 !h-3.5")} مرحلة جديدة مفتوحة للحجز</div>
     <div class="font-display font-bold text-[18px] text-slate-900 mt-0.5">${esc(ph.Phase_Name)}</div>
     <div class="text-[12.5px] text-slate-600 mt-1">الحجز لحد ${esc(day(ph.End_DateTime))} — تقدر تحجز كتب جديدة أو تكمّل اللي ناقصك.</div>
     ${carriedHere ? `<div class="mt-2 rounded-xl bg-white/80 ring-1 ring-emerald-200 px-3 py-2 text-[13px] text-emerald-800 font-semibold">${ic("arrow-left-right")} ${booksWord(carriedHere)} من المرحلة اللي فاتت اترحّلت لحجزك هنا بوقت حجزك.</div>` : ""}
@@ -169,7 +186,7 @@ function newPhaseCard() {
     <div class="grid grid-cols-2 gap-2 mt-3"><a href="#/e/books" class="btn btn-primary !h-11">${ic("plus")} احجز دلوقتي</a><button class="btn btn-outline !h-11" data-act="setPhase" data-id="${esc(prev.Phase_ID)}">${ic("history")} حجزي السابق</button></div>
   </div></section>`;
 }
-_wrap("/e/home", view => { const c = newPhaseCard(); if (!c) return; const h = view.firstElementChild; if (h) h.insertAdjacentHTML("afterend", c); else view.insertAdjacentHTML("afterbegin", c); });
+_wrap("/e/home", view => afterHead(view, newPhaseCard(), 20));
 /** وأنت في مرحلة قديمة والحجز مفتوح في مرحلة أحدث: شريط يرجّعك لها */
 function backToOpenBar() {
   const r = APP.emp, open = (r.phases || []).find(p => p.Booking_Open);
@@ -182,8 +199,8 @@ const _notifList2 = Notif.list;
 Notif.list = function () {
   const out = _notifList2.call(Notif);
   if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) {
-    (APP.emp.phases || []).filter(p => p.Booking_Open).forEach(p => out.unshift({ id: "open-" + p.Phase_ID, icon: "calendar-check", tone: "green", title: `فُتح الحجز: ${p.Phase_Name} 🎉`, body: `الحجز متاح لحد ${day(p.End_DateTime)}`, href: "#/e/books" }));
-    (APP.emp.phases || []).filter(p => !p.Booking_Open && st0(p) === "Scheduled").forEach(p => out.unshift({ id: "sched-" + p.Phase_ID, icon: "clock", tone: "blue", title: `الحجز يبدأ قريباً: ${p.Phase_Name} 🗓️`, body: `يفتح الحجز يوم ${day(p.Start_DateTime)} — جهّز بيانات أولادك وتصفّح الكتب الآن`, href: "#/e/books" }));
+    (APP.emp.phases || []).filter(p => p.Booking_Open).forEach(p => out.unshift({ id: "open-" + p.Phase_ID, icon: "calendar-check", tone: "green", title: `فُتح الحجز: ${p.Phase_Name}`, body: `الحجز متاح لحد ${day(p.End_DateTime)}`, href: "#/e/books" }));
+    (APP.emp.phases || []).filter(p => !p.Booking_Open && st0(p) === "Scheduled").forEach(p => out.unshift({ id: "sched-" + p.Phase_ID, icon: "clock", tone: "blue", title: `الحجز يبدأ قريباً: ${p.Phase_Name}`, body: `يفتح الحجز يوم ${day(p.Start_DateTime)} — جهّز بيانات أولادك وتصفّح الكتب الآن`, href: "#/e/books" }));
   }
   return out;
 };
@@ -195,17 +212,17 @@ function thanksCard() {
   const inv = Emp.invoice(), req = items.reduce((s, i) => s + n(i.Requested_Qty), 0), dl = items.reduce((s, i) => s + n(i.Delivered_Qty), 0);
   const allDelivered = req > 0 && dl >= req, paid = inv && n(inv.Net_Final_Invoice_Amount) > 0 && n(inv.Remaining_Balance) <= 0;
   let m = null;
-  if (allDelivered && paid) m = ["🏆", "خلّصت كل حاجة — شكراً من القلب!", "استلمت كل الكتب وسددت بالكامل. ربنا يوفّق ولادك في سنة مليانة نجاح 📚✨"];
-  else if (paid) m = ["💳", "شكراً على السداد الكامل!", "حسابك مقفول تماماً — ومفيش عليك ولا قرش 🎉"];
-  else if (allDelivered) m = ["📚", "شكراً لاستلامك كتبك!", "كل كتب أولادك وصلتك. بالتوفيق ليهم، ومتنساش متابعة الأقساط من «مدفوعاتي» 💜"];
+  if (allDelivered && paid) m = ["badge-check", "خلّصت كل حاجة — شكراً من القلب!", "استلمت كل الكتب وسددت بالكامل. ربنا يوفّق ولادك في سنة مليانة نجاح."];
+  else if (paid) m = ["circle-check", "شكراً على السداد الكامل!", "حسابك مقفول تماماً — ومفيش عليك ولا قرش."];
+  else if (allDelivered) m = ["book-open", "شكراً لاستلامك كتبك!", "كل كتب أولادك وصلتك. بالتوفيق ليهم، ومتنساش متابعة الأقساط من «مدفوعاتي»."];
   if (!m) return "";
-  return `<section class="card mb-4 overflow-hidden"><div class="p-4 flex items-center gap-3" style="background:linear-gradient(135deg,#fef9c3,#ede9fe)"><span class="text-[38px] leading-none">${m[0]}</span><div class="flex-1 min-w-0"><div class="font-display font-bold text-[16px] text-slate-900">${m[1]}</div><div class="text-[12.5px] text-slate-600 mt-0.5 leading-relaxed">${m[2]}</div></div></div></section>`;
+  return `<section class="card mb-4 overflow-hidden"><div class="p-4 flex items-center gap-3" style="background:linear-gradient(135deg,#fef9c3,#ede9fe)"><span class="w-11 h-11 rounded-2xl bg-white/80 text-brand-700 flex items-center justify-center shrink-0">${ic(m[0], "!w-6 !h-6")}</span><div class="flex-1 min-w-0"><div class="font-display font-bold text-[16px] text-slate-900">${m[1]}</div><div class="text-[12.5px] text-slate-600 mt-0.5 leading-relaxed">${m[2]}</div></div></div></section>`;
 }
-_wrap("/e/home", view => { const c = thanksCard(); if (!c) return; const h = view.firstElementChild; if (h) h.insertAdjacentHTML("afterend", c); else view.insertAdjacentHTML("afterbegin", c); });
+_wrap("/e/home", view => afterHead(view, thanksCard(), 25));
 
 // ---------------------------------------------------------------- إلغاء الطلب (قبل وبعد الإرسال) — بحسب مرحلة الطلب
 function cancelRequestOf() { const h = (APP.emp.myReservations || []).find(x => x.Phase_ID === APP.phaseId); try { return h && JSON.parse(h.Cancel_Request || "null"); } catch (_) { return null; } }
-/** بطاقة «إدارة طلبي»: ملخص + تعديل + إلغاء (في الرئيسية وحجوزاتي)، والحالة لو فيه طلب إلغاء معلّق/مرفوض */
+/** بطاقة «إدارة طلبي»: ملخص + تعديل + إلغاء (في حجوزاتي)، والحالة لو فيه طلب إلغاء معلّق/مرفوض */
 function cancelBox(where) {
   const ph = (APP.emp || {}).activePhase || {}, st = ph.Effective_Status || ph.Phase_Status;
   const items = Emp.phaseItems().filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward");
@@ -216,7 +233,7 @@ function cancelBox(where) {
   if (partialMsg && (!und || st === "Completed")) return where !== "home" ? partialMsg : "";
   if (!und || st === "Completed") return cr && cr.status === "Rejected" && where !== "home" ? `<div class="${wrap} text-[13px] text-slate-600">${ic("info")} المسؤول ما وافقش على الإلغاء${cr.note ? ": " + esc(cr.note) : ""}.</div>` : "";
   const direct = ph.Booking_Open || !ph.Po_Frozen;
-  const how = direct ? "الإلغاء فوري ومن غير أي التزام 👌" : st === "Delivering" ? "الإلغاء بموافقة المسؤول، واللي استلمته يتعامل كمرتجع." : "الكتب اتطلبت من المكتبة — الإلغاء بموافقة المسؤول.";
+  const how = direct ? "الإلغاء فوري ومن غير أي التزام" : st === "Delivering" ? "الإلغاء بموافقة المسؤول، واللي استلمته يتعامل كمرتجع." : "الكتب اتطلبت من المكتبة — الإلغاء بموافقة المسؤول.";
   const kids = new Set(items.map(i => i.Beneficiary || "")).size;
   return `<section class="${wrap}"><div class="flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">${ic("settings")}</span>
     <div class="flex-1 min-w-0"><div class="font-bold text-[14.5px] text-slate-900">إدارة طلبي</div><div class="text-[12px] text-slate-500">${booksWord(und)} لسه ما استلمتهاش${kids > 1 ? ` · لـ ${kids} أفراد` : ""}</div></div></div>
@@ -238,10 +255,9 @@ on("empCancel", async () => {
   const r = await call("EMP_CANCEL_REQUEST", { phaseId: APP.phaseId, reason: v.reason }, { block: true });
   if (!r.success) return toast(r.message, "danger");
   await reloadData();
-  r.immediate ? happyDialog("💜", "اتلغى طلبك", "ولا يهمك — شكراً إنك كنت معانا، والمبادرة مستنياك في أي وقت 🌷") : happyDialog("📨", "طلبك وصل للمسؤول", "هيراجعه ويبلغك — وطلبك فاضل زي ما هو لحد ما يتم الرد.");
+  r.immediate ? happyDialog("💜", "اتلغى طلبك", "ولا يهمك — شكراً إنك كنت معانا، والمبادرة مستنياك في أي وقت") : happyDialog("📨", "طلبك وصل للمسؤول", "هيراجعه ويبلغك — وطلبك فاضل زي ما هو لحد ما يتم الرد.");
 });
 _wrap("/e/orders", view => { const c = cancelBox("orders"); if (c) view.insertAdjacentHTML("beforeend", c); });
-_wrap("/e/home", view => { const c = cancelBox("home"); if (c) view.insertAdjacentHTML("beforeend", c); });
 
 // ---------------------------------------------------------------- إلغاء قبل التأكيد: يرجع السلة لآخر حجز محفوظ (أو يفرّغها)
 on("discardDraft", async () => {
@@ -376,7 +392,6 @@ Router.add("/e/pay", view => {
       <div class="text-[12px] text-slate-500 num mt-0.5">فاتورة ${fmt(inv.Net_Final_Invoice_Amount)} · مسدد ${fmt(inv.Total_Paid_Amount)}${invCr ? ` · <span class="text-emerald-700 font-semibold">رصيد لك ${fmt(invCr)}</span>` : ""}</div>
       ${planIsInst(inv) ? (its.length ? `<ol class="mt-1 divide-y divide-slate-100">${its.map(instRow).join("")}</ol>` : "") : `<div class="text-[12px] text-slate-500 mt-1">${ic("banknote", "inline -mt-0.5 !w-3.5 !h-3.5")} كاش — مرة واحدة${invRem ? " عند الاستلام" : ""}</div>`}</div>`; }).join("");
   view.innerHTML = `${UI.pageHead("مدفوعاتي", "حسابك في كل المراحل: الفواتير والأقساط والإيصالات")}
-  ${next && acc.netDue > 0.004 ? `<div class="mb-4 rounded-2xl bg-brand-50 ring-1 ring-brand-200 p-3.5 flex items-center gap-3">${ic("calendar-clock", "text-brand-700 text-xl")}<div class="flex-1 text-[13.5px]"><b>${planIsInst(invs.find(v => v.Emp_Inv_ID === next.Emp_Inv_ID)) ? "صافي القسط الجاي" : "الصافي المطلوب عند الاستلام"}:</b> <span class="num font-bold">${fmt(netNextDue)}</span> ج.م — <span class="num">${esc(day(next.Due_Date))}</span>${acc.lah > 0 ? `<div class="text-[11.5px] text-emerald-700 mt-0.5 num">بعد خصم رصيد لك ${fmt(acc.lah)} ج.م من أصل ${fmt(next.Remaining_Inst_Amount)} ج.م</div>` : ""}</div></div>` : ""}
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
     ${invs.length ? UI.kpi("إجمالي فواتيرك", money(net), { icon: "receipt", tone: "brand", foot: invs.length > 1 ? `${invs.length} مراحل` : "" }) : (() => { const c = saveCalc(r.myReservationItems || []); return UI.kpi("قيمة حجزك المتوقعة", money(c.eNet), { icon: "receipt", tone: "brand", foot: "الفاتورة بتصدر عند التوزيع" + (c.unpriced ? ` · ${booksWord(c.unpriced)} بدون سعر` : "") }); })()}
     ${UI.kpi("المسدد", money(paid), { icon: "circle-check", tone: "green", pct: net ? paid / net * 100 : 0 })}
@@ -395,13 +410,12 @@ Router.add("/e/pay", view => {
 });
 _wrap("/e/pay", view => { const b = backToOpenBar(); if (b) view.insertAdjacentHTML("afterbegin", b); });
 
-// ---------------------------------------------------------------- مدفوعاتي: بطاقات لكل ابن/قريب ولكل مرحلة
+// ---------------------------------------------------------------- مدفوعاتي: تحليل التوفير وتكلفة كل فرد (مطوي لتقليل التكدس)
 function payBreakdownHTML() {
-  const r = APP.emp, bm = Emp.bookMap(), phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id;
+  const r = APP.emp, bm = Emp.bookMap();
   const items = (r.myReservationItems || []).filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward");
   if (!items.length) return "";
-  const kidsArr = (r.employee && r.employee.kids) || [];
-  const who = {}, ph = {};
+  const who = {};
   let cover = 0, emp = 0;
   items.forEach(i => {
     const b = bm[i.Book_ID] || {}, ep = n(i.Unit_Emp_Price) || n(b.Emp_Selling_Price), cp = n(i.Unit_Cover_Price) || n(b.Cover_Price);
@@ -409,7 +423,6 @@ function payBreakdownHTML() {
     const pr = personOf(i, b), k = pr.key;
     const w = who[k] = who[k] || { books: 0, billed: 0, value: 0, cover: 0, delivered: 0, grade: pr.grade || b.Grade, label: pr.label, name: pr.name, emoji: pr.emoji, ord: pr.ord };
     w.books += booked; w.billed += billed * ep; w.value += booked * ep; w.cover += booked * cp; w.delivered += n(i.Delivered_Qty);
-    const p = ph[i.Phase_ID] = ph[i.Phase_ID] || { books: 0, value: 0 }; p.books += booked; p.value += booked * ep;
     cover += booked * cp; emp += booked * ep;
   });
 
@@ -421,9 +434,6 @@ function payBreakdownHTML() {
         <div class="rounded-xl bg-emerald-50 py-1.5"><div class="text-[10.5px] text-emerald-700">وفّرت</div><div class="num text-[14px] font-bold text-emerald-700">${fmt(Math.round(sv))}</div></div></div>
       <div class="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-brand-500 rounded-full" style="width:${pct}%"></div></div>
       <div class="flex justify-between text-[11px] text-slate-500 mt-1"><span>${pct}% من إجمالي حجزك</span><span>${w.delivered ? `استلم ${fmt(w.delivered)}` : "لسه ما استلمش"}</span></div></div>`; }).join("");
-  const phCards = Object.keys(ph).map(pid => { const inv = (r.myInvoices || []).find(x => x.Phase_ID === pid);
-    return `<div class="rounded-2xl bg-slate-50 p-3"><div class="text-[12px] text-slate-500 truncate">${esc(phName(pid))}</div><div class="font-bold num text-[17px] mt-0.5">${fmt(Math.round(inv ? n(inv.Net_Final_Invoice_Amount) : ph[pid].value))} <span class="text-[11px] font-normal text-slate-500">ج.م</span></div>
-      <div class="text-[11.5px] mt-0.5 ${inv ? (n(inv.Remaining_Balance) ? "text-rose-600" : "text-emerald-600") : "text-slate-500"}">${inv ? (n(inv.Remaining_Balance) ? `مسدد ${fmt(inv.Total_Paid_Amount)} · باقي ${fmt(inv.Remaining_Balance)}` : "مسددة بالكامل ✅") : `${booksWord(ph[pid].books)} · الفاتورة لسه ما صدرتش`}</div></div>`; }).join("");
   const kidsN = Object.keys(who).length, c = saveCalc(items), hasA = c.aBooks > 0, hasE = c.eBooks > 0 || c.unpriced > 0;
   const tile = (bg, dark, t, v, f) => `<div class="rounded-2xl p-3 ${dark ? "text-white" : "text-brand-950"}" style="background:${bg}"><div class="text-[11px] opacity-85">${t}</div><div class="font-bold num text-[18px]">${v}</div><div class="text-[10.5px] opacity-85">${f}</div></div>`;
   const pct = (sv, cv) => cv ? Math.round(sv / cv * 100) : 0;
@@ -432,13 +442,20 @@ function payBreakdownHTML() {
     : tile("linear-gradient(135deg,#10b981,#047857)", 1, "التوفير المتوقع", "≈ " + fmt(Math.round(c.eSave)), `${pct(c.eSave, c.eCover)}% من الغلاف`);
   const valT = tile("linear-gradient(135deg,#fde08a,#f9b224)", 0, hasA && !hasE ? "قيمة الكتب" : hasA ? "قيمة الكتب (فعلي + متوقع)" : "قيمة الكتب المتوقعة", fmt(Math.round(tot)), `<span class="line-through num">${fmt(Math.round(totCov))}</span>`);
   const avgT = tile("linear-gradient(135deg,#6a3aa0,#3b1d63)", 1, "متوسط الفرد", fmt(Math.round(tot / (kidsN || 1))), `${kidsN} ${kidsN > 2 ? "أفراد" : kidsN === 2 ? "فردين" : "فرد"}`);
-  return `<div class="grid grid-cols-3 gap-2 sm:gap-3 ${hasE ? "mb-2" : "mb-4"}">${saveT}${avgT}${valT}</div>
-    ${hasE ? `<div class="mb-4 rounded-2xl bg-amber-50 ring-1 ring-amber-100 text-amber-900 px-3.5 py-2.5 text-[12.5px] leading-relaxed flex gap-2">${ic("info", "mt-0.5 shrink-0")}<span>${hasA ? "فيه مرحلة لسه فاتورتها ما صدرتش — أرقامها تقديرية. " : "الأرقام دي تقديرية لحد ما الفاتورة تصدر عند التوزيع. "}${c.unpriced ? `<b>${booksWord(c.unpriced)}</b> لسه جاري تسعيرها ومش محسوبة.` : ""}</span></div>` : ""}
-    ${payMethodsHTML()}
-    ${UI.section(`${ic("users", "text-brand-600")} تكلفة كل فرد`, "قيمة كتب كل ابن أو قريب في كل المراحل", `${grpBtns(who)}<div class="grid gap-2 sm:grid-cols-2">${kidCards}</div>`)}
-    <div class="mt-4">${UI.section(`${ic("calendar-range", "text-brand-600")} مدفوعات كل مرحلة`, "", `<div class="grid grid-cols-2 gap-2">${phCards}</div>`)}</div><div class="h-4"></div>`;
+  return `<details class="card overflow-hidden mt-4">
+    <summary class="px-4 py-3.5 cursor-pointer flex items-center justify-between gap-2 font-bold text-[14.5px] text-slate-800 select-none">
+      <span class="flex items-center gap-2">${ic("chart-column", "text-brand-600")} تحليل التوفير وتكلفة كل فرد</span>
+      <span class="text-xs font-semibold text-brand-700">عرض التفاصيل</span>
+    </summary>
+    <div class="px-4 pb-4 pt-1 border-t border-slate-100">
+      <div class="grid grid-cols-3 gap-2 sm:gap-3 ${hasE ? "mb-2" : "mb-4"}">${saveT}${avgT}${valT}</div>
+      ${hasE ? `<div class="mb-4 rounded-2xl bg-amber-50 ring-1 ring-amber-100 text-amber-900 px-3.5 py-2.5 text-[12.5px] leading-relaxed flex gap-2">${ic("info", "mt-0.5 shrink-0")}<span>${hasA ? "فيه مرحلة لسه فاتورتها ما صدرتش — أرقامها تقديرية. " : "الأرقام دي تقديرية لحد ما الفاتورة تصدر عند التوزيع. "}${c.unpriced ? `<b>${booksWord(c.unpriced)}</b> لسه جاري تسعيرها ومش محسوبة.` : ""}</span></div>` : ""}
+      ${payMethodsHTML()}
+      ${UI.section(`${ic("users", "text-brand-600")} تكلفة كل فرد`, "قيمة كتب كل ابن أو قريب في كل المراحل", `${grpBtns(who)}<div class="grid gap-2 sm:grid-cols-2">${kidCards}</div>`)}
+    </div>
+  </details>`;
 }
-_wrap("/e/pay", view => { const h = payBreakdownHTML(); if (!h) return; const kpis = view.querySelector(".grid.grid-cols-2.lg\\:grid-cols-4"); if (kpis) kpis.insertAdjacentHTML("afterend", h); else view.insertAdjacentHTML("beforeend", h); });
+_wrap("/e/pay", view => { const h = payBreakdownHTML(); if (h) view.insertAdjacentHTML("beforeend", h); });
 
 /** تحليل السداد حسب الوسيلة + عدد الإيصالات + آخر سداد + متوسط الدفعة */
 function payMethodsHTML() {
@@ -649,20 +666,8 @@ on("payNow", async () => {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); };
 });
 
-// ================================================================ نزّل التطبيق على الشاشة الرئيسية
-let _installEvt = null;
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); _installEvt = e; });
+// ================================================================ نزّل التطبيق (المعالج الموحّد في app.js والزر في «حسابي»)
 const isStandalone = () => (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
-on("installApp", async () => {
-  if (Shell._userSheet) { Shell._userSheet.close(); Shell._userSheet = null; }
-  if (_installEvt) { _installEvt.prompt(); const c = await _installEvt.userChoice; _installEvt = null; if (c && c.outcome === "accepted") toast("اتنزل التطبيق 🎉 هتلاقيه على الشاشة الرئيسية", "success"); return; }
-  UI.open(isIOS() ? `<ol class="list-decimal pr-5 space-y-2 text-[14px]"><li>افتح الموقع من <b>Safari</b>.</li><li>اضغط زر المشاركة <b>⬆️</b> تحت.</li><li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b>.</li></ol>`
-    : `<ol class="list-decimal pr-5 space-y-2 text-[14px]"><li>افتح الموقع من <b>Chrome</b>.</li><li>اضغط النقط التلاتة <b>⋮</b> فوق.</li><li>اختار <b>«تثبيت التطبيق»</b> أو «إضافة إلى الشاشة الرئيسية».</li></ol>`, { title: "نزّل التطبيق على موبايلك" });
-});
-const installCard = () => isStandalone() ? "" : `<section class="card p-3.5 mb-4 flex items-center gap-3"><span class="text-[26px]">📲</span><div class="flex-1 text-[13px]"><b>نزّل التطبيق على موبايلك</b><div class="text-slate-500 text-[12px]">يفتح أسرع ويشتغل حتى لو النت فاصل.</div></div><button class="btn btn-primary btn-sm" data-act="installApp">نزّله</button></section>`;
-_wrap("/e/me", view => afterHead(view, installCard()));
-_wrap("/e/home", view => { let hide = false; try { hide = localStorage.getItem("wb_inst_hide") === "1"; } catch (_) {} if (!hide) view.insertAdjacentHTML("beforeend", installCard().replace("</section>", `<button class="icon-btn w-8 h-8" data-act="installHide" aria-label="إخفاء">✕</button></section>`)); });
-on("installHide", () => { try { localStorage.setItem("wb_inst_hide", "1"); } catch (_) {} Shell.rerender(); });
 
 // ================================================================ تقييم بعد الاستلام
 function feedbackCard() {
@@ -673,19 +678,19 @@ function feedbackCard() {
   const dl = its.reduce((a, i) => a + n(i.Delivered_Qty), 0), pend = its.reduce((a, i) => a + Math.max(0, n(i.Allocated_Qty) - n(i.Delivered_Qty)), 0);
   if (!dl || pend) return "";
   const phName = ((r.activePhase || {}).Phase_Name) || "المرحلة دي";
-  return `<section class="card p-4 mb-4 ring-1 ring-amber-200 bg-amber-50/40"><b class="text-[14.5px]">استلمت كتب ${esc(phName)} — قيّم المرحلة دي 🙏</b><div class="text-[12.5px] text-slate-600 mt-0.5">رأيك بيساعد النقابة تحسّن المبادرة السنة الجاية.</div>
+  return `<section class="card p-4 mb-4 ring-1 ring-amber-200 bg-amber-50/40"><b class="text-[14.5px]">استلمت كتب ${esc(phName)} — قيّم المرحلة دي</b><div class="text-[12.5px] text-slate-600 mt-0.5">رأيك بيساعد النقابة تحسّن المبادرة السنة الجاية.</div>
     <div class="flex justify-center gap-1.5 mt-3" dir="ltr">${[1, 2, 3, 4, 5].map(s => `<button class="text-[30px] leading-none hover:scale-110 transition" data-act="rate" data-id="${esc(h.Res_ID)}|${s}" aria-label="${s} نجوم">⭐</button>`).join("")}</div></section>`;
 }
 on("rate", async v => {
   const [resId, stars] = v.split("|");
-  const f = await UI.form({ title: "⭐".repeat(+stars), sub: +stars >= 4 ? "مبسوطين إنك مبسوط 💜" : "آسفين — قولنا إيه اللي ممكن نحسّنه", fields: [{ name: "note", label: "عندك اقتراح أو ملاحظة؟ (اختياري)", type: "textarea" }], ok: "إرسال" });
+  const f = await UI.form({ title: "⭐".repeat(+stars), sub: +stars >= 4 ? "مبسوطين إنك مبسوط" : "آسفين — قولنا إيه اللي ممكن نحسّنه", fields: [{ name: "note", label: "عندك اقتراح أو ملاحظة؟ (اختياري)", type: "textarea" }], ok: "إرسال" });
   if (!f) return;
   const r = await call("EMP_FEEDBACK", { resId, stars: +stars, note: f.note }, { block: true });
   if (!r.success) return toast(r.message, "danger");
   await reloadData(); happyDialog("💜", "شكراً على رأيك", "وصل للمسؤولين، وهيتاخد في الاعتبار.");
 });
-_wrap("/e/home", view => afterHead(view, feedbackCard()));
-_wrap("/e/orders", view => afterHead(view, feedbackCard()));
+_wrap("/e/home", view => afterHead(view, feedbackCard(), 45));
+_wrap("/e/orders", view => afterHead(view, feedbackCard(), 45));
 
 // خطوات المعالج لمسار الحجز (funnel)
 _wrap("/e/wiz", () => { try { const st = WZ.step; Track.send(st === "review" ? "review" : st === "pay" ? "pay" : "wiz"); } catch (_) {} });
@@ -694,25 +699,25 @@ _wrap("/e/wiz", () => { try { const st = WZ.step; Track.send(st === "review" ? "
 function trackAskCard() {
   const ks = myKids(), miss = ks.map((k, i) => ({ k, i })).filter(x => gradeTracks(x.k.grade).length && !x.k.track);
   if (!miss.length) return "";
-  return `<section class="card p-4 mb-4 ring-1 ring-sky-200 bg-sky-50/50 flex items-center gap-3"><span class="text-[28px]">🎓</span><div class="flex-1 min-w-0"><b class="text-slate-900 text-[14.5px]">حدد شعبة ${miss.map(x => esc(kidName(x.k, x.i))).join(" و")}</b><div class="text-[12.5px] text-slate-600">علمي ولا أدبي ولا بكالوريا؟ عشان نعرضله كتب شعبته بس + الكتب المشتركة.</div></div><button class="btn btn-primary btn-sm" data-act="kidsEdit">حدّد</button></section>`;
+  return `<section class="card p-4 mb-4 ring-1 ring-sky-200 bg-sky-50/50 flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">${ic("graduation-cap", "!w-5 !h-5")}</span><div class="flex-1 min-w-0"><b class="text-slate-900 text-[14.5px]">حدد شعبة ${miss.map(x => esc(kidName(x.k, x.i))).join(" و")}</b><div class="text-[12.5px] text-slate-600">علمي ولا أدبي ولا بكالوريا؟ عشان نعرضله كتب شعبته بس + الكتب المشتركة.</div></div><button class="btn btn-primary btn-sm" data-act="kidsEdit">حدّد</button></section>`;
 }
-_wrap("/e/home", view => afterHead(view, trackAskCard()));
-_wrap("/e/wiz", view => { if (WZ.step === "family") afterHead(view, trackAskCard()); });
+_wrap("/e/home", view => afterHead(view, trackAskCard(), 40));
+_wrap("/e/wiz", view => { if (WZ.step === "family") afterHead(view, trackAskCard(), 20); });
 
-// ================================================================ حسابي: ليك / عليك + صافي الحساب
+// ================================================================ حسابي: ليك / عليك + صافي الحساب (يظهر أسفل العنوان عند وجود مقاصة رصيد مع فواتير)
 _wrap("/e/pay", view => {
   const r = APP.emp || {}, invs = r.myInvoices || []; if (!invs.length) return;
   const acc = typeof empNetAccount === "function" ? empNetAccount() : { alayh: invs.reduce((x, i) => x + n(i.Remaining_Balance), 0), lah: invs.reduce((x, i) => x + n(i.Credit_Balance), 0), net: 0, netDue: 0, netCredit: 0 };
   const alayh = acc.alayh, lah = acc.lah, net = acc.net;
-  const st = net > 0.004 ? ["عليك", "rose", `صافي المتبقي عليك <b class="num">${fmt(net)}</b> ج.م`] : net < -0.004 ? ["ليك", "emerald", `صافي رصيدك <b class="num">${fmt(-net)}</b> ج.م`] : ["متزن", "emerald", "حسابك متزن — مفيش عليك ولا ليك 👌"];
-  const hint = lah > 0 && alayh > 0 ? `<p class="text-[12px] text-slate-600 mt-2.5">${ic("info", "inline -mt-0.5 text-brand-600")} تم خصم رصيدك السابق (<b class="num">${fmt(lah)}</b> ج.م) من الفاتورة (<b class="num">${fmt(alayh)}</b> ج.م) — ${net > 0.004 ? `الصافي المطلوب سداده هو <b class="num text-rose-700">${fmt(net)}</b> ج.م فقط.` : net < -0.004 ? `الفاتورة مغطاة بالكامل ويتبقى لك رصيد <b class="num text-emerald-700">${fmt(-net)}</b> ج.م.` : "الفاتورة مغطاة بالكامل من رصيدك."}</p>`
-    : lah > 0 ? `<p class="text-[12px] text-slate-600 mt-2.5">${ic("info", "inline -mt-0.5 text-emerald-600")} رصيدك محفوظ: يتخصم تلقائياً من فاتورتك الجاية، أو تطلب استرداده.</p>` : "";
-  view.insertAdjacentHTML("afterbegin", `<section class="card p-4 mb-4 ring-1 ring-${st[1]}-200"><div class="flex flex-wrap items-center justify-between gap-2"><b class="text-[15px] text-slate-900">${ic("scale", "inline -mt-0.5 text-brand-600")} صافي حسابك</b><span class="text-[13px] text-${st[1]}-700">${st[2]}</span></div>
+  if (!(lah > 0.004 && alayh > 0.004)) return;
+  const st = net > 0.004 ? ["عليك", "rose", `صافي المتبقي عليك <b class="num">${fmt(net)}</b> ج.م`] : net < -0.004 ? ["ليك", "emerald", `صافي رصيدك <b class="num">${fmt(-net)}</b> ج.م`] : ["متزن", "emerald", "حسابك متزن — مفيش عليك ولا ليك"];
+  const hint = `<p class="text-[12px] text-slate-600 mt-2.5">${ic("info", "inline -mt-0.5 text-brand-600")} تم خصم رصيدك السابق (<b class="num">${fmt(lah)}</b> ج.م) من الفاتورة (<b class="num">${fmt(alayh)}</b> ج.م) — ${net > 0.004 ? `الصافي المطلوب سداده هو <b class="num text-rose-700">${fmt(net)}</b> ج.م فقط.` : net < -0.004 ? `الفاتورة مغطاة بالكامل ويتبقى لك رصيد <b class="num text-emerald-700">${fmt(-net)}</b> ج.م.` : "الفاتورة مغطاة بالكامل من رصيدك."}</p>`;
+  afterHead(view, `<section class="card p-4 mb-4 ring-1 ring-${st[1]}-200"><div class="flex flex-wrap items-center justify-between gap-2"><b class="text-[15px] text-slate-900">${ic("scale", "inline -mt-0.5 text-brand-600")} صافي حسابك</b><span class="text-[13px] text-${st[1]}-700">${st[2]}</span></div>
     <div class="grid grid-cols-3 gap-2 mt-3 text-center">
       <div class="rounded-xl bg-rose-50 p-2.5"><div class="text-[11.5px] text-rose-700">عليك (فواتير)</div><b class="num text-[16px] text-rose-700">${fmt(alayh)}</b></div>
       <div class="rounded-xl bg-emerald-50 p-2.5"><div class="text-[11.5px] text-emerald-700">لك (رصيد)</div><b class="num text-[16px] text-emerald-700">${fmt(lah)}</b></div>
       <div class="rounded-xl bg-slate-100 ring-1 ring-${st[1]}-200 p-2.5"><div class="text-[11.5px] text-slate-600">الصافي (${st[0]})</div><b class="num text-[16px] text-${st[1]}-700">${fmt(Math.abs(net))}</b></div>
-    </div>${hint}</section>`);
+    </div>${hint}</section>`, 15);
 });
 on("printLeftoverE", () => {
   const r = APP.emp || {}, bm = Emp.bookMap(), invPh = new Set((r.myInvoices || []).map(i => i.Phase_ID));
@@ -821,18 +826,13 @@ function cartAlerts() {
     if (lim && deferred + other > lim) out.push(["rose", "triangle-alert", `المؤجل (<b class="num">${fmt(deferred)}</b>${other ? ` + <b class="num">${fmt(other)}</b> عليك من مراحل سابقة` : ""}) أكبر من حد التقسيط المسموح <b class="num">${fmt(lim)}</b> ج.م — زوّد المقدم أو قلّل الكتب أو ادفع نقداً.`]); }
   return out;
 }
-function cartPaySummary() {
-  if (typeof priceMasked === "function" && priceMasked()) return "";
-  const t = Emp.totals(), p = APP.plan || {}; if (!t.count || !t.net) return "";
-  if (p.method !== "INSTALLMENT") return `<div class="rounded-2xl bg-brand-50 ring-1 ring-brand-100 p-3 mt-3 text-[13px] text-brand-900">${ic("wallet", "inline -mt-0.5")} هتدفع <b class="num">${fmt(t.net)}</b> ج.م ${p.method === "CASH" ? "نقداً عند الاستلام" : "تحويل"} — ووفّرت <b class="num">${fmt(t.cover - t.net)}</b> ج.م.</div>`;
-  const pc = Emp.planCalc(t.net), d = new Date(); d.setMonth(d.getMonth() + 1);
-  return `<div class="rounded-2xl bg-brand-50 ring-1 ring-brand-100 p-3 mt-3 text-[13px] text-brand-900 leading-relaxed">${ic("calendar-check", "inline -mt-0.5")} المقدم <b class="num">${fmt(pc.down)}</b> ج.م، وبعده <b class="num">${pc.cnt}</b> ${pc.cnt === 1 ? "قسط" : "أقساط"} كل شهر <b class="num">${fmt(pc.per)}</b> ج.م — أول قسط تقريباً <b class="num">${d.toISOString().slice(0, 10)}</b> (التاريخ النهائي يتحدد مع الفاتورة).</div>`;
-}
+function cartPaySummary() { return ""; }
 if (typeof cartHTML === "function") { const _cartHTML1 = cartHTML; cartHTML = function () {
   const html = _cartHTML1(); if (cartPostDelivery() || Emp._noList || !Emp.open()) return html;
   const al = cartAlerts(), box = al.length ? `<div class="space-y-1.5 mb-3">${al.map(a => `<div class="rounded-xl bg-${a[0]}-50 ring-1 ring-${a[0]}-100 text-${a[0]}-800 px-3 py-2 text-[12.5px] flex gap-2">${ic(a[1], "shrink-0 mt-0.5")}<span>${a[2]}</span></div>`).join("")}</div>` : "";
-  const sum = cartPaySummary(), btn = '<button data-act="submitRes"';
-  return box + (sum && html.includes(btn) ? html.replace(btn, sum + btn) : html); // ملخص الدفع في خطوة التأكيد فقط
+  if (!box) return html;
+  const olEnd = html.indexOf("</ol>");
+  return olEnd > 0 ? html.slice(0, olEnd + 5) + box + html.slice(olEnd + 5) : box + html;
 }; }
 
 // مسودة السلة على الخادم: تُحفظ بعد كل تعديل (بعد 5 ثوانٍ من آخر تغيير) وتُستعاد من أي جهاز
@@ -850,7 +850,7 @@ function draftRestore() {
   if ((!sTs || !dTs) && savedAt && String(d.at).replace("T", " ").slice(0, 19) <= savedAt.replace("T", " ").slice(0, 19)) return;
   const cur = JSON.stringify(APP.cart), nx = JSON.stringify(d.cart); if (cur === nx || !Object.keys(d.cart).length) return;
   APP.cart = Object.assign({}, d.cart); Emp.dirty = true; _draftLast = nx;
-  toast("رجّعنا سلتك اللي ما اتأكدتش (من آخر جهاز) — راجعها وأكّد 👌", "info"); if (typeof refreshCartViews === "function") refreshCartViews();
+  toast("رجّعنا سلتك اللي ما اتأكدتش (من آخر جهاز) — راجعها وأكّد", "info"); if (typeof refreshCartViews === "function") refreshCartViews();
 }
 _wrap("/e/home", () => setTimeout(draftRestore, 50));
 _wrap("/e/books", () => setTimeout(draftRestore, 50));
@@ -860,21 +860,22 @@ if (ACTIONS.submitRes) { const _sr0 = ACTIONS.submitRes; on("submitRes", async (
 // تذكير قبل قفل الحجز: سلة ما اتأكدتش والحجز بيقفل خلال يومين
 _wrap("/e/home", view => {
   const dl = Emp.daysLeft(); if (!Emp.open() || !Emp.dirty || dl === null || dl > 2) return;
-  afterHead(view, `<section class="card p-4 mb-3 ring-2 ring-rose-200 bg-rose-50/50 flex items-center gap-3"><span class="text-[28px]">⏰</span><div class="flex-1"><b class="text-[14.5px] text-rose-800">عندك كتب في السلة لسه ما أكدتهاش</b><div class="text-[12.5px] text-slate-600">الحجز بيقفل ${dl <= 0 ? "النهارده" : dl === 1 ? "بكرة" : "بعد يومين"} — أكّد قبلها عشان وقت حجزك يتحسب.</div></div><button class="btn btn-primary btn-sm" data-act="openCart">أكّد</button></section>`);
+  afterHead(view, `<section class="card p-4 mb-3 ring-2 ring-rose-200 bg-rose-50/50 flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">${ic("clock", "!w-5 !h-5")}</span><div class="flex-1"><b class="text-[14.5px] text-rose-800">عندك كتب في السلة لسه ما أكدتهاش</b><div class="text-[12.5px] text-slate-600">الحجز بيقفل ${dl <= 0 ? "النهارده" : dl === 1 ? "بكرة" : "بعد يومين"} — أكّد قبلها عشان وقت حجزك يتحسب.</div></div><button class="btn btn-primary btn-sm" data-act="openCart">أكّد</button></section>`, 10);
 });
 
 // ================================================================ مرحلة مقفولة ومكانش ليه فيها حجز (وصلها من رابط/إشعار قديم): رسالة لطيفة بدل صفحة فاضية
 function noBookingPhaseCard() {
   const r = APP.emp || {}, ph = r.activePhase; if (!ph || Emp.open() || st0(ph) === "Scheduled") return "";
   if ((r.myReservationItems || []).some(i => i.Phase_ID === ph.Phase_ID) || (r.myInvoices || []).some(i => i.Phase_ID === ph.Phase_ID)) return "";
-  const open = (r.phases || []).find(p => p.Booking_Open), mine = Shell.empPhases(r).filter(p => p.Phase_ID !== ph.Phase_ID).pop();
-  const go = open ? `<button class="btn btn-primary btn-sm" data-act="setPhase" data-id="${esc(open.Phase_ID)}">${ic("sparkles")} الحجز مفتوح في «${esc(open.Phase_Name)}»</button>`
-    : mine ? `<button class="btn btn-outline btn-sm" data-act="setPhase" data-id="${esc(mine.Phase_ID)}">${ic("package-check")} حجزك في «${esc(mine.Phase_Name)}»</button>` : "";
-  return `<section class="card p-4 mb-4 ring-1 ring-slate-200"><div class="flex items-start gap-3"><span class="text-[26px]">📘</span><div class="flex-1 min-w-0">
+  const open = (r.phases || []).find(p => p.Booking_Open);
+  if (open && open.Phase_ID !== APP.phaseId) return ""; // backToOpenBar يعرض تنبيه المرحلة المفتوحة بالفعل
+  const mine = Shell.empPhases(r).filter(p => p.Phase_ID !== ph.Phase_ID).pop();
+  const go = mine ? `<button class="btn btn-outline btn-sm" data-act="setPhase" data-id="${esc(mine.Phase_ID)}">${ic("package-check")} حجزك في «${esc(mine.Phase_Name)}»</button>` : "";
+  return `<section class="card p-4 mb-4 ring-1 ring-slate-200"><div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">${ic("info", "!w-5 !h-5")}</span><div class="flex-1 min-w-0">
     <b class="text-[14.5px] text-slate-900">«${esc(ph.Phase_Name)}» اتقفلت ومكانش ليك فيها حجز</b>
-    <div class="text-[12.5px] text-slate-600 mt-0.5">${open ? "مفيش مشكلة — تقدر تحجز دلوقتي في المرحلة المفتوحة." : "أول ما تفتح مرحلة جديدة هيوصلك إشعار في الجرس."}</div>${go ? `<div class="mt-2.5">${go}</div>` : ""}</div></div></section>`;
+    <div class="text-[12.5px] text-slate-600 mt-0.5">أول ما تفتح مرحلة جديدة هيوصلك إشعار في الجرس.</div>${go ? `<div class="mt-2.5">${go}</div>` : ""}</div></div></section>`;
 }
-["/e/home", "/e/orders", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, noBookingPhaseCard())));
+["/e/home", "/e/orders", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, noBookingPhaseCard(), 30)));
 
 // ================================================================ «زي اللي فات بضغطة»: نفس الناشرين والمواد لصف كل ابن الحالي
 /** اقتراحات لكل فرد من حجوزاته السابقة (السنة اللي فاتت بصفها السابق، أو ترم سابق بنفس الصف) */
@@ -897,7 +898,7 @@ function repeatSuggestions() {
 }
 function repeatCard() {
   const sg = repeatSuggestions(); if (!sg.length) return "";
-  return `<section class="card p-4 mb-4 ring-1 ring-gold-200 bg-gold-50/40"><div class="flex items-center gap-2 mb-2"><span class="text-[24px]">🔁</span><div class="flex-1"><b class="text-[15px] text-slate-900">احجز زي اللي فات بضغطة</b><div class="text-[12px] text-slate-600">نفس الناشرين والمواد اللي اخترتها قبل كده — لصف كل واحد دلوقتي</div></div></div>
+  return `<section class="card p-4 mb-4 ring-1 ring-gold-200 bg-gold-50/40"><div class="flex items-center gap-2 mb-2"><span class="w-9 h-9 rounded-xl bg-gold-100 text-gold-700 flex items-center justify-center shrink-0">${ic("history", "!w-5 !h-5")}</span><div class="flex-1"><b class="text-[15px] text-slate-900">احجز زي اللي فات بضغطة</b><div class="text-[12px] text-slate-600">نفس الناشرين والمواد اللي اخترتها قبل كده — لصف كل واحد دلوقتي</div></div></div>
     <ul class="space-y-2">${sg.map(x => `<li class="rounded-2xl bg-white ring-1 ring-slate-200 p-3"><div class="flex items-center gap-2"><span class="text-[20px]">${kidEmoji(x.k)}</span><div class="flex-1 min-w-0"><b class="text-[13.5px]">${esc(kidName(x.k, x.ix))}</b> <span class="text-[12px] text-slate-500">· ${esc(Doc.shortGrade(x.k.grade))}${x.fromLastYear ? " · من السنة اللي فاتت" : ""}</span>
         <div class="text-[11.5px] text-slate-500 truncate">${x.picks.map(b => esc(b.Publisher + " " + b.Subject)).join("، ")}</div></div>
         <button class="btn btn-primary btn-sm shrink-0" data-act="repeatAdd" data-id="${x.ix}">${ic("plus")} ضيف ${x.picks.length}</button></div></li>`).join("")}</ul>
@@ -906,8 +907,8 @@ function repeatCard() {
 on("repeatAdd", v => { const x = repeatSuggestions().find(s => s.ix === +v); if (!x) return;
   x.picks.forEach(b => { const key = ck(b.Book_ID, x.ben); APP.cart[key] = Math.max(APP.cart[key] || 0, 1); });
   Emp.dirty = true; if (x.ben && !Emp.bens.includes(x.ben)) Emp.bens.push(x.ben);
-  toast(`اتضاف ${x.picks.length} ${x.picks.length > 2 ? "كتب" : "كتاب"} لـ ${kidName(x.k, x.ix)} 🎉 — راجع السلة وأكّد`, "success"); refreshCartViews(); Router.render(); });
-["/e/home", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, repeatCard())));
+  toast(`اتضاف ${x.picks.length} ${x.picks.length > 2 ? "كتب" : "كتاب"} لـ ${kidName(x.k, x.ix)} — راجع السلة وأكّد`, "success"); refreshCartViews(); Router.render(); });
+_wrap("/e/books", view => afterHead(view, repeatCard(), 35));
 
 // ================================================================ ميزانيتان اختياريتان: للأسرة (ولادك) وللأقارب — تنبيه لكل واحدة في السلة
 const BUDGET_KEY = g => "wb_budget_" + (g === "rel" ? "rel_" : "") + ((APP.user && APP.user.empId) || "");
@@ -920,19 +921,21 @@ on("setBudget", async () => {
     fields: [{ name: "fam", label: "ميزانية الأسرة — ولادك (ج.م)", type: "number", value: budgetGet("fam") || "", min: 0 }].concat(hasRel ? [{ name: "rel", label: "ميزانية الأقارب (ج.م)", type: "number", value: budgetGet("rel") || "", min: 0 }] : []), ok: "حفظ" });
   if (!v) return;
   ["fam", "rel"].forEach(g => { if (g === "rel" && !hasRel) return; try { n(v[g]) > 0 ? localStorage.setItem(BUDGET_KEY(g), String(n(v[g]))) : localStorage.removeItem(BUDGET_KEY(g)); } catch (_) {} });
-  toast(n(v.fam) > 0 || n(v.rel) > 0 ? "اتحفظت الميزانية 👌" : "اتشالت الميزانية", "success"); refreshCartViews();
+  toast(n(v.fam) > 0 || n(v.rel) > 0 ? "اتحفظت الميزانية" : "اتشالت الميزانية", "success"); refreshCartViews();
 });
-function budgetBar(g, label, emoji, spent) {
+function budgetBar(g, label, icn, spent) {
   const bud = budgetGet(g); if (!bud) return "";
   const pct = Math.min(100, Math.round(spent / bud * 100)), over = spent > bud;
-  return `<div class="rounded-2xl ${over ? "bg-rose-50 ring-rose-200" : "bg-emerald-50 ring-emerald-100"} ring-1 p-3 mb-2"><div class="flex items-center justify-between gap-2 text-[12.5px]"><span class="${over ? "text-rose-800" : "text-emerald-800"} font-semibold">${emoji} ${label}: ${over ? `عديتها بـ <b class="num">${fmt(spent - bud)}</b> ج.م` : `فاضل <b class="num">${fmt(bud - spent)}</b> ج.م`}</span><button class="text-brand-700 font-semibold shrink-0" data-act="setBudget">تعديل</button></div>
+  return `<div class="rounded-2xl ${over ? "bg-rose-50 ring-rose-200" : "bg-emerald-50 ring-emerald-100"} ring-1 p-3 mb-2"><div class="flex items-center justify-between gap-2 text-[12.5px]"><span class="${over ? "text-rose-800" : "text-emerald-800"} font-semibold inline-flex items-center gap-1.5">${ic(icn, "!w-4 !h-4")} ${label}: ${over ? `عديتها بـ <b class="num">${fmt(spent - bud)}</b> ج.م` : `فاضل <b class="num">${fmt(bud - spent)}</b> ج.م`}</span><button class="text-brand-700 font-semibold shrink-0" data-act="setBudget">تعديل</button></div>
     <div class="mt-2 h-2 rounded-full bg-white overflow-hidden"><div class="h-full rounded-full ${over ? "bg-rose-500" : pct > 85 ? "bg-amber-500" : "bg-emerald-500"}" style="width:${pct}%"></div></div><div class="text-[11px] text-slate-500 mt-1 num">${fmt(spent)} من ${fmt(bud)} ج.م</div></div>`;
 }
 if (typeof cartHTML === "function") { const _cartHTML2 = cartHTML; cartHTML = function () {
   const html = _cartHTML2(); if (priceMasked() || cartPostDelivery() || Emp._noList || !Emp.open() || (Emp.cartStep && Emp.cartStep !== "list")) return html;
-  const sp = budgetSpent(), bars = budgetBar("fam", "ميزانية الأسرة", "👨‍👩‍👧", sp.fam) + budgetBar("rel", "ميزانية الأقارب", "🧒", sp.rel);
-  const hasRel = Object.keys(APP.cart || {}).some(k => bn(k)), missing = !budgetGet("fam") && !budgetGet("rel"); // مفيش ميزانية خالص ← رابط صغير بس
-  return (bars ? `<div class="mb-1">${bars}</div>` : "") + html + (missing ? `<button class="w-full text-center text-[12px] text-slate-500 hover:text-brand-700 font-semibold mt-3" data-act="setBudget">${ic("piggy-bank", "inline -mt-0.5")} ${hasRel ? "حط ميزانية لأولادك وللأقارب (اختياري)" : "حط ميزانية لأولادك (اختياري)"}</button>` : (bars ? `<button class="w-full text-center text-[11.5px] text-slate-400 hover:text-brand-700 mt-2" data-act="setBudget">${ic("pencil", "inline -mt-0.5 !w-3 !h-3")} تعديل الميزانية</button>` : ""));
+  const sp = budgetSpent(), bars = budgetBar("fam", "ميزانية الأسرة", "users", sp.fam) + budgetBar("rel", "ميزانية الأقارب", "users", sp.rel);
+  const hasRel = Object.keys(APP.cart || {}).some(k => bn(k)), missing = !budgetGet("fam") && !budgetGet("rel");
+  const olEnd = html.indexOf("</ol>");
+  const withBars = bars ? (olEnd > 0 ? html.slice(0, olEnd + 5) + `<div class="mb-2">${bars}</div>` + html.slice(olEnd + 5) : `<div class="mb-2">${bars}</div>` + html) : html;
+  return withBars + (missing ? `<button class="w-full text-center text-[12px] text-slate-500 hover:text-brand-700 font-semibold mt-3" data-act="setBudget">${ic("piggy-bank", "inline -mt-0.5")} ${hasRel ? "حط ميزانية لأولادك وللأقارب (اختياري)" : "حط ميزانية لأولادك (اختياري)"}</button>` : "");
 }; }
 
 // ================================================================ المرحلة الأولى: قائمة الرغبات المسبقة + محاكي الميزانية والأقساط + بطاقة التوفير التراكمي
@@ -960,7 +963,7 @@ function wlPersist() {
 on("wlToggle", bid => {
   const wl = wlMap();
   if (wl[bid]) { delete wl[bid]; toast("تمت الإزالة من قائمتك", "info"); }
-  else { wl[bid] = 1; toast("⭐ أُضيف الكتاب لقائمتك للمرحلة القادمة", "success"); }
+  else { wl[bid] = 1; toast("أُضيف الكتاب لقائمتك للمرحلة القادمة", "success"); }
   wlPersist();
   if (typeof renderBookGrid === "function" && $("#bookGrid")) renderBookGrid();
   if ($("#wlCardSlot")) $("#wlCardSlot").outerHTML = wishlistCard() || `<div id="wlCardSlot"></div>`;
@@ -972,7 +975,7 @@ on("wlSaveBag", () => {
   sel.forEach(r => Object.keys(r.sel || {}).forEach(id => { wl[id] = Math.max(wl[id] || 0, r.sel[id]); added++; }));
   wlPersist();
   if (typeof BAG !== "undefined" && BAG.m) { BAG.m.close(); BAG.m = null; }
-  toast(`⭐ تم حفظ ${booksWord(added)} من الشنطة في قائمتك للمرحلة القادمة`, "success");
+  toast(`تم حفظ ${booksWord(added)} من الشنطة في قائمتك للمرحلة القادمة`, "success");
   Router.render();
 });
 on("wlAddBundle", pub => {
@@ -981,7 +984,7 @@ on("wlAddBundle", pub => {
   const wl = wlMap();
   bs.forEach(b => { wl[b.Book_ID] = Math.max(wl[b.Book_ID] || 0, 1); });
   wlPersist();
-  toast(`⭐ أُضيفت سلسلة ${pub} (${booksWord(bs.length)}) لقائمتك للمرحلة القادمة`, "success");
+  toast(`أُضيفت سلسلة ${pub} (${booksWord(bs.length)}) لقائمتك للمرحلة القادمة`, "success");
   Router.render();
 });
 on("wlRemove", bid => {
@@ -1000,13 +1003,21 @@ on("wlClear", async () => {
 on("wlToCart", async () => {
   if (!Emp.open()) return toast("الحجز مغلق حالياً — ستتحول قائمتك تلقائياً فور فتح المرحلة", "info");
   const st = wlStats(); if (!st.count) return toast("قائمتك فارغة", "info");
+  const ks = myKids();
   let added = 0;
-  st.items.forEach(({ b, q }) => { const k = ck(b.Book_ID, ""); APP.cart[k] = Math.max(APP.cart[k] || 0, q); added += q; });
+  st.items.forEach(({ b, q }) => {
+    const kid = ks.find(x => x.grade === b.Grade);
+    const ben = kid ? kidBen(kid) : (Emp.ben || "");
+    const k = ck(b.Book_ID, ben);
+    APP.cart[k] = Math.max(APP.cart[k] || 0, q);
+    if (ben && !Emp.bens.includes(ben)) Emp.bens.push(ben);
+    added += q;
+  });
   Emp.dirty = true;
   if (APP.emp && APP.emp.employee) APP.emp.employee.wishlist = {};
   call("SAVE_WISHLIST", { wishlist: {} }).catch(() => {});
   if (Emp._wlM) { Emp._wlM.close(); Emp._wlM = null; }
-  toast(`🎉 تم تحويل ${booksWord(added)} من قائمتك إلى سلة الحجز — راجع وأكّد الآن`, "success");
+  toast(`تم تحويل ${booksWord(added)} من قائمتك إلى سلة الحجز — راجع وأكّد الآن`, "success");
   Router.go("/e/books");
   setTimeout(() => { if (ACTIONS && typeof ACTIONS.openCart === "function") ACTIONS.openCart(); }, 120);
 });
@@ -1030,7 +1041,7 @@ on("wlOpen", () => {
       </div>
     </div>`;
   Emp._wlM = UI.open(body, {
-    title: "⭐ قائمتي للمرحلة القادمة",
+    title: "قائمتي للمرحلة القادمة",
     sub: st.count ? `${booksWord(st.count)} محفوظة على حسابك` : "",
     footer: st.count && open ? `<button type="button" class="btn btn-primary w-full" data-act="wlToCart">${ic("shopping-cart")} حوّل قائمتي لسلة الحجز الآن</button>` : ""
   });
@@ -1040,7 +1051,7 @@ function wishlistCard() {
   const open = Emp.open();
   return `<section id="wlCardSlot" class="card p-4 mb-4 ring-2 ${open ? "ring-emerald-300 bg-emerald-50/40" : "ring-brand-200 bg-brand-50/30"}">
     <div class="flex items-start gap-3">
-      <span class="w-11 h-11 rounded-2xl ${open ? "bg-emerald-100 text-emerald-700" : "bg-brand-100 text-brand-700"} flex items-center justify-center text-xl shrink-0">⭐</span>
+      <span class="w-11 h-11 rounded-2xl ${open ? "bg-emerald-100 text-emerald-700" : "bg-brand-100 text-brand-700"} flex items-center justify-center shrink-0">${ic("bookmark", "!w-5 !h-5")}</span>
       <div class="flex-1 min-w-0">
         <b class="block text-[14.5px] text-slate-900">${open ? "قائمتك المجهّزة جاهزة للتحويل فوراً!" : "قائمتك المجهّزة للمرحلة القادمة"}</b>
         <div class="text-[12.5px] text-slate-600 mt-0.5 num">${booksWord(st.count)} · صافي <b>${fmt(st.net)}</b> ج.م${st.save > 0 ? ` · <span class="text-emerald-700 font-semibold">توفير ${fmt(st.save)} ج.م</span>` : ""}</div>
@@ -1052,7 +1063,7 @@ function wishlistCard() {
     </div>
   </section>`;
 }
-["/e/home", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, wishlistCard())));
+["/e/home", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, wishlistCard(), 30)));
 
 // ================================================================ محاكي الميزانية والأقساط الذكي (مع خصم الرصيد الدائن تلقائياً)
 const SIM = { total: 0, method: "INSTALLMENT", downPct: 25, count: 3, m: null };
@@ -1093,18 +1104,19 @@ function simHTML() {
       ${creditUsed > 0 ? `<div class="rounded-xl px-2.5 py-1.5 text-[11.5px] text-emerald-100 num" style="background:rgba(16,185,129,.28)">✓ تم خصم رصيدك الدائن الحالي (${fmt(creditUsed)} ج.م) تلقائياً</div>` : ""}
       ${inst ? `<div class="flex items-center justify-between text-xs pt-2 border-t border-white/15"><span>ثم ${cnt} ${cnt > 2 ? "أقساط" : cnt === 2 ? "قسطين" : "قسط"} شهرياً</span><b class="text-base num text-gold-300">${fmt(per)} ج.م / شهر</b></div>` : ""}
     </div>
-    ${overBud ? `<div class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-xs text-rose-700 font-semibold num">⚠️ المبلغ يتجاوز سقف ميزانيتك المحدد بـ ${fmt(tot - bud)} ج.م</div>` : bud > 0 ? `<div class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-xs text-emerald-700 font-semibold num">✅ ضمن ميزانيتك المحددة (متبقي ${fmt(bud - tot)} ج.م من السقف)</div>` : ""}
+    ${overBud ? `<div class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-xs text-rose-700 font-semibold num flex items-center gap-1.5">${ic("triangle-alert", "!w-4 !h-4 shrink-0")} المبلغ يتجاوز سقف ميزانيتك المحدد بـ ${fmt(tot - bud)} ج.م</div>` : bud > 0 ? `<div class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-xs text-emerald-700 font-semibold num flex items-center gap-1.5">${ic("circle-check", "!w-4 !h-4 shrink-0")} ضمن ميزانيتك المحددة (متبقي ${fmt(bud - tot)} ج.م من السقف)</div>` : ""}
   </div>`;
 }
 window.simRefresh = function () { if (SIM.m) SIM.m.body.innerHTML = simHTML(); };
 on("budgetSim", () => { if (priceMasked()) return toast("المحاكي يتاح بعد صدور الفاتورة النهائية وإظهار الأسعار", "info");
+  if (Emp._wlM) { Emp._wlM.close(); Emp._wlM = null; }
   const wl = wlStats(), cartT = Emp.totals();
   const s = (APP.emp && APP.emp.settings) || {};
   SIM.total = (Emp.open() && cartT.net > 0) ? Math.round(cartT.net) : (wl.net > 0 ? Math.round(wl.net) : (myKids().length ? myKids().length * 500 : 1000));
   SIM.downPct = Math.max(25, n(s.MIN_DOWN_PAYMENT_PCT) || 25);
   SIM.count = Math.min(n(s.MAX_INSTALLMENT_COUNT) || 4, n(s.DEFAULT_INSTALLMENT_COUNT) || 3);
   SIM.method = (APP.emp && APP.emp.employee && APP.emp.employee.installmentAllowed) ? "INSTALLMENT" : "CASH";
-  SIM.m = UI.open(simHTML(), { title: "🧮 محاكي الميزانية والأقساط", sub: "احسب صافي ما ستدفعه بدقة مع خصم أي رصيد دائن لك" });
+  SIM.m = UI.open(simHTML(), { title: "محاكي الميزانية والأقساط", sub: "احسب صافي ما ستدفعه بدقة مع خصم أي رصيد دائن لك" });
 });
 
 // ================================================================ بطاقة التوفير التراكمي + مدخل محاكي الميزانية في «حسابي»
@@ -1114,22 +1126,21 @@ _wrap("/e/me", view => {
   const totSave = Math.round(all.aSave + all.eSave), totBooks = all.aBooks + all.eBooks, totCov = all.aCover + all.eCover;
   const pct = totCov > 0 ? Math.round(totSave / totCov * 100) : 0;
   const wl = wlStats();
-  const btn = view.querySelector('[data-act="faq"]');
-  if (btn) {
-    btn.insertAdjacentHTML("beforebegin", (priceMasked() ? "" : `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب المقدم والقسط الشهري وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`)
-      + (wl.count ? `<button type="button" data-act="wlOpen" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">⭐</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">قائمتي للمرحلة القادمة</b><span class="text-[12px] text-slate-500 num">${booksWord(wl.count)}${priceMasked() ? "" : ` · ${fmt(wl.net)} ج.م`}</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""));
+  const famGrp = view.querySelector("[data-me-fam]") || view.querySelector('[data-act="kidsEdit"]')?.parentElement;
+  if (famGrp) {
+    famGrp.insertAdjacentHTML("beforeend", (priceMasked() ? "" : `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب المقدم والقسط الشهري وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`)
+      + (wl.count ? `<button type="button" data-act="wlOpen" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">${ic("bookmark")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">قائمتي للمرحلة القادمة</b><span class="text-[12px] text-slate-500 num">${booksWord(wl.count)}${priceMasked() ? "" : ` · ${fmt(wl.net)} ج.م`}</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""));
   }
   if (totSave > 0) {
-    const firstCard = view.querySelector("section.card");
-    if (firstCard) firstCard.insertAdjacentHTML("afterend", `<section class="card p-4 mb-4 flex items-center gap-3 ring-1 ring-emerald-200 bg-emerald-50/40">
-      <span class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl shrink-0">🏆</span>
+    afterHead(view, `<section class="card p-4 flex items-center gap-3 ring-1 ring-emerald-200 bg-emerald-50/40">
+      <span class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">${ic("badge-check", "!w-6 !h-6")}</span>
       <div class="flex-1 min-w-0">
         <div class="text-[11.5px] font-bold text-emerald-700">إجمالي توفيرك عبر المبادرة</div>
         <div class="font-display font-bold text-xl text-emerald-900 num">${fmt(totSave)} <span class="text-xs font-normal">ج.م</span></div>
         <div class="text-[11.5px] text-slate-600 num">على ${booksWord(totBooks)}${pct ? ` · وفّرت ${pct}% من سعر السوق` : ""}</div>
       </div>
       <button type="button" class="btn btn-success btn-xs shrink-0" data-act="shareSave">${ic("send")} شارك</button>
-    </section>`);
+    </section>`, 20);
   }
 });
 
@@ -1145,18 +1156,18 @@ Notif.list = function () {
   if (ph.Booking_Open && myKids().length > 0 && !Emp.activeItems().length) {
     const d = Emp.daysLeft();
     if (d !== null && d <= 2) {
-      out.unshift({ id: "nudge-close-" + ph.Phase_ID + "-" + d, icon: "clock", tone: "amber", title: d <= 0 ? "اليوم آخر يوم للحجز! ⏳" : `باقي ${d === 1 ? "يوم واحد" : "يومان"} على قفل الحجز ⏳`, body: `أبناؤك مسجلون (${myKids().length}) ولم تسجّل حجزك بعد — احجز في دقيقة`, href: "#/e/books" });
+      out.unshift({ id: "nudge-close-" + ph.Phase_ID + "-" + d, icon: "clock", tone: "amber", title: d <= 0 ? "اليوم آخر يوم للحجز!" : `باقي ${d === 1 ? "يوم واحد" : "يومان"} على قفل الحجز`, body: `أبناؤك مسجلون (${myKids().length}) ولم تسجّل حجزك بعد — احجز في دقيقة`, href: "#/e/books" });
     }
   }
   // 2) إشعار جاهزية الطرد المغلّف على الشباك
   const sc = typeof parseSched === "function" ? parseSched((r.settings || {}).PICKUP_SCHEDULE) : null;
   if (sc && sc.packed && sc.packed[APP.user.empId]) {
-    out.unshift({ id: "packed-" + sc.packed[APP.user.empId], icon: "package-check", tone: "green", title: "طرد كتبك مغلّف وجاهز على الشباك ✅", body: "يمكنك الحضور للاستلام مباشرة بدون انتظار", href: "#/e/orders" });
+    out.unshift({ id: "packed-" + sc.packed[APP.user.empId], icon: "package-check", tone: "green", title: "طرد كتبك مغلّف وجاهز على الشباك", body: "يمكنك الحضور للاستلام مباشرة بدون انتظار", href: "#/e/orders" });
   }
   // 3) قرار الإدارة على طلب تعديل بيانات ملف الموظف
   (r.myChangeRequests || []).filter(x => x.Status === "Approved" || x.Status === "Rejected").forEach(x => {
     const okd = x.Status === "Approved";
-    out.unshift({ id: "hrreq-" + x.Req_ID + "-" + x.Status, icon: okd ? "circle-check" : "circle-x", tone: okd ? "green" : "red", title: okd ? "تم اعتماد تعديل بياناتك الشخصي ✅" : "لم يُعتمد طلب تعديل بياناتك", body: x.Review_Note || (okd ? "تم تحديث ملفك بنجاح في المنظومة" : "راجع الإدارة للتفاصيل"), href: "#/e/me" });
+    out.unshift({ id: "hrreq-" + x.Req_ID + "-" + x.Status, icon: okd ? "circle-check" : "circle-x", tone: okd ? "green" : "red", title: okd ? "تم اعتماد تعديل بياناتك الشخصي" : "لم يُعتمد طلب تعديل بياناتك", body: x.Review_Note || (okd ? "تم تحديث ملفك بنجاح في المنظومة" : "راجع الإدارة للتفاصيل"), href: "#/e/me" });
   });
   return out;
 };
@@ -1168,12 +1179,12 @@ _wrap("/e/home", view => {
     const d = Emp.daysLeft();
     if (d !== null && d <= 2) {
       nudges.push(`<section class="card p-4 mb-3 ring-2 ring-amber-300 bg-amber-50/60 flex items-center gap-3">
-        <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">⏳</span>
+        <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">${ic("clock", "!w-5 !h-5")}</span>
         <div class="flex-1 min-w-0">
           <b class="block text-[14px] text-amber-950">${d <= 0 ? "النهارده آخر يوم للحجز!" : `باقي ${d === 1 ? "يوم واحد" : "يومان"} على قفل «${esc(ph.Phase_Name || "الحجز")}»`}</b>
-          <div class="text-[12px] text-amber-900/80 mt-0.5">أبناؤك مسجلون بالفعل (${myKids().length}) — كتبهم جاهزة بضغطة واحدة!</div>
+          <div class="text-[12px] text-amber-900/80 mt-0.5">ولادك متسجلين (${myKids().length}) — كتبهم جاهزة بضغطة واحدة!</div>
         </div>
-        <button type="button" class="btn btn-primary btn-xs shrink-0" data-act="wizStart">احجز الآن</button>
+        <button type="button" class="btn btn-primary btn-xs shrink-0" data-act="wizStart">احجز دلوقتي</button>
       </section>`);
     }
   }
@@ -1182,7 +1193,7 @@ _wrap("/e/home", view => {
   (r.myChangeRequests || []).filter(x => (x.Status === "Approved" || x.Status === "Rejected") && !seen[x.Req_ID + "@" + x.Status]).forEach(x => {
     const okd = x.Status === "Approved";
     nudges.push(`<section class="card p-4 mb-3 ring-2 ${okd ? "ring-emerald-200 bg-emerald-50/50" : "ring-rose-200 bg-rose-50/50"} flex items-start gap-3">
-      <span class="text-[26px]">${okd ? "✅" : "ℹ️"}</span>
+      <span class="w-10 h-10 rounded-xl ${okd ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"} flex items-center justify-center shrink-0">${ic(okd ? "circle-check" : "info", "!w-5 !h-5")}</span>
       <div class="flex-1 min-w-0">
         <b class="text-[14px] ${okd ? "text-emerald-900" : "text-rose-900"}">${okd ? "تم اعتماد وتطبيق تعديل بيانات ملفك الشخصي" : "لم يُعتمد طلب تعديل بياناتك"}</b>
         ${x.Review_Note ? `<div class="text-[12px] text-slate-600 mt-0.5">ملاحظة الإدارة: ${esc(x.Review_Note)}</div>` : ""}
@@ -1190,7 +1201,7 @@ _wrap("/e/home", view => {
       </div>
     </section>`);
   });
-  if (nudges.length) afterHead(view, nudges.join(""));
+  if (nudges.length) afterHead(view, nudges.join(""), 12);
 });
 on("hrReqSeen", k => { const s = hrReqSeen(); s[k] = 1; try { localStorage.setItem(HR_REQ_SEEN, JSON.stringify(s)); } catch (_) {} Router.render(); });
 
@@ -1215,6 +1226,7 @@ function compressImg(file) {
   });
 }
 on("submitPayClaim", async () => {
+  if (UI._stack && UI._stack.length) UI._stack[UI._stack.length - 1].close();
   const acc = typeof empNetAccount === "function" ? empNetAccount() : { netDue: 0 };
   const nx = nextInst(), grossDue = nx ? n(nx.Remaining_Inst_Amount) : acc.alayh;
   const defAmt = acc.netDue > 0.004 ? Math.max(0, Math.min(acc.netDue, Math.round((grossDue - (acc.lah || 0)) * 100) / 100)) : 0;
@@ -1228,7 +1240,7 @@ on("submitPayClaim", async () => {
     <div><label class="label">صورة إشعار التحويل (اختياري)</label><input id="claimFile" type="file" accept="image/*" class="input !py-2 text-xs"><div id="claimPrev" class="mt-2 hidden"><img class="max-h-36 rounded-xl ring-1 ring-slate-200 mx-auto"></div></div>
     <div><label class="label">ملاحظة (اختياري)</label><input name="note" class="input" placeholder="مثال: تحويل من حساب الزوجة"></div>
     <button type="submit" class="btn btn-primary w-full !h-12">${ic("send")} إرسال التحويل للاعتماد بالخزينة</button>
-  </form>`, { title: "📤 تسجيل تحويل إنستاباي / محفظة", sub: "سيظهر فوراً في طابور الخزينة ليُعتمد ويصدر إيصالك تلقائياً" });
+  </form>`, { title: "تسجيل تحويل إنستاباي / محفظة", sub: "سيظهر فوراً في طابور الخزينة ليُعتمد ويصدر إيصالك تلقائياً" });
   const fi = m.root.querySelector("#claimFile"), prev = m.root.querySelector("#claimPrev");
   if (fi) fi.addEventListener("change", async () => {
     const f = fi.files && fi.files[0]; if (!f) { imgData = ""; prev.classList.add("hidden"); return; }

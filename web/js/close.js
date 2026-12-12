@@ -174,7 +174,7 @@ setTimeout(() => { try { Notif.badge(); } catch (_) {} }, 0);
 
 const _wrapA = (path, fn) => { const base = Router.routes[path]; if (base) Router.add(path, view => { base(view); fn(view); }); };
 // ================================================================ المتأخرات + تذكير واتساب
-ADMIN_NAV[3].items.push(["late", "triangle-alert", "المتأخرات"]);
+// المتأخرات مضمّنة في ADMIN_NAV بملف app.js
 const lateRows = () => {
   const d = A(), today = cairoToday(), { e } = maps(), by = {};
   d.installments.filter(i => n(i.Remaining_Inst_Amount) > 0 && String(i.Due_Date).slice(0, 10) < today).forEach(i => {
@@ -239,7 +239,7 @@ document.addEventListener("click", ev => {
 _wrapA("/a/dash", view => {
   const fb = A().resHeaders.map(h => { try { const f = JSON.parse(h.Feedback || "null"); return f ? Object.assign({ emp: h.Emp_ID }, f) : null; } catch (_) { return null; } }).filter(x => x && x.stars);
   if (!fb.length) return; const { e } = maps(), avg = fb.reduce((s, x) => s + x.stars, 0) / fb.length, notes = fb.filter(x => x.note).sort((a, b) => String(b.at).localeCompare(a.at)).slice(0, 6);
-  view.insertAdjacentHTML("beforeend", `<div class="mt-4 sm:mt-6">${UI.section(`⭐ رأي الموظفين بعد الاستلام`, `${fmt(fb.length)} تقييم · المتوسط ${avg.toFixed(1)} من 5`, `<div class="flex gap-1 mb-3">${[5, 4, 3, 2, 1].map(s => { const c = fb.filter(x => x.stars === s).length; return `<div class="flex-1 rounded-xl bg-slate-50 text-center py-2"><div class="text-[11px]">${s} ⭐</div><b class="num">${c}</b></div>`; }).join("")}</div>${notes.length ? `<ul class="divide-y divide-slate-100 text-[13px]">${notes.map(x => `<li class="py-2"><b>${esc(empName(e, x.emp))}</b> ${"⭐".repeat(x.stars)}<div class="text-slate-600">${esc(x.note)}</div></li>`).join("")}</ul>` : ""}`)}</div>`);
+  view.insertAdjacentHTML("beforeend", `<div class="mt-4 sm:mt-6">${UI.section(`${ic("badge-check", "text-amber-500")} رأي الموظفين بعد الاستلام`, `${fmt(fb.length)} تقييم · المتوسط ${avg.toFixed(1)} من 5`, `<div class="flex gap-1 mb-3">${[5, 4, 3, 2, 1].map(s => { const c = fb.filter(x => x.stars === s).length; return `<div class="flex-1 rounded-xl bg-slate-50 text-center py-2"><div class="text-[11px] font-semibold text-amber-600">${s} نجوم</div><b class="num">${c}</b></div>`; }).join("")}</div>${notes.length ? `<ul class="divide-y divide-slate-100 text-[13px]">${notes.map(x => `<li class="py-2"><b>${esc(empName(e, x.emp))}</b> <span class="text-amber-500 text-xs">${"★".repeat(x.stars)}</span><div class="text-slate-600">${esc(x.note)}</div></li>`).join("")}</ul>` : ""}`)}</div>`);
 });
 
 // ================================================================ تبويبات الموبايل بدل القوائم المتراصة
@@ -257,11 +257,11 @@ function mobileTabs(view, key, tabs) {
 _wrapA("/a/delivery", view => {
   const k = [...view.children];
   const docs = A().deliveryReturns.filter(x => x.Phase_ID === APP.phaseId).length;
-  mobileTabs(view, "delivery", [{ label: "👥 التسليم", els: [k[1], k[2]] }, { label: "📄 المستندات", count: docs, els: [k[4]] }]);
+  mobileTabs(view, "delivery", [{ label: "التسليم", els: [k[1], k[2]] }, { label: "المستندات", count: docs, els: [k[4]] }]);
 });
 _wrapA("/a/cash", view => {
   const g = view.querySelector(".grid.items-start"); if (!g || g.children.length < 2) return;
-  mobileTabs(view, "cash", [{ label: "🧾 الإيصالات", count: A().empPayments.length, els: [g.children[0]] }, { label: "🔒 إقفال اليوم", els: [g.children[1]] }]);
+  mobileTabs(view, "cash", [{ label: "الإيصالات", count: A().empPayments.length, els: [g.children[0]] }, { label: "إقفال اليوم", els: [g.children[1]] }]);
 });
 
 // ================================================================ الحجز نيابة عن موظف — بنفس شاشات الموظف وآليته
@@ -340,8 +340,8 @@ _wrapA("/a/dash", view => {
   const html = `<section class="card overflow-hidden mb-4 ring-1 ${all ? "ring-emerald-200" : "ring-amber-200"}">
     <div class="p-4 ${all ? "bg-emerald-50/60" : "bg-gradient-to-l from-amber-50 to-white"} flex items-center gap-3">
       <div class="relative w-14 h-14 shrink-0">${UI.donut ? "" : ""}<svg viewBox="0 0 36 36" class="w-14 h-14 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#e2e8f0" stroke-width="4"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="${all ? "#10b981" : "#f59e0b"}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${pct * 0.974} 100"/></svg><b class="absolute inset-0 flex items-center justify-center text-[13px] num">${done}/${cs.length}</b></div>
-      <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900">${all ? "🚀 المنصة جاهزة للإطلاق" : "🚦 جاهزية الإطلاق"}</h3><p class="text-[12.5px] text-slate-600">${all ? "كل البنود الأساسية تمام — ابعت رسالة الإطلاق وتابع من غرفة المتابعة." : "خلّص البنود دي قبل ما تعلن عن المنصة."}</p></div></div>
-    <ul class="divide-y divide-slate-100">${cs.map(c => `<li class="flex items-center gap-3 px-4 py-2.5"><span class="text-[18px]">${c.ok ? "✅" : c.soft ? "🟡" : "⛔"}</span><div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold ${c.ok ? "text-slate-500" : "text-slate-900"}">${esc(c.t)}</div>${c.tip && !c.ok ? `<div class="text-[11.5px] text-slate-500">${esc(c.tip)}</div>` : ""}</div>
+      <div class="flex-1 min-w-0"><h3 class="font-bold text-slate-900 flex items-center gap-1.5">${ic(all ? "circle-check" : "activity", all ? "text-emerald-600 !w-4 !h-4" : "text-amber-600 !w-4 !h-4")} ${all ? "المنصة جاهزة للإطلاق" : "جاهزية الإطلاق"}</h3><p class="text-[12.5px] text-slate-600">${all ? "كل البنود الأساسية تمام — ابعت رسالة الإطلاق وتابع من غرفة المتابعة." : "خلّص البنود دي قبل ما تعلن عن المنصة."}</p></div></div>
+    <ul class="divide-y divide-slate-100">${cs.map(c => `<li class="flex items-center gap-3 px-4 py-2.5"><span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${c.ok ? "bg-emerald-50 text-emerald-600" : c.soft ? "bg-amber-50 text-amber-600" : "bg-rose-50 text-rose-600"}">${ic(c.ok ? "circle-check" : c.soft ? "clock" : "triangle-alert", "!w-4 !h-4")}</span><div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold ${c.ok ? "text-slate-500" : "text-slate-900"}">${esc(c.t)}</div>${c.tip && !c.ok ? `<div class="text-[11.5px] text-slate-500">${esc(c.tip)}</div>` : ""}</div>
       ${c.ok ? "" : c.act ? `<button class="btn btn-dark btn-xs" data-act="${c.act}">نفّذ</button>` : `<a class="btn btn-outline btn-xs" href="#${c.go}">كمّل ${ic("chevron-left")}</a>`}</li>`).join("")}</ul>
     <div class="flex flex-wrap gap-2 p-3 bg-slate-50/70 border-t border-slate-100"><button class="btn btn-success btn-sm" data-act="launchMsg">${ic("message-circle")} رسالة الإطلاق</button><a class="btn btn-primary btn-sm" href="#/a/live">${ic("activity")} غرفة المتابعة</a>${all ? `<button class="btn btn-ghost btn-sm" data-act="launchHide">إخفاء</button>` : ""}</div></section>`;
   const h = view.firstElementChild; if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html);
@@ -382,7 +382,7 @@ on("launchMsg", () => {
 });
 
 // ================================================================ غرفة المتابعة يوم الإطلاق + مسار الحجز (funnel)
-ADMIN_NAV[0].items.push(["live", "activity", "غرفة المتابعة"]);
+// غرفة المتابعة مضمّنة في ADMIN_NAV بملف app.js
 const LIVE = { f: null, at: 0, timer: null };
 async function liveFetch() { const r = await call("GET_FUNNEL", {}); if (r.success) { LIVE.f = r; LIVE.at = Date.now(); } return r; }
 const FUNNEL = [["login", "دخل المنصة"], ["portal", "فتح البوابة"], ["wiz", "بدأ الحجز"], ["review", "وصل للمراجعة"], ["pay", "اختار السداد"], ["submit", "أكّد الحجز"]];
@@ -545,7 +545,7 @@ on("printLeftover", id => {
 });
 
 // ================================================================ صفحة المرتجعات (الإدارة): الطلبات المعلّقة + سجل القرارات + أذون المرتجع
-ADMIN_NAV[3].items.push(["returns", "undo-2", "المرتجعات"]);
+// المرتجعات مضمّنة في ADMIN_NAV بملف app.js
 const RET = { tab: "pending", q: "" };
 const rjson = i => { try { return JSON.parse(i.Return_Request || "null"); } catch (_) { return null; } };
 on("retTab", t => { RET.tab = t; Router.render(); });
@@ -598,7 +598,7 @@ Router.add("/a/returns", view => {
 });
 
 // ================================================================ أفكار خارج الصندوق (الإدارة): أثر المبادرة · التفاوض الجماعي · رسائل واتساب جاهزة
-ADMIN_NAV[5].items.push(["impact", "trending-up", "أثر المبادرة"], ["negotiate", "scale", "التفاوض مع المكتبة"], ["wa", "message-circle", "رسائل واتساب"]);
+// أثر المبادرة والتفاوض ورسائل واتساب مضمّنة في ADMIN_NAV بملف app.js
 const liveItems = () => A().resItems.filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward" && n(i.Requested_Qty) > 0);
 const kpiBox = (l, v, sub, tone) => `<div class="card p-3.5"><div class="text-[12px] text-slate-500">${l}</div><b class="num text-[22px] ${tone || "text-slate-900"}">${v}</b>${sub ? `<div class="text-[11.5px] text-slate-400 mt-0.5">${sub}</div>` : ""}</div>`;
 
