@@ -407,7 +407,7 @@ const Notif = {
   markAll(list) { try { localStorage.setItem("wb_seen_" + ((APP.user || {}).empId || (APP.user || {}).userId || ""), JSON.stringify(list.map(x => x.id).slice(0, 200))); } catch (e) { /* */ } },
   list() {
     const out = [], add = (id, icon, tone, title, body, href) => out.push({ id, icon, tone, title, body, href });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = cairoToday();
     if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) {
       // إشعارات الموظف = ما تنشره الإدارة فقط (أخبار المرحلة والمواعيد)
       (APP.emp.announcements || []).forEach(a => add(a.id, "megaphone", a.tone === "warning" ? "amber" : a.tone === "success" ? "green" : "brand", a.title, (a.body ? a.body + "\n" : "") + "— الإدارة · " + String(a.at || "").slice(0, 10), ""));

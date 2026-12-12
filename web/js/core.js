@@ -85,6 +85,8 @@ const TONE = {
 };
 const pill = (code, label, tone) => `<span class="pill pill-${tone || TONE[code] || "gray"}">${esc(label || ar(code))}</span>`;
 
+const cairoToday = () => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date()); } catch (_) { return new Date().toISOString().slice(0, 10); } };
+
 // ---------------------------------------------------------------- مؤشرات التحميل والتنبيهات
 let busyCount = 0, blockCount = 0;
 function busy(on, blocking) {

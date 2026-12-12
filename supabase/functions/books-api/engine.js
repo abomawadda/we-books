@@ -129,7 +129,7 @@ return { callServerApi, DB_Engine, SYSTEM_CONFIG, Util, AuthEngine, TEXT_COLUMNS
   };
   // قوائم الجداول مسبقاً: بدونها تحمّل أول عملية في كل نسخة جديدة من الخادم كل الجداول
   const hints = new Map();
-  hints.set('SUBMIT_OR_UPDATE_RESERVATION', [S.SETTINGS, S.EMPLOYEES, S.PHASES, S.BOOKS, S.RES_HEADER, S.RES_ITEMS, S.EMP_INVOICES, S.INSTALLMENTS]);
+  hints.set('SUBMIT_OR_UPDATE_RESERVATION', [S.SETTINGS, S.EMPLOYEES, S.PHASES, S.BOOKS, S.RES_HEADER, S.RES_ITEMS, S.EMP_INVOICES, S.INSTALLMENTS, S.PRICE_LISTS, S.PRICE_ITEMS]);
   hints.set('LOGIN_EMPLOYEE', [S.SETTINGS, S.EMPLOYEES]);
   hints.set('SAVE_MY_KIDS', [S.SETTINGS, S.EMPLOYEES]);
   hints.set('SAVE_CART_DRAFT', [S.EMPLOYEES]);

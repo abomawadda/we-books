@@ -3164,7 +3164,7 @@ Router.add("/a/po", view => {
       { t: "", actions: true, v: p => p.Line_Status === "Open" && can("CANCEL_PO_BACKORDER") ? `<button class="btn btn-outline-danger btn-xs" data-act="cancelBO" data-id="${esc(p.PO_ID)}">${ic("ban")} لن يُورَّد</button>` : "" }
     ], snaps, { maxH: 520, emptyIcon: "lock", empty: "لم يُجمَّد الحصر بعد", emptySub: "التجميد يُغلق الحجز ويُنشئ طلب التوريد النهائي للمكتبة." }));
 });
-on("freezePO", () => act("GENERATE_PO_SNAPSHOT", { phaseId: APP.phaseId }, { title: "تجميد الحصر", message: "سيتم إغلاق الحجز لهذه المرحلة وإنشاء طلب التوريد النهائي. متابعة؟", ok: "تجميد" }));
+on("freezePO", () => act("GENERATE_PO_SNAPSHOT", { phaseId: APP.phaseId }, { title: "تجميد الحصر", message: "تأكد من إغلاق الحجز لهذه المرحلة أولاً، ثم سيتم تجميد الحصر وإنشاء طلب التوريد النهائي. متابعة؟", ok: "تجميد" }));
 on("exportPO", () => { const { b, s } = maps(); exportCSV("طلب_توريد_" + APP.phaseId, ["كود الكتاب", "اسم الكتاب", "المادة", "الصف", "العدد المطلوب"], A().poSnapshots.filter(p => p.Phase_ID === APP.phaseId && n(p.Net_Order_To_Supplier_Qty) > 0).map(p => [p.Book_ID, bookName(b, p.Book_ID), (b[p.Book_ID] || {}).Subject, (b[p.Book_ID] || {}).Grade, p.Net_Order_To_Supplier_Qty])); });
 on("cancelBO", async id => {
   const v = await UI.form({ title: "إلغاء نواقص لن تُورَّد", tone: "danger", fields: [{ name: "reason", label: "السبب", required: true, placeholder: "مثال: الناشر أوقف الطبعة" }], ok: "تأكيد الإلغاء" });
@@ -3700,7 +3700,7 @@ on("deliver", async id => {
     fields: [{ name: "by", label: "المستلم (إن لم يكن الموظف)", placeholder: "الاسم وصلة القرابة" }], ok: "تسليم وطباعة الإذن", tone: "success", icon: "check-check" });
   if (!v) return;
   let r = await call("EXECUTE_BOOK_DELIVERY", { empId: id, phaseId: APP.phaseId, receivedBy: v.by }, { block: true });
-  if (!r.success && APP.user.role === "Admin" && /المقدم|متأخرة/.test(r.message)) {
+  if (!r.success && APP.user.role === "Admin" && /المقدم|متأخرة|كامل المبلغ|كاش/.test(r.message)) {
     const f = await UI.form({ title: "تسليم استثنائي", tone: "danger", intro: esc(r.message), fields: [{ name: "reason", label: "سبب التجاوز (يُسجَّل باسمك)", required: true }], ok: "تسليم استثنائي" });
     if (!f) return;
     r = await call("EXECUTE_BOOK_DELIVERY", { empId: id, phaseId: APP.phaseId, receivedBy: v.by, forceReason: f.reason }, { block: true });
@@ -3784,7 +3784,7 @@ function ddMatches() {
 }
 Router.add("/a/dday", view => {
   if (noPhase(view)) return;
-  const d = A(), items = phaseItems().filter(i => n(i.Allocated_Qty) > 0), today = new Date().toISOString().slice(0, 10);
+  const d = A(), items = phaseItems().filter(i => n(i.Allocated_Qty) > 0), today = cairoToday();
   const emps = [...new Set(items.map(i => i.Emp_ID))], done = emps.filter(id => ddState(id).rem === 0).length;
   const alloc = sum(items, "Allocated_Qty"), deliv = sum(items, "Delivered_Qty");
   const cashToday = d.empPayments.filter(p => !isTrue(p.Is_Voided) && day(p.Payment_Date) === today && String(p.Emp_Inv_ID || "").indexOf("-" + APP.phaseId + "-") > 0).reduce((s, p) => s + n(p.Amount), 0);
