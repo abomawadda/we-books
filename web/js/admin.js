@@ -1458,7 +1458,16 @@ on("coversBulk", async () => {
 });
 on("exportBooks", () => {
   const list = filteredBooksList();
-  exportCSV(list.length === A().books.length ? "الكتالوج" : "الكتالوج_المصفى", ["الكود", "الكتاب", "المرحلة", "الصف", "نوع المدرسة", "الناشر", "المادة", "الجزء", "الحالة", "كود المكتبة", "قبل الخصم", "خصم المكتبة %", "التكلفة", "سعر الموظف"], list.map(x => [x.Book_ID, x.Book_Name, x.Stage, x.Grade, x.School_Types, x.Publisher, x.Subject, x.Book_Part, ar(x.Book_Status), x.Supplier_ID, x.Cover_Price, x.Supplier_Discount_Pct, x.Standard_Net_Cost, x.Emp_Selling_Price]));
+  const fname = list.length === A().books.length ? "كتالوج_الكتب" : "كتالوج_الكتب_المصفى";
+  if (typeof window.exportBooksXlsx === "function") {
+    const s = (A().settings || {});
+    const ph = (typeof phaseObj === "function" && phaseObj()) || {};
+    return window.exportBooksXlsx(fname, list, {
+      empDiscountPct: Number(s.UNIFIED_EMP_DISCOUNT_PCT || 18),
+      phaseName: ph.Phase_Name || ""
+    });
+  }
+  exportCSV(fname, ["الكود", "الكتاب", "المرحلة", "الصف", "نوع المدرسة", "الناشر", "المادة", "الجزء", "الحالة", "كود المكتبة", "قبل الخصم", "خصم المكتبة %", "التكلفة", "سعر الموظف"], list.map(x => [x.Book_ID, x.Book_Name, x.Stage, x.Grade, x.School_Types, x.Publisher, x.Subject, x.Book_Part, ar(x.Book_Status), x.Supplier_ID, x.Cover_Price, x.Supplier_Discount_Pct, x.Standard_Net_Cost, x.Emp_Selling_Price]));
 });
 /** خيارات نوع المدرسة: كل نوع منفرداً أو مشتركاً (حكومي، حكومي + لغات، ...) */
 function typeCombos(types) {
