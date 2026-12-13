@@ -92,9 +92,13 @@ let busyCount = 0, blockCount = 0;
 function busy(on, blocking) {
   busyCount = Math.max(0, busyCount + (on ? 1 : -1));
   $("#topProgress").classList.toggle("hidden", busyCount === 0);
-  if (blocking) {
+  if (blocking !== undefined) {
     blockCount = Math.max(0, blockCount + (on ? 1 : -1));
     $("#blocker").classList.toggle("hidden", blockCount === 0);
+  }
+  if (busyCount === 0 && blockCount > 0) {
+    blockCount = 0;
+    $("#blocker").classList.add("hidden");
   }
 }
 function toast(msg, type) {
