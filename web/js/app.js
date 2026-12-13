@@ -177,7 +177,7 @@ const Shell = {
             <div class="min-w-0 flex-1"><div id="hdCrumb" class="adm-crumb hidden"></div><div id="hdTitle" class="font-display font-bold text-slate-900 text-[15px] sm:text-lg leading-tight line-clamp-2"></div><div id="hdSub" class="text-[11.5px] text-slate-500 truncate"></div></div>
             ${admin ? `<button type="button" id="admCmdBtn" data-act="admCmd" class="adm-cmd-btn hidden lg:inline-flex shrink-0" title="بحث سريع في الشاشات والأعضاء والكتب (Ctrl+K)">${ic("search", "!w-4 !h-4 text-slate-400")}<span>بحث سريع…</span><kbd class="adm-kbd">Ctrl+K</kbd></button><button type="button" data-act="admCmd" class="icon-btn lg:hidden" aria-label="بحث سريع" title="بحث سريع">${ic("search")}</button>` : ""}
             <div id="phaseBox" class="shrink-0 ${admin ? "" : "hidden sm:block"}"></div>
-            ${admin ? "" : `<a href="#/e/cart" class="icon-btn relative" aria-label="السلة" title="السلة">${ic("shopping-cart")}<span id="cartBadge" class="hidden absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-brand-950 text-[10.5px] font-bold flex items-center justify-center num">0</span></a>`}
+            ${admin ? "" : `<a id="hdCartBtn" href="#/e/cart" class="icon-btn relative" aria-label="السلة" title="السلة">${ic("shopping-cart")}<span id="cartBadge" class="hidden absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-brand-950 text-[10.5px] font-bold flex items-center justify-center num">0</span></a>`}
             <button data-act="refresh" class="icon-btn ${admin ? "" : "hidden sm:inline-flex"}" aria-label="تحديث البيانات" title="تحديث">${ic("refresh-cw")}</button>
             <button data-act="notifs" class="icon-btn relative" aria-label="الإشعارات" title="الإشعارات">${ic("bell")}<span id="notifBadge" class="notif-dot hidden">0</span></button>
             <button data-act="userMenu" class="md:hidden" aria-label="الحساب">${UI.avatar(u.fullName, "w-10 h-10 text-sm")}</button>
@@ -262,6 +262,12 @@ const Shell = {
   renderPhaseBox() {
     const box = $("#phaseBox"); if (!box) return;
     const d = APP.user.userType === "ADMIN" ? APP.adm : APP.emp;
+    const hc = $("#hdCartBtn");
+    if (hc && APP.user.userType !== "ADMIN") {
+      const open = !!(d && d.activePhase && d.activePhase.Booking_Open);
+      const hasCart = Object.keys(APP.cart || {}).length > 0;
+      hc.classList.toggle("hidden", !open && !hasCart);
+    }
     if (!d || !d.phases || !d.phases.length) { box.innerHTML = ""; $("#hdSub").textContent = ""; return; }
     const ph = d.phases.find(p => p.Phase_ID === APP.phaseId) || {};
     const st = ph.Effective_Status || ph.Phase_Status;

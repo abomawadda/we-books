@@ -59,7 +59,7 @@ Router.add("/a/reports", view => {
       <div class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100">
         <div class="flex items-center gap-3 min-w-0"><span class="w-11 h-11 rounded-2xl bg-gradient-to-br ${t.g} text-white flex items-center justify-center text-lg shadow">${ic(cur[1])}</span>
           <div class="min-w-0"><div class="flex items-center gap-2"><h2 class="font-bold text-slate-900 text-[16px]">${cur[2]}</h2><span class="rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ${t.soft}">${t.n}</span></div><p class="text-[12px] text-slate-500">${esc(cur[3])} · ${esc(Rep.sel === "R14" || ["R08", "R09", "R10", "R11", "R12", "R17"].includes(Rep.sel) ? "كل المراحل" : phaseObj().Phase_Name || "")}</p></div></div>
-        <div class="flex gap-2 no-print"><button class="btn btn-outline btn-sm" data-act="exportRep">${ic("file-spreadsheet")} Excel</button><button class="btn btn-dark btn-sm" data-act="printRep">${ic("printer")} PDF</button></div>
+        <div id="repActions" class="flex gap-2 no-print"><button class="btn btn-outline btn-sm" data-act="exportRep">${ic("file-spreadsheet")} Excel</button><button class="btn btn-dark btn-sm" data-act="printRep">${ic("printer")} PDF</button></div>
       </div>
       <div id="repArea" class="rep-area rep-${REP_CAT[cur[0]] || "ana"} p-3 sm:p-5">${UI.skeleton(4)}</div>
     </section></div>`;
@@ -210,9 +210,11 @@ const repTxt = el => (el.innerText || el.textContent || "").replace(/\s+/g, " ")
 const repNum = t => { const m = String(t).replace(/,/g, "").match(/-?\d+(\.\d+)?/); return m ? +m[0] : NaN; };
 function repToolbar() {
   const area = $("#repArea"); if (!area || area.querySelector(".rep-tools")) return;
-  const grp = !!area.querySelector("details[data-rg]"), th = area.querySelector("table thead") ? [...area.querySelector("table thead tr").children].map(repTxt) : [];
+  const grp = !!area.querySelector("details[data-rg]"), hasTbl = !!area.querySelector("table");
+  const actBox = $("#repActions"); if (actBox) actBox.classList.toggle("hidden", !grp && !hasTbl);
+  const th = hasTbl && area.querySelector("table thead") ? [...area.querySelector("table thead tr").children].map(repTxt) : [];
   const opts = grp ? [["0", "الاسم"]].concat(((Rep._g && Rep._g.o.stats(Rep._g.g[Rep._g.keys[0]] || [])) || []).map((s, i) => [String(i + 1), s[0]])) : th.map((t, i) => [String(i), t]).filter(x => x[1]);
-  if (!grp && !area.querySelector("table")) return;
+  if (!grp && !hasTbl) return;
   area.insertAdjacentHTML("afterbegin", `<div class="rep-tools no-print flex flex-wrap items-center gap-2 mb-3">
     <div class="relative flex-1 min-w-[10rem]"><input class="input !h-10 !pr-9 text-[13.5px]" placeholder="ابحث باسم موظف أو كتاب…" data-rq value="${esc(Rep.q)}"><span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">${ic("search")}</span></div>
     ${opts.length ? `<select class="input !h-10 !w-auto text-[13px]" data-rs><option value="-1">ترتيب: الافتراضي</option>${opts.map(o => `<option value="${o[0]}" ${String(Rep.sort.k) === o[0] ? "selected" : ""}>ترتيب: ${esc(o[1])}</option>`).join("")}</select>
