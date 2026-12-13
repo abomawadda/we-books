@@ -2061,7 +2061,7 @@ Router.add("/e/me", view => {
     <section class="card overflow-hidden">
       <header class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 text-xs font-bold text-slate-600">التطبيق والعرض</header>
       <div class="divide-y divide-slate-100" data-me-app>
-        <button data-act="pickPhase" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("calendar-range")}</span><span class="flex-1 font-semibold">تغيير المرحلة</span>${ic("chevron-left", "text-slate-400")}</button>
+        ${Shell.empPhases(r).length > 1 ? `<button data-act="pickPhase" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">${ic("calendar-range")}</span><span class="flex-1 font-semibold">تغيير المرحلة</span>${ic("chevron-left", "text-slate-400")}</button>` : ""}
         <button data-act="installApp" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center">${ic("smartphone")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">تثبيت كتطبيق على الموبايل</b><span class="block text-[12px] text-slate-500">أيقونة سريعة على الشاشة الرئيسية</span></span>${ic("chevron-left", "text-slate-400")}</button>
       </div>
     </section>

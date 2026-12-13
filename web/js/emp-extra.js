@@ -536,17 +536,20 @@ const creditTotal = () => (APP.emp.myInvoices || []).reduce((s, i) => s + n(i.Cr
 // (1) ادفع الآن + (2) رصيد مستحق الرد (صافي فقط) + (3) تقويم الأقساط + (5) كشف حساب صافي
 function payToolsHTML() {
   const s = payS(), nx = nextInst();
-  const acc = typeof empNetAccount === "function" ? empNetAccount() : { alayh: (APP.emp.myInvoices || []).reduce((t, i) => t + n(i.Remaining_Balance), 0), lah: creditTotal(), net: 0, netDue: 0, netCredit: 0 };
+  const invs = APP.emp.myInvoices || [], pays = (APP.emp.myPayments || []).filter(p => !isTrue(p.Is_Voided)), insts = APP.emp.myInstallments || [];
+  const hasFinOps = invs.length > 0 || pays.length > 0 || insts.length > 0;
+  const hasRemInst = insts.some(i => n(i.Remaining_Inst_Amount) > 0);
+  const acc = typeof empNetAccount === "function" ? empNetAccount() : { alayh: invs.reduce((t, i) => t + n(i.Remaining_Balance), 0), lah: creditTotal(), net: 0, netDue: 0, netCredit: 0 };
   const grossDue = nx ? n(nx.Remaining_Inst_Amount) : acc.alayh;
   const due = acc.netDue > 0.004 ? Math.max(0, Math.min(acc.netDue, Math.round((grossDue - acc.lah) * 100) / 100)) : 0;
   const d = nx ? daysTo(nx.Due_Date) : null;
   const when = d === null ? "" : d < 0 ? `<span class="text-rose-600 font-bold">متأخر ${-d} يوم</span>` : d === 0 ? "<b>النهارده</b>" : `بعد ${d} يوم`;
   return `${due > 0.004 ? `<section class="card overflow-hidden mb-4 ring-2 ring-brand-200"><div class="p-4" style="background:linear-gradient(135deg,#f5f3ff,#fff)">
-      <div class="flex items-center gap-3"><span class="text-[30px]">💳</span><div class="flex-1"><div class="text-[12px] text-slate-500">${nx && planIsInst((APP.emp.myInvoices || []).find(v => v.Emp_Inv_ID === nx.Emp_Inv_ID)) ? "صافي القسط الجاي " + (when ? "· " + when : "") : "صافي المتبقي عليك"}</div><div class="font-display font-bold text-[22px] num text-brand-900">${fmt(due)} <span class="text-[12px]">ج.م</span></div>${acc.lah > 0 ? `<div class="text-[11px] text-emerald-700 num">بعد خصم رصيد لك ${fmt(acc.lah)} ج.م</div>` : ""}${nx ? `<div class="text-[11.5px] text-slate-500 num">${esc(day(nx.Due_Date))}</div>` : ""}</div>
+      <div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">${ic("wallet", "!w-5 !h-5")}</span><div class="flex-1"><div class="text-[12px] text-slate-500">${nx && planIsInst(invs.find(v => v.Emp_Inv_ID === nx.Emp_Inv_ID)) ? "صافي القسط الجاي " + (when ? "· " + when : "") : "صافي المتبقي عليك"}</div><div class="font-display font-bold text-[22px] num text-brand-900">${fmt(due)} <span class="text-[12px]">ج.م</span></div>${acc.lah > 0 ? `<div class="text-[11px] text-emerald-700 num">بعد خصم رصيد لك ${fmt(acc.lah)} ج.م</div>` : ""}${nx ? `<div class="text-[11.5px] text-slate-500 num">${esc(day(nx.Due_Date))}</div>` : ""}</div>
       <button class="btn btn-primary !h-11" data-act="payNow">${ic("send")} ادفع الآن</button></div>
-      <div class="grid grid-cols-2 gap-2 mt-3">${(APP.emp.myInvoices || []).some(v => planIsInst(v) && n(v.Remaining_Balance) > 0) ? `<button class="btn btn-outline btn-sm" data-act="instIcs">${ic("calendar-check")} أضف الأقساط للتقويم</button>` : ""}<button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button></div></div></section>`
-    : `<div class="grid grid-cols-1 gap-2 mb-4"><button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button></div>`}
-    ${acc.netCredit > 0.004 ? `<section class="card p-4 mb-4 ring-1 ring-emerald-200 bg-emerald-50/50 flex items-center gap-3"><span class="text-[28px]">💰</span><div class="flex-1"><b class="text-emerald-800">صافي رصيدك المستحق لك: ${fmt(acc.netCredit)} ج.م</b><div class="text-[12px] text-slate-600">رصيد دائن زائد عن فواتيرك — يُخصم تلقائياً من فاتورتك القادمة أو يمكنك طلب استرداده.</div></div><button class="btn btn-success btn-sm" data-act="askRefund">اطلب استرداد</button></section>` : ""}`;
+      <div class="grid ${hasRemInst ? "grid-cols-2" : "grid-cols-1"} gap-2 mt-3">${hasRemInst ? `<button class="btn btn-outline btn-sm" data-act="instIcs">${ic("calendar-check")} أضف الأقساط للتقويم</button>` : ""}${hasFinOps ? `<button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button>` : ""}</div></div></section>`
+    : hasFinOps ? `<div class="grid grid-cols-1 gap-2 mb-4"><button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button></div>` : ""}
+    ${acc.netCredit > 0.004 ? `<section class="card p-4 mb-4 ring-1 ring-emerald-200 bg-emerald-50/50 flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">${ic("wallet", "!w-5 !h-5")}</span><div class="flex-1"><b class="text-emerald-800">صافي رصيدك المستحق لك: ${fmt(acc.netCredit)} ج.م</b><div class="text-[12px] text-slate-600">رصيد دائن زائد عن فواتيرك — يُخصم تلقائياً من فاتورتك القادمة أو يمكنك طلب استرداده.</div></div><button class="btn btn-success btn-sm" data-act="askRefund">اطلب استرداد</button></section>` : ""}`;
 }
 on("payNow", () => {
   const s = payS(), nx = nextInst(), holder = s.CASH_ACCOUNT_HOLDER || "";
@@ -579,6 +582,7 @@ on("instIcs", () => {
 // (5) كشف حساب شامل
 on("stmtPdf", () => {
   const r = APP.emp, phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id, invs = r.myInvoices || [];
+  if (!invs.length && !(r.myPayments || []).some(p => !isTrue(p.Is_Voided)) && !(r.myInstallments || []).length) return toast("لا توجد عمليات مالية مسجلة لطباعة كشف حساب بعد", "info");
   const instInv = new Set(invs.filter(planIsInst).map(i => i.Emp_Inv_ID));
   const pays = (r.myPayments || []).filter(p => !isTrue(p.Is_Voided)), inst = (r.myInstallments || []).filter(i => instInv.has(i.Emp_Inv_ID)).slice().sort((a, b) => String(a.Due_Date).localeCompare(b.Due_Date));
   const t = (h, rows) => `<table><thead><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${h.length}" class="c sub">—</td></tr>`}</tbody></table>`;

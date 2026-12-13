@@ -343,7 +343,7 @@ Router.add("/a/ask", view => {
   const d = A(), { b } = maps(), depts = [...new Set(d.employees.map(e => e.Department || "غير محدد"))].sort((x, y) => x.localeCompare(y, "ar"));
   const stages = [...new Set(d.books.map(x => x.Stage).filter(Boolean))], grades = [...new Set(d.books.filter(x => !ASK.stage || x.Stage === ASK.stage).map(x => x.Grade).filter(Boolean))];
   const sel = (k, opts, all) => `<select class="input input-sm !h-10" data-change="askF" data-id="${k}"><option value="">${all}</option>${opts.map(o => `<option value="${esc(o)}" ${ASK[k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
-  view.innerHTML = UI.pageHead("اسأل البيانات", "اختار السؤال من القوائم وهتطلع لك الإجابة والقائمة فوراً", `<button class="btn btn-outline btn-sm" data-act="askCsv">${ic("file-spreadsheet")} Excel</button>`)
+  view.innerHTML = UI.pageHead("اسأل البيانات", "اختار السؤال من القوائم وهتطلع لك الإجابة والقائمة فوراً", askRows().length ? `<button class="btn btn-outline btn-sm" data-act="askCsv">${ic("file-spreadsheet")} Excel</button>` : "")
     + `<div class="card p-4 mb-4"><div class="text-[15px] font-bold text-slate-800 leading-loose">كم موظف
       <select class="input input-sm !h-10 inline-block !w-auto mx-1" data-change="askF" data-id="st">${ASK_ST.map(s => `<option value="${s[0]}" ${ASK.st === s[0] ? "selected" : ""}>${s[1]}</option>`).join("")}</select></div>
       <div class="grid gap-2 sm:grid-cols-3 mt-2">${sel("dept", depts, "من كل جهات العمل")}${sel("stage", stages, "كل المراحل الدراسية")}${sel("grade", grades, "كل الصفوف")}</div></div>

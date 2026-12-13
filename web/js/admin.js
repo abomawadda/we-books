@@ -1052,7 +1052,7 @@ function bookFilters() {
         <div class="flex flex-wrap items-center gap-1.5">
           ${can("SAVE_BOOK") ? `<button type="button" class="btn ${BK_UI.quickOpen ? "btn-primary" : "btn-soft"} btn-xs" data-act="toggleQuickEntry">${ic("plus")} إدخال سريع</button>` : ""}
           ${can("SAVE_BOOK") ? `<button type="button" class="btn ${BK_UI.inlineMode ? "btn-gold" : "btn-outline"} btn-xs" data-act="toggleInlineBooks">${ic("pencil")} ${BK_UI.inlineMode ? "إغلاق التعديل بالجدول" : "تعديل بالجدول"}</button>` : ""}
-          <button type="button" class="btn btn-ghost btn-xs" data-act="exportBooks">${ic("download")} Excel</button>
+          ${d.books.length ? `<button type="button" class="btn btn-ghost btn-xs" data-act="exportBooks">${ic("download")} Excel</button>` : ""}
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -4170,7 +4170,7 @@ Router.add("/a/res", view => {
     + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("حجوزات سارية", fmt(act1.length), { icon: "notebook-pen", tone: "brand" })}${UI.kpi("النسخ", fmt(sum(its, "Requested_Qty")), { icon: "book-open", tone: "blue" })}${UI.kpi("نسخ للأقارب", fmt(sum(rel, "Requested_Qty")), { icon: "users", tone: "gray", foot: `${fmt(new Set(rel.map(i => i.Emp_ID + i.Beneficiary)).size)} قريب` })}${UI.kpi("ملغاة", fmt(all.length - act1.length), { icon: "ban", tone: "red" })}</div>
     <section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qRes", Q.res, "بحث بالموظف أو جهة العمل أو القريب")}
       <div class="scroll-x !mx-0 !px-0">${[["", "السارية"], ["c", "الملغاة"]].map(f => `<button class="chip !h-9" data-act="resF" data-id="${f[0]}" aria-pressed="${(Q.resF || "") === f[0]}">${f[1]}</button>`).join("")}</div>
-      <button class="btn btn-ghost btn-sm" data-act="exportRes">${ic("download")} تصدير</button></div>
+      ${resRows().length ? `<button class="btn btn-ghost btn-sm" data-act="exportRes">${ic("download")} تصدير</button>` : ""}</div>
       <div id="resList">${resTable()}</div></section>`;
 });
 on("qRes", v => { Q.res = v.trim(); rerenderList("resList", resTable); });

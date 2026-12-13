@@ -618,7 +618,7 @@ function impactData() {
 }
 Router.add("/a/impact", view => {
   const x = impactData(), bar = (rows, tot) => rows.map(([k, v]) => `<div class="mb-1.5"><div class="flex justify-between text-[12.5px]"><span>${esc(k)}</span><b class="num">${fmt(v)}</b></div><div class="h-1.5 rounded-full bg-slate-100"><div class="h-full rounded-full bg-brand-600" style="width:${Math.round(v / (tot || 1) * 100)}%"></div></div></div>`).join("");
-  view.innerHTML = `${UI.pageHead("أثر المبادرة", "صفحة واحدة بالأرقام للمجلس والجمعية العمومية", `<button class="btn btn-primary btn-sm" data-act="impactPrint">${ic("printer")} طباعة / صورة</button>`)}
+  view.innerHTML = `${UI.pageHead("أثر المبادرة", "صفحة واحدة بالأرقام للمجلس والجمعية العمومية", (x.fams || x.copies) ? `<button class="btn btn-primary btn-sm" data-act="impactPrint">${ic("printer")} طباعة / صورة</button>` : "")}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">${kpiBox("أسرة استفادت", fmt(x.fams), x.rels ? `+ ${fmt(x.rels)} قريب` : "")}${kpiBox("طفل / طالب", fmt(x.kids))}${kpiBox("كتاب وصل للبيوت", fmt(x.copies))}${kpiBox("وفّرنا للأسر", fmt(x.saved) + ' <span class="text-[12px] font-normal">ج.م</span>', `${x.pct}% من سعر الغلاف · متوسط ${fmt(Math.round(x.avg))} للأسرة`, "text-emerald-700")}</div>
     <div class="grid lg:grid-cols-2 gap-3"><div class="card p-4"><b class="text-[14px]">الأكثر مشاركة (جهات العمل)</b><div class="mt-2">${bar(x.dep, x.dep[0] ? x.dep[0][1] : 1)}</div></div>
       <div class="card p-4"><b class="text-[14px]">الناشرون الأكثر طلباً (نسخ)</b><div class="mt-2">${bar(x.pub, x.pub[0] ? x.pub[0][1] : 1)}</div></div></div>
@@ -911,7 +911,7 @@ Router.add("/a/ledger", view => {
   const bal = v => `<b class="num ${v < 0 ? "text-rose-600" : "text-slate-900"}">${fmt(v)}</b>`;
   const kv = (t, v, cls) => `<div class="flex justify-between py-1.5 text-[13px] border-b border-slate-100 last:border-0"><span class="text-slate-600">${t}</span><b class="num ${cls || ""}">${fmt(v)}</b></div>`;
   view.innerHTML = UI.pageHead("كشف حساب المرحلة", "حركة الخزينة الفعلية بالترتيب الزمني + الموقف المالي — مؤيَّد بالإيصالات والفواتير والأذون",
-    `<button class="btn btn-primary btn-sm" data-act="ledgerPdf">${ic("printer")} كشف PDF</button>`)
+    (x.rows.length || x.open) ? `<button class="btn btn-primary btn-sm" data-act="ledgerPdf">${ic("printer")} كشف PDF</button>` : "")
   + `<section class="card card-pad mb-4"><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
       <div class="col-span-2 sm:col-span-2"><div class="label">المرحلة</div><select class="input" data-change="lqPh"><option value="">كل المراحل</option>${d.phases.map(p => `<option value="${esc(p.Phase_ID)}" ${LQ.ph === p.Phase_ID ? "selected" : ""}>${esc(p.Phase_Name || p.Phase_ID)}</option>`).join("")}</select></div>
       <div><div class="label">من تاريخ</div><input type="date" class="input" value="${esc(LQ.from)}" data-change="lqFrom"></div>
