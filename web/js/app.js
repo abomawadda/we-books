@@ -58,7 +58,7 @@ const Shell = {
     const tab = Shell.loginTab || "emp";
     const b = Brand.get();
     const ver = (window.APP_CONFIG || {}).APP_VERSION || "";
-    const bookGearSvg = `<svg width="44" height="44" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="shrink-0" style="filter:drop-shadow(0 3px 6px rgba(22,40,88,.14))">
+    const bookGearSvg = `<svg width="38" height="38" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="shrink-0" style="filter:drop-shadow(0 3px 6px rgba(22,40,88,.14))">
       <defs>
         <linearGradient id="wbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f3cf72"/><stop offset="55%" stop-color="#d4a03a"/><stop offset="100%" stop-color="#a8741e"/></linearGradient>
         <linearGradient id="wbNavy" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b6cb7"/><stop offset="100%" stop-color="#162858"/></linearGradient>
@@ -83,37 +83,37 @@ const Shell = {
         </div>
       </header>
 
-      <main class="flex-1 flex flex-col px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:.75rem;padding-bottom:max(.65rem,env(safe-area-inset-bottom))">
-        <div id="lgBrand" class="flex items-center justify-center gap-2.5 mb-2.5 shrink-0">
-          <div class="text-right">
-            <h1 class="font-display font-bold leading-tight" style="font-size:26px;background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة كُتُبنا")}</h1>
-            <p class="text-[12px] font-semibold text-slate-600">${esc(b.initiative || "مبادرة الكتب الخارجية المخفضة")}</p>
+      <main class="flex-1 flex flex-col px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:.65rem;padding-bottom:max(.55rem,env(safe-area-inset-bottom))">
+        <div id="lgBrand" class="flex items-center justify-center gap-2 mb-2 shrink-0">
+          <div class="text-right min-w-0">
+            <h1 class="font-display font-bold leading-tight whitespace-nowrap" style="font-size:clamp(17px,4.8vw,23px);background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة حجز الكتب المخفضة")}</h1>
+            <p class="text-[11.5px] font-semibold text-slate-600 truncate">${esc(b.initiative || "مبادرة الكتب الخارجية المخفضة")}</p>
           </div>
           ${bookGearSvg}
         </div>
 
-        <form id="fEmp" class="${tab === "emp" ? "" : "hidden"} bg-white rounded-2xl p-4 sm:p-5 space-y-3" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
-          <div><label class="label" for="lgEmp">الرقم الوظيفي</label><div class="input-icon">${ic("badge-check")}<input id="lgEmp" class="input" inputmode="numeric" autocomplete="username" required></div></div>
-          <div><label class="label" for="lgNat">آخر 4 أرقام من الرقم القومي</label><div class="input-icon relative">${ic("lock")}<input id="lgNat" class="input tracking-[.4em] !pl-10" type="password" maxlength="4" inputmode="numeric" required><button type="button" data-act="toggleNatEye" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
-          <div><label class="label" for="lgMob">رقم الموبايل المسجل</label><div class="input-icon">${ic("smartphone")}<input id="lgMob" class="input" type="tel" inputmode="tel" dir="ltr" style="text-align:right" placeholder="01xxxxxxxxx" required></div></div>
-          <label class="flex items-center gap-2 py-0.5 px-1 text-[13px] text-slate-700 cursor-pointer select-none">
+        <form id="fEmp" class="${tab === "emp" ? "" : "hidden"} bg-white rounded-2xl p-3.5 sm:p-4 space-y-2" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
+          <div><label class="label !mb-1 text-[12.5px]" for="lgEmp">الرقم الوظيفي</label><div class="input-icon">${ic("badge-check")}<input id="lgEmp" class="input !h-10" inputmode="numeric" autocomplete="username" required></div></div>
+          <div><label class="label !mb-1 text-[12.5px]" for="lgNat">آخر 4 أرقام من الرقم القومي</label><div class="input-icon relative">${ic("lock")}<input id="lgNat" class="input !h-10 tracking-[.4em] !pl-10" type="password" maxlength="4" inputmode="numeric" required><button type="button" data-act="toggleNatEye" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
+          <div><label class="label !mb-1 text-[12.5px]" for="lgMob">رقم الموبايل المسجل</label><div class="input-icon">${ic("smartphone")}<input id="lgMob" class="input !h-10" type="tel" inputmode="tel" dir="ltr" style="text-align:right" placeholder="01xxxxxxxxx" required></div></div>
+          <label class="flex items-center gap-2 px-1 text-[12.5px] text-slate-700 cursor-pointer select-none">
             <input type="checkbox" id="lgRemember" class="w-4 h-4 rounded border-slate-300" style="accent-color:#1b2f6e">
             <span class="font-medium">تذكر بياناتي على هذا الجهاز</span>
           </label>
-          <button class="btn btn-lg w-full text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول ${ic("arrow-right", "rotate-180")}</button>
+          <button class="btn w-full !h-11 text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول ${ic("arrow-right", "rotate-180")}</button>
         </form>
 
-        <form id="fAdm" class="${tab === "adm" ? "" : "hidden"} bg-white rounded-2xl p-4 sm:p-5 space-y-3.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
+        <form id="fAdm" class="${tab === "adm" ? "" : "hidden"} bg-white rounded-2xl p-3.5 sm:p-4 space-y-2.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
           <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-            <div><h2 class="text-lg font-bold text-slate-900">لوحة الإدارة</h2><p class="text-[12px] text-slate-500 mt-0.5">دخول مدير النظام</p></div>
-            <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,#162858,#233b7a)">${ic("user-cog")}</span>
+            <div><h2 class="text-base font-bold text-slate-900">لوحة الإدارة</h2><p class="text-[11.5px] text-slate-500">دخول مدير النظام</p></div>
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,#162858,#233b7a)">${ic("user-cog")}</span>
           </div>
-          <div><label class="label" for="lgUser">اسم المستخدم</label><div class="input-icon">${ic("user-cog")}<input id="lgUser" class="input" autocomplete="username" dir="ltr" style="text-align:right" required></div></div>
-          <div><label class="label" for="lgPass">كلمة المرور</label><div class="input-icon relative">${ic("key-round")}<input id="lgPass" class="input !pl-10" type="password" autocomplete="current-password" required><button type="button" data-act="togglePass" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
-          <button class="btn btn-lg w-full text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
+          <div><label class="label !mb-1 text-[12.5px]" for="lgUser">اسم المستخدم</label><div class="input-icon">${ic("user-cog")}<input id="lgUser" class="input !h-10" autocomplete="username" dir="ltr" style="text-align:right" required></div></div>
+          <div><label class="label !mb-1 text-[12.5px]" for="lgPass">كلمة المرور</label><div class="input-icon relative">${ic("key-round")}<input id="lgPass" class="input !h-10 !pl-10" type="password" autocomplete="current-password" required><button type="button" data-act="togglePass" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
+          <button class="btn w-full !h-11 text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
         </form>
 
-        <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px]">
+        <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px]">
           ${tab === "emp" ? `<button type="button" data-act="helpForm" class="font-semibold hover:underline" style="color:#1d3268">${ic("key-round", "ml-1")} نسيت بياناتي / مش قادر أدخل</button><button type="button" data-act="faq" class="font-semibold hover:underline" style="color:#1d3268">${ic("info", "ml-1")} أسئلة شائعة</button>` : ""}
         </div>
 
