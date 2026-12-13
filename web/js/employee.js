@@ -343,11 +343,15 @@ function cartHTML() {
   const ids = Object.keys(APP.cart);
   // السلة بنفس السلوك في كل طرق الحجز: ١ الكتب (مراجعة) ← ٢ طريقة السداد ← ٣ التأكيد
   let step = Emp.cartStep || "list"; if (Emp._noList && step === "list") step = "pay"; if (!ids.length || !open) step = "list";
+  const isFullCartPage = Router.current === "/e/cart" && !Emp._cartSheet;
   const stepBar = open && ids.length && Router.current !== "/e/wiz" ? (() => { const st = [["list", "book-open", "الكتب"], ["pay", "wallet", "السداد"], ["confirm", "check-check", "التأكيد"]], k = st.findIndex(y => y[0] === step);
-    return `<ol class="sticky z-20 flex items-start mb-4 rounded-2xl p-3 ring-1 ring-brand-100 shadow-soft" style="top:${Emp._cartSheet ? "0" : "calc(4rem + var(--cartHead,4.5rem))"};background:linear-gradient(135deg,#faf7ff,#f1e9fc)">${st.map((x, i) => { const done = i < k, cur = i === k;
+    const ol = `<ol class="flex items-start rounded-2xl p-3 ring-1 ring-brand-100 shadow-soft" style="background:linear-gradient(135deg,#faf7ff,#f1e9fc)">${st.map((x, i) => { const done = i < k, cur = i === k;
       return `<li class="flex-1 flex flex-col items-center text-center relative">${i < st.length - 1 ? `<span class="absolute top-[19px] h-1 rounded-full ${done ? "bg-emerald-400" : "bg-brand-100"}" style="inset-inline-start:calc(50% + 22px);inset-inline-end:calc(-50% + 22px)"></span>` : ""}
         <span class="relative z-[1] w-10 h-10 rounded-2xl flex items-center justify-center transition ${done ? "bg-emerald-500 text-white" : cur ? "bg-brand-700 text-white ring-4 ring-gold-300 shadow-glow" : "bg-white text-slate-400 ring-1 ring-slate-200"}">${ic(done ? "check" : x[1], "!w-5 !h-5")}</span>
-        <span class="mt-1.5 text-[11.5px] font-bold ${cur ? "text-brand-800" : done ? "text-emerald-700" : "text-slate-400"}"><span class="num">${i + 1}</span> ${x[2]}</span></li>`; }).join("")}</ol>`; })() : "";
+        <span class="mt-1.5 text-[11.5px] font-bold ${cur ? "text-brand-800" : done ? "text-emerald-700" : "text-slate-400"}"><span class="num">${i + 1}</span> ${x[2]}</span></li>`; }).join("")}</ol>`;
+    if (isFullCartPage) return `<div class="sticky z-20 mb-4" style="top:calc(4rem + var(--cartHead,4.5rem))">${ol}</div>`;
+    if (Emp._cartSheet) return `<div class="sticky z-20 bg-white border-b border-slate-100" style="top:0;margin:-0.25rem 0 0.75rem;padding:0.25rem 0 0.625rem">${ol}</div>`;
+    return `<div class="sticky z-20 bg-white border-b border-slate-100" style="top:0;margin:-1rem -1.25rem 0.75rem;padding:0.75rem 1.25rem 0.625rem">${ol}</div>`; })() : "";
   const mini = `<div class="rounded-2xl bg-slate-50 ring-1 ring-slate-200 p-3 flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-white flex items-center justify-center text-brand-700 shrink-0">${ic("shopping-cart")}</span>
       <span class="flex-1 min-w-0 leading-tight"><b class="block text-[13.5px] text-slate-900">${booksWord(t.count)} · <span class="num">${ps.allUnpriced ? "جاري التسعير" : money(t.net)}</span></b><span class="block text-[11.5px] ${ps.hasMixed ? "text-amber-700" : "text-emerald-600"} font-semibold">${ps.hasMixed ? `المسعّر ${booksWord(ps.pricedQty)} · + ${booksWord(ps.unpricedQty)} جاري تسعيرها` : ps.allUnpriced ? "تُثبَّت الأسعار بخصم العاملين عند التوريد" : `${gTxt("وفّرت", "وفّرتي")} ${moneyTxt(t.cover - t.net)}`}</span></span>
       <button type="button" class="text-[12px] font-bold text-brand-700 px-2 py-1 rounded-lg hover:bg-brand-50" data-act="cartStep" data-id="list">${ic("pencil", "inline !w-3.5 !h-3.5")} الكتب</button></div>`;
@@ -1390,9 +1394,9 @@ on("cartLater", async () => {
 on("cartDelete", () => { const had = Emp.activeItems().length > 0;
   if (had && ACTIONS.empCancel) return ACTIONS.empCancel(); return ACTIONS.discardDraft && ACTIONS.discardDraft(); });
 on("openCart", () => { if (!APP.emp || !APP.emp.activePhase) return; Emp.cartStep = "list"; if (window.innerWidth < 1024 && !window.__forceSheet) return Router.go("/e/cart");
-  const m = UI.open(`<div class="cart-body"></div>`, { title: "سلة الكتب", sub: APP.emp.activePhase.Phase_Name, onClose: () => refreshCartViews() });
-  m.body.querySelector(".cart-body").innerHTML = cartHTML();
+  const m = UI.open(`<div class="cart-body"></div>`, { title: "سلة الكتب", sub: APP.emp.activePhase.Phase_Name, onClose: () => { Emp._cartSheet = null; refreshCartViews(); } });
   Emp._cartSheet = m;
+  m.body.querySelector(".cart-body").innerHTML = cartHTML();
 });
 /** تجميع بنود الحجز حسب الابن (بالصف المسجَّل في «أبنائي») أو القريب، مع إجمالي كل مجموعة */
 function resGroups(lines) {
