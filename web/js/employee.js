@@ -1580,7 +1580,7 @@ function wzGuidedHTML(m) {
     const r = rows[idx]; if (!r) { g.phase = "summary"; return wzGuidedHTML(m); }
     const [c1] = toneOf(r.s);
     const saved = wzGuideSavedIds(m);
-    const opts = r.opts.slice().sort((a, b) => (g.prefPub ? ((b.Publisher === g.prefPub) - (a.Publisher === g.prefPub)) : 0));
+    const opts = r.opts;
     const selIds = Object.keys(r.sel);
     const single = opts.length === 1;
     const isFirst = idx === 0;
@@ -1623,7 +1623,10 @@ function wzGuidedHTML(m) {
           <span class="w-6 h-6 rounded-full shrink-0 flex items-center justify-center ${on ? "bg-brand-600 text-white" : "ring-2 ring-slate-300"}">${on ? ic("check", "!w-3.5 !h-3.5") : ""}</span>
           ${lg ? `<span class="w-10 h-8 rounded-xl bg-white ring-1 ring-slate-100 p-1 shrink-0 flex items-center justify-center"><img src="${esc(lg)}" alt="" class="max-w-full max-h-full object-contain" loading="lazy"></span>` : ""}
           <span class="flex-1 min-w-0 leading-snug">
-            <b class="block text-[14px] text-slate-900 truncate">${esc(o.Publisher)}</b>
+            <span class="flex items-baseline gap-1 min-w-0">
+              <b class="text-[14px] text-slate-900 truncate">${esc(o.Publisher)}</b>
+              <span class="text-[11px] font-semibold text-slate-400 shrink-0">- ${esc(r.s)}</span>
+            </span>
             ${o.Book_Part ? `<span class="block text-[11.5px] text-slate-500 truncate">${esc(o.Book_Part)}</span>` : ""}
             ${badges ? `<span class="flex flex-wrap gap-1 mt-1">${badges}</span>` : ""}
           </span>
@@ -1644,7 +1647,7 @@ function wzGuidedHTML(m) {
     <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 -mx-4 px-4 lg:mx-0 lg:px-0 bg-slate-50/95 backdrop-blur border-t border-slate-200/80 pt-2 pb-1.5 space-y-1.5">
       ${single && !selIds.length
         ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary w-full !h-11">${ic("check")} أضف الكتاب ← ${nextLbl}</button>`
-        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary w-full !h-11" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl} ←` : `اختر كتاباً من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
+        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary w-full !h-11" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl}${selIds.length > 1 ? ` (${selIds.length} كتب)` : ""} ←` : `اختر كتاباً من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
       <div class="grid grid-cols-2 gap-2">
         <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm justify-center">${ic("arrow-right", "!w-3.5 !h-3.5")} ${prevLbl}</button>
         <button type="button" data-act="wgSkipSubj" class="btn btn-outline btn-sm justify-center">مش محتاج ${esc(r.s)}</button>
@@ -1705,7 +1708,7 @@ on("wgToBag", () => { WZ.mode[WZ.i] = "popular"; BAG._for = ""; wzSave(); Shell.
 on("wgPick", v => {
   const c = wgCtx(); if (!c) return;
   const [subj, id] = String(v).split("|"), r = BAG.rows.find(x => x.s === subj); if (!r) return;
-  if (r.sel[id]) delete r.sel[id]; else { r.sel[id] = 1; const o = r.opts.find(x => x.Book_ID === id); if (o && o.Publisher) c.g.prefPub = o.Publisher; }
+  if (r.sel[id]) delete r.sel[id]; else r.sel[id] = 1;
   bagApplyRow(r); Emp.dirty = true; refreshCartViews(); wzSave(); Shell.rerender();
 });
 on("wgQty", v => {
@@ -1717,7 +1720,11 @@ on("wgQty", v => {
 function wgFinishCurrent(skipped) {
   const c = wgCtx(); if (!c) return;
   const rows = wzGuideActiveRows(c.g), r = rows[c.g.si]; if (!r) { c.g.phase = "summary"; wzSave(); Shell.rerender(); return; }
-  if (skipped) { r.sel = {}; c.g.skipped[r.s] = true; } else { delete c.g.skipped[r.s]; }
+  if (skipped) { r.sel = {}; c.g.skipped[r.s] = true; } else {
+    delete c.g.skipped[r.s];
+    const firstId = Object.keys(r.sel)[0], o = firstId && r.opts.find(x => x.Book_ID === firstId);
+    if (o && o.Publisher) c.g.prefPub = o.Publisher;
+  }
   bagApplyRow(r); Emp.dirty = true; refreshCartViews();
   c.g.lastSubj = r.s; c.g.lastSkipped = !!skipped;
   if (c.g.fromSummary || c.g.si + 1 >= rows.length) { c.g.phase = "summary"; c.g.fromSummary = false; }
