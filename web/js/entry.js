@@ -81,21 +81,21 @@ Shell.renderLogin = function () {
   const lbl = f.querySelector('label[for="lgEmp"]'); if (lbl) lbl.textContent = c.id;
 
   const headerHtml = `
-    <div class="space-y-2.5 mb-3">
-      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5" style="border:1px solid #e2e8f0;box-shadow:0 4px 14px -8px rgba(22,40,88,.10)">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-[19px] leading-none bg-slate-100">${c.emoji}</span>
+    <div class="space-y-1.5 mb-2">
+      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-1.5" style="border:1px solid #e2e8f0;box-shadow:0 4px 12px -8px rgba(22,40,88,.10)">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-8 h-8 shrink-0 rounded-xl flex items-center justify-center text-[17px] leading-none bg-slate-100">${c.emoji}</span>
           <div class="min-w-0">
-            <div class="font-bold text-slate-900 text-[14.5px] leading-tight truncate">${c.title}</div>
-            <div class="text-[11.5px] text-slate-500 truncate">${c.sub}</div>
+            <div class="font-bold text-slate-900 text-[13.5px] leading-tight truncate">${c.title}</div>
+            <div class="text-[11px] text-slate-500 truncate">${c.sub}</div>
           </div>
         </div>
-        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11.5px] font-bold shrink-0 transition" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
+        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-bold shrink-0 transition" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
       </div>
       ${c.reg ? `
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 text-[12.5px] font-bold">
-          <button type="button" data-act="entryMode" data-id="login" class="py-2 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}">${ic("log-out", "!w-3.5 !h-3.5 rotate-180")} دخول</button>
-          <button type="button" data-act="entryReg" data-id="${t}" class="py-2 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "register" ? "text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}" ${mode === "register" ? 'style="background:linear-gradient(90deg,#e7be62,#d4a03a)"' : ""}>${ic("user-plus", "!w-3.5 !h-3.5")} تسجيل جديد</button>
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 text-[12px] font-bold">
+          <button type="button" data-act="entryMode" data-id="login" class="py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}">${ic("log-out", "!w-3.5 !h-3.5 rotate-180")} دخول</button>
+          <button type="button" data-act="entryReg" data-id="${t}" class="py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "register" ? "text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}" ${mode === "register" ? 'style="background:linear-gradient(90deg,#e7be62,#d4a03a)"' : ""}>${ic("user-plus", "!w-3.5 !h-3.5")} تسجيل جديد</button>
         </div>` : ""}
     </div>`;
 
@@ -107,13 +107,13 @@ Shell.renderLogin = function () {
       : `<div><label class="label !mb-1" for="regOrg">${esc(c.org)}</label><div class="input-icon">${ic("building-2")}<input id="regOrg" class="input !h-10" placeholder="${esc(c.orgPh || "")}" ${c.orgReq ? "required" : ""}></div></div>`;
 
     f.insertAdjacentHTML("beforebegin", headerHtml + `
-      <div class="rounded-2xl px-3.5 py-2.5 mb-3 text-[12px] text-slate-700 leading-relaxed flex gap-2" style="background:#fffbeb;border:1px solid #fde68a">${ic("sparkles", "shrink-0 mt-0.5 text-amber-600")}<span>التسجيل <b class="text-slate-900">مرة واحدة بس</b> — هيظهر لك <b class="text-slate-900">رقم عضوية</b> تدخل بيه بعد كده مع آخر 4 أرقام من القومي والموبايل.</span></div>
-      <form id="fReg" class="bg-white rounded-2xl p-4 sm:p-5 space-y-2.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
+      <div class="rounded-2xl px-3.5 py-2 mb-2 text-[11.5px] text-slate-700 leading-relaxed flex gap-2" style="background:#fffbeb;border:1px solid #fde68a">${ic("sparkles", "shrink-0 mt-0.5 text-amber-600")}<span>التسجيل <b class="text-slate-900">مرة واحدة بس</b> — هيظهر لك <b class="text-slate-900">رقم عضوية</b> تدخل بيه بعد كده مع آخر 4 أرقام من القومي والموبايل.</span></div>
+      <form id="fReg" class="bg-white rounded-2xl p-3.5 sm:p-4 space-y-2" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
         <div>
           <label class="label !mb-1" for="regName">الاسم ثلاثي على الأقل</label>
           <div class="input-icon">${ic("user")}<input id="regName" class="input !h-10" placeholder="مثال: أحمد محمد علي" autocomplete="name" required></div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <div class="flex items-center justify-between mb-1">
               <label class="label !mb-0" for="regNat">الرقم القومي (14 رقم)</label>
@@ -141,7 +141,7 @@ Shell.renderLogin = function () {
   { const e1 = $("#lgEmp"), e2 = $("#lgNat"), e3 = $("#lgMob");
     if (e1) { e1.placeholder = t === "emp" ? "مثال: 512345" : t === "retiree" ? "الرقم الوظيفي أو رقم العضوية" : "رقم العضوية (7 أرقام)"; e1.setAttribute("inputmode", "numeric"); }
     if (e2) e2.placeholder = "••••";
-    const hint = (el, txt) => { const box = el && el.closest("div.input-icon"); if (box && !box.nextElementSibling?.classList?.contains("lg-hint")) box.insertAdjacentHTML("afterend", `<p class="lg-hint text-[11px] text-slate-500 mt-1">${txt}</p>`); };
+    const hint = (el, txt) => { const box = el && el.closest("div.input-icon"); if (box && !box.nextElementSibling?.classList?.contains("lg-hint")) box.insertAdjacentHTML("afterend", `<p class="lg-hint text-[10.5px] text-slate-500 mt-0.5">${txt}</p>`); };
     hint(e2, "آخر 4 أرقام من يمين الرقم القومي");
     hint(e3, t === "emp" ? "الموبايل المسجّل في بيانات النقابة" : t === "retiree" ? "الموبايل المسجّل في النقابة أو عند التسجيل" : "الموبايل اللي سجّلت بيه"); }
   setTimeout(() => {
