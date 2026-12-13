@@ -32,39 +32,42 @@ Shell.renderLogin = function () {
     ];
 
     f.insertAdjacentHTML("beforebegin", `
-      <div id="lgPick" class="space-y-3.5">
-        <div class="rounded-2xl px-3.5 py-2.5 text-center flex items-center justify-center gap-1.5" style="background:linear-gradient(90deg,#fffdf5 0%,#f7faff 55%,#eef4ff 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 5px 16px -10px rgba(22,40,88,.16),0 0 0 1px rgba(212,166,74,.24)">
+      <div id="lgPick" class="flex-1 flex flex-col justify-center" style="gap:clamp(12px,2.4vh,24px)">
+        <div class="rounded-2xl px-3.5 text-center flex items-center justify-center gap-2" style="padding-top:clamp(.6rem,1.4vh,.9rem);padding-bottom:clamp(.6rem,1.4vh,.9rem);background:linear-gradient(90deg,#fffdf5 0%,#f7faff 55%,#eef4ff 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 6px 18px -10px rgba(22,40,88,.16),0 0 0 1px rgba(212,166,74,.24)">
           <span class="leading-none shrink-0" style="color:#d4a03a">${ic("sparkles", "!w-4 !h-4")}</span>
-          <span class="font-bold text-[12.5px] sm:text-sm" style="color:#1a2f66">خصومات حقيقية وتقسيط مريح على الكتب الخارجية</span>
+          <span class="font-bold text-[13px] sm:text-sm" style="color:#1a2f66">خصومات حقيقية وتقسيط مريح على الكتب الخارجية</span>
         </div>
 
-        <div class="flex items-center gap-2 text-[11.5px] font-semibold text-slate-500">
-          <span class="h-px flex-1 bg-slate-200"></span>
-          <span class="inline-flex items-center gap-1.5">${ic("users", "!w-3.5 !h-3.5 text-slate-400")} اختر فئتك لتسجيل الدخول</span>
-          <span class="h-px flex-1 bg-slate-200"></span>
-        </div>
-
-        <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl p-4 transition active:scale-[.99] flex items-center gap-3.5" style="background:linear-gradient(105deg,#162858 0%,#223873 58%,#193566 100%);border:1.5px solid #d4a64a;box-shadow:0 12px 24px -12px rgba(22,40,88,.45),inset 0 1px 0 rgba(255,255,255,.12)">
-          <span class="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[24px] leading-none" style="background:rgba(255,255,255,.12);border:1.5px solid rgba(212,166,74,.65)">${emp.emoji}</span>
-          <div class="min-w-0 flex-1">
-            <span class="block font-bold text-[16px] text-white leading-snug">${emp.title}</span>
-            <span class="inline-flex items-center px-2.5 py-0.5 mt-1 rounded-full text-[11px] font-bold" style="background:linear-gradient(90deg,#e7be62,#c89432);color:#17223e">الفئة الأساسية</span>
+        <div class="flex flex-col" style="gap:clamp(8px,1.5vh,14px)">
+          <div class="flex items-center gap-2 text-[12px] font-semibold text-slate-500">
+            <span class="h-px flex-1 bg-slate-200"></span>
+            <span class="inline-flex items-center gap-1.5">${ic("users", "!w-3.5 !h-3.5 text-slate-400")} اختر فئتك لتسجيل الدخول</span>
+            <span class="h-px flex-1 bg-slate-200"></span>
           </div>
-          <span class="text-white/80 shrink-0">${ic("chevron-left", "!w-5 !h-5")}</span>
-        </button>
 
-        <div class="space-y-2.5">
-          <div class="flex items-center gap-2 text-[11.5px] font-semibold text-slate-500">
+          <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl px-4 transition active:scale-[.99] flex items-center gap-3.5" style="padding-top:clamp(.95rem,2.2vh,1.35rem);padding-bottom:clamp(.95rem,2.2vh,1.35rem);background:linear-gradient(105deg,#162858 0%,#223873 58%,#193566 100%);border:1.5px solid #d4a64a;box-shadow:0 12px 24px -12px rgba(22,40,88,.45),inset 0 1px 0 rgba(255,255,255,.12)">
+            <span class="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[25px] leading-none" style="background:rgba(255,255,255,.12);border:1.5px solid rgba(212,166,74,.65)">${emp.emoji}</span>
+            <div class="min-w-0 flex-1">
+              <span class="block font-bold text-[16.5px] text-white leading-snug">${emp.title}</span>
+              <span class="block text-[11.5px] mt-0.5" style="color:rgba(226,232,240,.82)">${emp.sub}</span>
+              <span class="inline-flex items-center px-2.5 py-0.5 mt-1.5 rounded-full text-[11px] font-bold" style="background:linear-gradient(90deg,#e7be62,#c89432);color:#17223e">الفئة الأساسية</span>
+            </div>
+            <span class="text-white/80 shrink-0">${ic("chevron-left", "!w-5 !h-5")}</span>
+          </button>
+        </div>
+
+        <div class="flex flex-col" style="gap:clamp(8px,1.5vh,14px)">
+          <div class="flex items-center gap-2 text-[12px] font-semibold text-slate-500">
             <span class="h-px flex-1 bg-slate-200"></span>
             <span>فئات أخرى · دخول أو تسجيل جديد</span>
             <span class="h-px flex-1 bg-slate-200"></span>
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-3 gap-2.5">
             ${others.map(({ k, bg }) => {
               const c = ENTRY[k];
-              return `<button type="button" data-act="entryPick" data-id="${k}" class="rounded-2xl px-2 py-3 bg-white transition active:scale-[.98] flex flex-col items-center justify-center text-center gap-1.5" style="border:1px solid #e5ebf5;box-shadow:0 4px 12px -6px rgba(15,23,42,.08)">
-                <span class="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-[20px] leading-none" style="background:${bg}">${c.emoji}</span>
-                <span class="font-bold text-[12px] text-slate-900 leading-tight">${c.title}</span>
+              return `<button type="button" data-act="entryPick" data-id="${k}" class="rounded-2xl px-2 bg-white transition active:scale-[.98] flex flex-col items-center justify-center text-center gap-2" style="padding-top:clamp(.8rem,2vh,1.25rem);padding-bottom:clamp(.8rem,2vh,1.25rem);border:1px solid #e5ebf5;box-shadow:0 5px 14px -6px rgba(15,23,42,.08)">
+                <span class="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[22px] leading-none" style="background:${bg}">${c.emoji}</span>
+                <span class="font-bold text-[12.5px] text-slate-900 leading-tight">${c.title}</span>
               </button>`;
             }).join("")}
           </div>
@@ -78,13 +81,16 @@ Shell.renderLogin = function () {
   const lbl = f.querySelector('label[for="lgEmp"]'); if (lbl) lbl.textContent = c.id;
 
   const headerHtml = `
-    <div class="space-y-2 mb-2.5">
-      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2" style="border:1px solid #e2e8f0;box-shadow:0 4px 12px -8px rgba(22,40,88,.10)">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="w-8 h-8 shrink-0 rounded-xl flex items-center justify-center text-[17px] leading-none bg-slate-100">${c.emoji}</span>
-          <div class="font-bold text-slate-900 text-[14px] truncate">${c.title}</div>
+    <div class="flex flex-col" style="gap:clamp(6px,1.2vh,10px)">
+      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5" style="border:1px solid #e2e8f0;box-shadow:0 4px 12px -8px rgba(22,40,88,.10)">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-[19px] leading-none bg-slate-100">${c.emoji}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 text-[14.5px] leading-tight truncate">${c.title}</div>
+            <div class="text-[11px] text-slate-500 truncate">${c.sub}</div>
+          </div>
         </div>
-        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-bold shrink-0 transition" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
+        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11.5px] font-bold shrink-0 transition" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
       </div>
       ${c.reg ? `
         <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 text-[12px] font-bold">
