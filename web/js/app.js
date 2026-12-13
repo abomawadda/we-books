@@ -58,7 +58,7 @@ const Shell = {
     const tab = Shell.loginTab || "emp";
     const b = Brand.get();
     const ver = (window.APP_CONFIG || {}).APP_VERSION || "";
-    const bookGearSvg = `<svg width="52" height="52" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="shrink-0" style="filter:drop-shadow(0 4px 8px rgba(22,40,88,.14))">
+    const bookGearSvg = `<svg width="44" height="44" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="shrink-0" style="filter:drop-shadow(0 3px 6px rgba(22,40,88,.14))">
       <defs>
         <linearGradient id="wbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f3cf72"/><stop offset="55%" stop-color="#d4a03a"/><stop offset="100%" stop-color="#a8741e"/></linearGradient>
         <linearGradient id="wbNavy" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b6cb7"/><stop offset="100%" stop-color="#162858"/></linearGradient>
@@ -73,21 +73,21 @@ const Shell = {
     </svg>`;
     $("#app").innerHTML = `
     <div class="min-h-[100dvh] flex flex-col overflow-x-hidden text-slate-900" style="background:radial-gradient(65% 42% at 15% 18%,rgba(212,166,74,.10),transparent 60%),radial-gradient(65% 48% at 85% 65%,rgba(37,99,235,.07),transparent 60%),#f4f7fb">
-      <header id="lgMobHead" class="px-4 sm:px-6 pt-[max(.9rem,env(safe-area-inset-top))] pb-4 text-white" style="background:linear-gradient(100deg,#162858 0%,#1d346b 56%,#4d5265 80%,#b6842d 100%);border-radius:0 0 28px 28px;box-shadow:0 10px 26px -12px rgba(22,40,88,.38)">
+      <header id="lgMobHead" class="px-4 sm:px-6 text-white shrink-0" style="padding-top:max(.55rem,env(safe-area-inset-top));padding-bottom:.65rem;background:linear-gradient(100deg,#162858 0%,#1d346b 56%,#4d5265 80%,#b6842d 100%);border-radius:0 0 22px 22px;box-shadow:0 8px 22px -12px rgba(22,40,88,.36)">
         <div class="flex items-center justify-between gap-2 max-w-md mx-auto">
-          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("we", "w-11 h-11")}</div>
+          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("we", "w-10 h-10")}</div>
           <div class="min-w-0 text-center flex-1 px-1">
-            <div class="font-display font-bold text-[16px] sm:text-[17px] leading-snug truncate text-white">${esc(b.org || "النقابة العامة بالدقهلية")}</div>
+            <div class="font-display font-bold text-[15.5px] sm:text-[17px] leading-snug truncate text-white">${esc(b.org || "النقابة العامة بالدقهلية")}</div>
           </div>
-          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("union", "w-11 h-11")}</div>
+          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("union", "w-10 h-10")}</div>
         </div>
       </header>
 
-      <main class="flex-1 flex flex-col px-4 sm:px-5 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] max-w-md w-full mx-auto min-w-0">
-        <div id="lgBrand" class="flex items-center justify-center gap-3 mb-4">
+      <main class="flex-1 flex flex-col px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:.75rem;padding-bottom:max(.65rem,env(safe-area-inset-bottom))">
+        <div id="lgBrand" class="flex items-center justify-center gap-2.5 mb-2.5 shrink-0">
           <div class="text-right">
-            <h1 class="font-display font-bold leading-tight" style="font-size:30px;background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة كُتُبنا")}</h1>
-            <p class="text-[12.5px] font-semibold text-slate-600 mt-0.5">${esc(b.initiative || "مبادرة الكتب الخارجية المخفضة")}</p>
+            <h1 class="font-display font-bold leading-tight" style="font-size:26px;background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة كُتُبنا")}</h1>
+            <p class="text-[12px] font-semibold text-slate-600">${esc(b.initiative || "مبادرة الكتب الخارجية المخفضة")}</p>
           </div>
           ${bookGearSvg}
         </div>
@@ -113,18 +113,26 @@ const Shell = {
           <button class="btn btn-lg w-full text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
         </form>
 
-        <div class="text-center mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px]">
+        <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px]">
           ${tab === "emp" ? `<button type="button" data-act="helpForm" class="font-semibold hover:underline" style="color:#1d3268">${ic("key-round", "ml-1")} نسيت بياناتي / مش قادر أدخل</button><button type="button" data-act="faq" class="font-semibold hover:underline" style="color:#1d3268">${ic("info", "ml-1")} أسئلة شائعة</button>` : ""}
         </div>
 
-        <footer class="mt-auto pt-5 text-center space-y-2.5">
-          <p id="lgShield" class="text-[11.5px] text-slate-500 flex items-center justify-center gap-1.5">${ic("lock", "!w-3.5 !h-3.5 text-slate-400")} اتصال آمن ومحمي · لا تشارك بيانات دخولك</p>
-          <p class="text-[11px] text-slate-400">جميع الحقوق محفوظة © ${esc(b.org || "النقابة العامة بالدقهلية")} · أ. محمود العراقي · الإصدار ${esc(ver)}</p>
-          <div class="pt-1 flex flex-col items-center gap-2">
-            <button type="button" data-act="contact" class="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-[13px] font-bold shadow-sm transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0;box-shadow:0 4px 14px -6px rgba(22,40,88,.16)">${ic("headset", "!w-4 !h-4")} الدعم الفني</button>
+        <footer class="mt-auto pt-2.5 text-center space-y-1.5 shrink-0">
+          <p id="lgShield" class="text-[11px] text-slate-500 flex items-center justify-center gap-1.5">${ic("lock", "!w-3.5 !h-3.5 text-slate-400")} اتصال آمن ومحمي · لا تشارك بيانات دخولك</p>
+          <div class="pt-0.5">
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11.5px] font-bold" style="background:linear-gradient(90deg,rgba(22,40,88,.06) 0%,rgba(212,166,74,.18) 50%,rgba(22,40,88,.06) 100%);border:1px solid rgba(212,166,74,.58);color:#1a2f66;box-shadow:0 3px 10px -5px rgba(22,40,88,.22)">
+              <span style="color:#c58e2b">${ic("sparkles", "!w-3.5 !h-3.5")}</span>
+              <span>إعداد وتنفيذ</span>
+              <span style="color:#b68023">·</span>
+              <span style="background:linear-gradient(90deg,#162858,#2c4b94);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">أ. محمود العراقي</span>
+            </span>
+          </div>
+          <p class="text-[10.5px] text-slate-400">جميع الحقوق محفوظة © ${esc(b.org || "النقابة العامة بالدقهلية")} · الإصدار ${esc(ver)}</p>
+          <div class="pt-0.5 flex items-center justify-center gap-2">
+            <button type="button" data-act="contact" class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[12px] font-bold shadow-sm transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0;box-shadow:0 4px 12px -6px rgba(22,40,88,.16)">${ic("headset", "!w-3.5 !h-3.5")} الدعم الفني</button>
             ${tab === "adm"
-              ? `<button type="button" data-act="loginTab" data-id="pick" class="inline-flex items-center gap-1 text-[12px] font-semibold hover:underline" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} العودة لاختيار الفئة</button>`
-              : `<button type="button" data-act="loginTab" data-id="adm" class="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 transition">${ic("user-cog", "!w-3.5 !h-3.5")} دخول الإدارة</button>`}
+              ? `<button type="button" data-act="loginTab" data-id="pick" class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0">${ic("arrow-right", "!w-3.5 !h-3.5")} اختيار الفئة</button>`
+              : `<button type="button" data-act="loginTab" data-id="adm" class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-1.5 text-[11.5px] font-semibold text-slate-500 hover:text-slate-900 transition" style="border:1px solid #e2e8f0">${ic("user-cog", "!w-3.5 !h-3.5")} دخول الإدارة</button>`}
           </div>
         </footer>
       </main>
