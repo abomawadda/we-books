@@ -940,10 +940,10 @@ function bagHTML() {
   <div class="space-y-3">${BAG.rows.map((r, i) => { const [c1] = toneOf(r.s); return `<section class="rounded-2xl ring-1 ring-slate-200 bg-slate-50/60 p-3">
     <div class="flex items-center gap-2 mb-2"><span class="w-1.5 h-6 rounded-full" style="background:${c1}"></span><b class="text-[15px] text-slate-900 flex-1">${esc(r.s)}</b><span class="text-[11.5px] ${r.on ? "font-bold text-emerald-700" : "text-slate-400"}">${r.on ? "✓ " + (Object.keys(r.sel).length > 1 ? Object.keys(r.sel).length + " كتب" : "تم الاختيار") : r.opts.length + (r.opts.length > 2 ? " كتب" : r.opts.length === 2 ? " كتابين" : " كتاب")}</span></div>
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">${r.opts.map(o => opt(r, i, o)).join("")}</div>
-    ${Object.keys(r.sel).map(id => { const o = r.opts.find(x => x.Book_ID === id) || {}, q = r.sel[id]; return `<div class="mt-2 flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-white shadow-soft" style="background:linear-gradient(135deg,#552c83 0%,#7a45b8 55%,#c99a2e 130%)"><span class="flex-1 min-w-0 text-[12.5px] font-bold leading-tight"><span class="block truncate">${esc(o.Publisher || id)}</span>${o.Book_Part ? `<span class="block text-[11px] font-normal text-brand-100 truncate">${esc(o.Book_Part)}</span>` : ""}</span>
-      <span class="flex items-center gap-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 p-1 shrink-0"><button type="button" class="w-9 h-9 rounded-lg bg-white/90 text-brand-800 text-lg font-bold active:scale-90 transition disabled:opacity-40" data-act="bagQty" data-id="${i}|${esc(id)}|-1" aria-label="أقل" ${q <= 1 ? "disabled" : ""}>−</button>
-        <b class="w-8 text-center num text-[17px] text-white">${q}</b>
-        <button type="button" class="w-9 h-9 rounded-lg bg-gold-400 text-brand-950 text-lg font-bold active:scale-90 transition disabled:opacity-40" data-act="bagQty" data-id="${i}|${esc(id)}|1" aria-label="أكثر" ${q >= 10 ? "disabled" : ""}>+</button></span></div>`; }).join("")}</section>`; }).join("")}</div>
+    ${Object.keys(r.sel).map(id => { const o = r.opts.find(x => x.Book_ID === id) || {}, q = r.sel[id], maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 10; return `<div class="mt-2 flex items-center justify-between gap-2 rounded-xl bg-brand-50 ring-1 ring-brand-200 px-3 py-2"><span class="flex-1 min-w-0 leading-tight"><b class="block text-[12.5px] text-brand-900 truncate">${esc(o.Publisher || id)}</b><span class="block text-[11px] text-slate-500 truncate">${o.Book_Part ? esc(o.Book_Part) : "عدد النسخ"}</span></span>
+      <span class="inline-flex items-center gap-1 rounded-xl bg-white ring-1 ring-brand-200 p-0.5 shadow-sm shrink-0"><button type="button" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-base font-bold active:scale-90 transition disabled:opacity-40" data-act="bagQty" data-id="${i}|${esc(id)}|-1" aria-label="أقل" ${q <= 1 ? "disabled" : ""}>−</button>
+        <b class="w-7 text-center num text-[15px] text-brand-900">${q}</b>
+        <button type="button" class="w-8 h-8 rounded-lg bg-brand-700 text-white text-base font-bold active:scale-90 transition disabled:opacity-40" data-act="bagQty" data-id="${i}|${esc(id)}|1" aria-label="أكثر" ${q >= maxQ ? "disabled" : ""}>+</button></span></div>`; }).join("")}</section>`; }).join("")}</div>
   <div class="rounded-2xl bg-slate-50 p-3.5 mt-3 text-[13.5px] space-y-1">
     <div class="flex justify-between text-slate-500"><span>${booksWord(copies)} قبل الخصم</span><span class="line-through num">${moneyTxt(cov)}</span></div>
     <div class="flex justify-between text-emerald-600 font-semibold"><span>توفيرك</span><span class="num">${moneyTxt(cov - tot)}</span></div>
@@ -1453,15 +1453,15 @@ function wzMember() {
   const ms = wzMembers(), m = ms[WZ.i]; if (!m) return wzReviewHTML();
   wzFocus(m);
   const mode = WZ.mode[WZ.i];
-  const mkHead = withBagProg => `<div class="sticky top-16 z-20 -mx-4 px-4 lg:mx-0 lg:px-0 pt-2 pb-2.5 mb-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">
+  const mkHead = withBagProg => `<div class="sticky top-16 z-20 -mx-4 px-4 lg:mx-0 lg:px-0 pt-1 pb-2 mb-2.5 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/70">
     ${wzSteps(true)}
-    <div class="rounded-2xl p-3 text-white shadow-sm" style="background:linear-gradient(135deg,#6a3aa0,#381c62)">
+    <div class="rounded-2xl p-2.5 text-white shadow-sm" style="background:linear-gradient(135deg,#6a3aa0,#381c62)">
       <div class="flex items-center gap-2.5">
-        <span class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-[22px] shrink-0">${m._temp ? "📚" : kidEmoji(m)}</span>
+        <span class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-[19px] shrink-0">${m._temp ? "📚" : kidEmoji(m)}</span>
         <div class="flex-1 min-w-0">
-          <div class="text-[11px] font-bold text-gold-200 flex items-center gap-1.5"><span>📌 ${gTxt("أنت تحجز الآن لـ", "أنتِ تحجزين الآن لـ")}</span>${ms.length > 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px]">${WZ.i + 1} من ${ms.length}</span>` : ""}</div>
-          <div class="font-display font-bold text-[17px] leading-tight truncate">${esc(wzName(m))}${m.rel ? ` <span class="text-[12.5px] text-brand-200">(${esc(m.rel)})</span>` : ""}</div>
-          <div class="text-[11.5px] text-brand-100 truncate">${m._temp ? "" : esc(gradeTitle(m.grade))}${m.type ? " · مدارس " + esc(m.type) : ""}${m.track ? " · " + esc(m.track) : ""}</div>
+          <div class="text-[10.5px] font-bold text-gold-200 flex items-center gap-1.5"><span>${gTxt("أنت تحجز الآن لـ", "أنتِ تحجزين الآن لـ")}</span>${ms.length > 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px]">${WZ.i + 1} من ${ms.length}</span>` : ""}</div>
+          <div class="font-display font-bold text-[15px] leading-tight truncate">${esc(wzName(m))}${m.rel ? ` <span class="text-[12px] text-brand-200">(${esc(m.rel)})</span>` : ""}</div>
+          <div class="text-[11px] text-brand-100 truncate">${m._temp ? "" : esc(gradeTitle(m.grade))}${m.type ? " · مدارس " + esc(m.type) : ""}${m.track ? " · " + esc(m.track) : ""}</div>
         </div>
         <button type="button" data-act="wzToFamily" class="text-[11.5px] font-semibold px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white shrink-0">تغيير</button>
       </div>
@@ -1541,31 +1541,36 @@ function wzGuidedHTML(m) {
     + `<button class="btn btn-outline w-full mt-3" data-act="wzModeReset">${ic("arrow-right")} تغيير الطريقة</button>`;
   const rows = wzGuideActiveRows(g);
   const name = esc(wzName(m));
-  const botBubble = (txt, sub) => `<div class="flex items-start gap-2.5 mb-3.5">
-    <span class="w-10 h-10 rounded-2xl bg-brand-700 text-white flex items-center justify-center text-[20px] shrink-0 shadow-soft">💬</span>
-    <div class="flex-1 rounded-2xl rounded-tr-sm bg-white ring-1 ring-brand-200 px-3.5 py-3 shadow-sm">
-      <div class="font-bold text-[14.5px] text-slate-900 leading-snug">${txt}</div>
-      ${sub ? `<div class="text-[12px] text-slate-500 mt-1 leading-relaxed">${sub}</div>` : ""}
-    </div></div>`;
+  const shortName = esc((wzName(m) || "").trim().split(/\s+/)[0] || wzName(m));
+  const promptCard = (txt, sub) => `<div class="rounded-2xl bg-white ring-1 ring-brand-100 px-3.5 py-2.5 mb-2.5 shadow-sm">
+    <div class="font-bold text-[14px] text-slate-900 leading-snug">${txt}</div>
+    ${sub ? `<div class="text-[11.5px] text-slate-500 mt-0.5 leading-relaxed">${sub}</div>` : ""}
+  </div>`;
 
   // 1) خطة المواد
   if (g.phase === "plan") {
     const first = rows[0];
-    return `${botBubble(
-      `تمام! شنطة <span class="text-brand-800">${name}</span> (${esc(gradeShort(m.grade))}) فيها <span class="num">${rows.length}</span> مواد — هنمشي مع بعض مادة مادة!`,
-      gTxt("لو فيه مادة مش محتاجها اضغط عليها عشان نشيلها من الطريق، أو اضغط «يلا نبدأ» فوراً.", "لو فيه مادة مش محتاجاها اضغطي عليها عشان نشيلها من الطريق، أو اضغطي «يلا نبدأ» فوراً.")
+    return `${promptCard(
+      `شنطة <span class="text-brand-800">${shortName}</span> (${esc(gradeShort(m.grade))}) · <span class="num">${rows.length}</span> مواد`,
+      gTxt("اضغط على أي مادة لاستبعادها من الشنطة، أو ابدأ الحجز مباشرة.", "اضغطي على أي مادة لاستبعادها من الشنطة، أو ابدئي الحجز مباشرة.")
     )}
-    <div class="rounded-2xl bg-white ring-1 ring-slate-200 p-3.5 mb-3">
-      <div class="text-[12px] font-bold text-slate-500 mb-2">ترتيب المواد (اضغط لتضمين أو استبعاد):</div>
-      <div class="flex flex-wrap gap-2">${g.order.map(s => {
+    <div class="rounded-2xl bg-white ring-1 ring-slate-200 p-3 mb-2.5">
+      <div class="flex items-center justify-between text-[11.5px] font-bold text-slate-500 mb-2">
+        <span>المواد المتاحة</span>
+        <span class="num text-brand-700">${rows.length} / ${g.order.length} مفعّلة</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${g.order.map(s => {
         const off = !!g.excluded[s], r = BAG.rows.find(x => x.s === s), cnt = r ? Object.keys(r.sel).length : 0;
-        return `<button type="button" data-act="wgTogglePlan" data-id="${esc(s)}" aria-pressed="${!off}" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold ring-1 transition active:scale-95 ${off ? "bg-slate-50 text-slate-400 ring-slate-200 line-through" : cnt ? "bg-emerald-50 text-emerald-800 ring-emerald-300" : "bg-brand-50 text-brand-900 ring-brand-200"}">${off ? "✕" : cnt ? "✓" : "📘"} ${esc(s)}</button>`;
+        return `<button type="button" data-act="wgTogglePlan" data-id="${esc(s)}" aria-pressed="${!off}" class="rounded-xl px-2.5 py-2 text-[12.5px] font-bold ring-1 flex items-center justify-between gap-1.5 transition active:scale-[.98] ${off ? "bg-slate-50 text-slate-400 ring-slate-200 line-through" : cnt ? "bg-emerald-50 text-emerald-900 ring-emerald-300" : "bg-brand-50/70 text-brand-950 ring-brand-200 hover:ring-brand-400"}">
+          <span class="truncate">${esc(s)}</span>
+          <span class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${off ? "bg-slate-200 text-slate-500" : cnt ? "bg-emerald-600 text-white" : "bg-brand-600 text-white"}">${ic(off ? "x" : "check", "!w-3 !h-3")}</span>
+        </button>`;
       }).join("")}</div>
     </div>
-    <button type="button" data-act="wgStart" class="btn btn-primary btn-lg w-full shadow-soft" ${first ? "" : "disabled"}>${first ? `🚀 يلا نبدأ بمادة ${esc(first.s)} ←` : "اختر مادة واحدة على الأقل"}</button>
-    <div class="flex items-center justify-between mt-3 text-[12.5px]">
-      <button type="button" data-act="wzModeReset" class="text-slate-500 hover:text-brand-800 font-semibold">${ic("arrow-right", "inline !w-3.5 !h-3.5")} تغيير الطريقة</button>
-      <button type="button" data-act="wgToBag" class="text-brand-700 font-bold hover:underline">🎒 اعرض كل المواد مرة واحدة</button>
+    <button type="button" data-act="wgStart" class="btn btn-primary btn-lg w-full shadow-soft" ${first ? "" : "disabled"}>${first ? `نبدأ بمادة ${esc(first.s)} ${ic("arrow-right", "rotate-180")}` : "اختر مادة واحدة على الأقل"}</button>
+    <div class="grid grid-cols-2 gap-2 mt-2 text-[12px]">
+      <button type="button" data-act="wzModeReset" class="btn btn-outline btn-sm justify-center">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الطريقة</button>
+      <button type="button" data-act="wgToBag" class="btn btn-outline btn-sm justify-center text-brand-700">${ic("layers", "!w-3.5 !h-3.5")} عرض كل المواد معاً</button>
     </div>`;
   }
 
@@ -1578,61 +1583,71 @@ function wzGuidedHTML(m) {
     const opts = r.opts.slice().sort((a, b) => (g.prefPub ? ((b.Publisher === g.prefPub) - (a.Publisher === g.prefPub)) : 0));
     const selIds = Object.keys(r.sel);
     const single = opts.length === 1;
+    const isFirst = idx === 0;
+    const maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3;
     const prevR = idx > 0 ? rows[idx - 1] : null;
     const nextR = idx + 1 < rows.length ? rows[idx + 1] : null;
-    const prevLbl = prevR ? `المادة السابقة (${esc(prevR.s)})` : "خطة المواد";
-    const nextLbl = g.fromSummary ? "العودة لملخص الشنطة" : nextR ? `المادة التالية (${esc(nextR.s)})` : `إنهاء ومراجعة شنطة ${name}`;
-    const dots = rows.map((x, j) => `<span class="h-2 flex-1 rounded-full transition-all ${j < idx ? (x.on ? "bg-emerald-500" : "bg-slate-300") : j === idx ? "bg-brand-600" : "bg-slate-200"}"></span>`).join("");
+    const prevLbl = prevR ? `السابقة (${esc(prevR.s)})` : "خطة المواد";
+    const nextLbl = g.fromSummary ? "العودة لملخص الشنطة" : nextR ? `نكمّل: ${esc(nextR.s)}` : `مراجعة شنطة ${shortName}`;
+    const dots = rows.map((x, j) => `<span class="h-1.5 flex-1 rounded-full transition-all ${j < idx ? (x.on ? "bg-emerald-500" : "bg-slate-300") : j === idx ? "bg-brand-600" : "bg-slate-200"}"></span>`).join("");
+    const leadVerb = isFirst ? "نبدأ بمادة" : "نكمّل بمادة";
 
-    return `<div class="mb-3">
+    return `<div class="mb-2.5">
       <div class="flex items-center justify-between text-[12px] font-bold text-slate-600 mb-1.5">
         <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${c1}"></span>مادة <span class="num">${idx + 1}</span> من <span class="num">${rows.length}</span>: <b class="text-brand-900">${esc(r.s)}</b></span>
         <button type="button" data-act="wgSummary" class="text-brand-700 hover:underline text-[11.5px]">ملخص الشنطة (${BAG.rows.reduce((a, x) => a + Object.keys(x.sel).length, 0)})</button>
       </div>
       <div class="flex gap-1">${dots}</div>
     </div>
-    ${botBubble(
+    ${promptCard(
       single
-        ? `📘 مادة <span class="text-brand-800">${esc(r.s)}</span> لـ ${name} لها كتاب واحد متاح: <span class="text-brand-700">${esc(opts[0].Publisher)}${opts[0].Book_Part ? " — " + esc(opts[0].Book_Part) : ""}</span>. نضيفه؟`
-        : `📘 نبدأ بمادة <span class="text-brand-800">${esc(r.s)}</span> — قدامك <span class="num">${opts.length}</span> كتب مناسبة لـ ${name}:`,
+        ? `${leadVerb} <span class="text-brand-800">${esc(r.s)}</span> — كتاب واحد متاح: <span class="text-brand-700">${esc(opts[0].Publisher)}${opts[0].Book_Part ? " · " + esc(opts[0].Book_Part) : ""}</span>`
+        : `${leadVerb} <span class="text-brand-800">${esc(r.s)}</span> — <span class="num">${opts.length}</span> كتب متاحة`,
       single
-        ? gTxt("اضغط «أيوه ضيفه» أو «مش محتاج» عشان نكمل.", "اضغطي «أيوه ضيفه» أو «مش محتاج» عشان نكمل.")
-        : gTxt("اختار كتاب أو أكتر (مثلاً شرح + تدريبات) وعدّل عدد النسخ لو محتاج.", "اختاري كتاب أو أكتر (مثلاً شرح + تدريبات) وعدّلي عدد النسخ لو محتاجة.")
+        ? gTxt("اضغط «أضف الكتاب» أو «مش محتاج» للمتابعة.", "اضغطي «أضف الكتاب» أو «مش محتاج» للمتابعة.")
+        : isFirst
+          ? gTxt("اختر كتاباً أو أكثر (مثل شرح + تدريبات) وعدّل عدد النسخ حسب حاجتك.", "اختاري كتاباً أو أكثر (مثل شرح + تدريبات) وعدّلي عدد النسخ حسب حاجتك.")
+          : ""
     )}
-    <div class="grid lg:grid-cols-2 gap-2.5 mb-4">${opts.map(o => {
+    <div class="grid lg:grid-cols-2 gap-2 mb-3">${opts.map(o => {
       const on = !!r.sel[o.Book_ID], q = r.sel[o.Book_ID] || 0, lg = pubLogo(o.Publisher), pop = popInfo(o), isPref = g.prefPub && o.Publisher === g.prefPub, wasSaved = saved.has(o.Book_ID);
-      const pxHtml = priceMasked() ? PRICE_HIDDEN_HTML : o.Book_Status === "Pricing" ? `<span class="text-[11px] font-bold text-amber-700">🚚 يتسعّر مع الشحنة</span>` : `<b class="block num text-brand-800 text-[15px]">${fmt(o.Emp_Selling_Price)} <span class="text-[10.5px] font-normal">ج.م</span></b><span class="block text-[10.5px] text-slate-400 line-through num">${fmt(o.Cover_Price)}</span>`;
-      return `<div class="rounded-2xl ring-2 transition overflow-hidden ${on ? "bg-brand-50/70 ring-brand-600 shadow-sm" : "bg-white ring-slate-200"}">
-        <button type="button" data-act="wgPick" data-id="${esc(r.s)}|${esc(o.Book_ID)}" aria-pressed="${on}" class="w-full flex items-center gap-3 p-3 text-right active:scale-[.99] transition">
+      const pxHtml = priceMasked() ? PRICE_HIDDEN_HTML : o.Book_Status === "Pricing" ? `<span class="inline-flex items-center rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200 px-2 py-0.5 text-[10.5px] font-bold">يتسعّر مع الشحنة</span>` : `<b class="block num text-brand-800 text-[15px]">${fmt(o.Emp_Selling_Price)} <span class="text-[10.5px] font-normal">ج.م</span></b><span class="block text-[10.5px] text-slate-400 line-through num">${fmt(o.Cover_Price)}</span>`;
+      const badges = [
+        isPref ? `<span class="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 px-2 py-0.5 text-[10.5px] font-bold">✓ نفس سلسلتك</span>` : "",
+        pop && pop.top ? `<span class="inline-flex items-center rounded-full bg-orange-50 text-orange-700 ring-1 ring-orange-200 px-2 py-0.5 text-[10.5px] font-bold">الأكثر اختياراً ${pop.pct}%</span>` : "",
+        wasSaved ? `<span class="inline-flex items-center rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200 px-2 py-0.5 text-[10.5px] font-bold">✓ محجوز سابقاً</span>` : ""
+      ].filter(Boolean).join("");
+      const subTot = !priceMasked() && o.Book_Status !== "Pricing" && q > 1 ? `الإجمالي ${fmt(n(o.Emp_Selling_Price) * q)} ج.م` : `الحد الأقصى ${maxQ} نسخ`;
+      return `<div class="rounded-2xl ring-2 transition overflow-hidden ${on ? "bg-white ring-brand-600 shadow-sm" : "bg-white ring-slate-200"}">
+        <button type="button" data-act="wgPick" data-id="${esc(r.s)}|${esc(o.Book_ID)}" aria-pressed="${on}" class="w-full flex items-center gap-2.5 p-2.5 text-right active:scale-[.99] transition">
           <span class="w-6 h-6 rounded-full shrink-0 flex items-center justify-center ${on ? "bg-brand-600 text-white" : "ring-2 ring-slate-300"}">${on ? ic("check", "!w-3.5 !h-3.5") : ""}</span>
-          ${lg ? `<span class="w-11 h-9 rounded-xl bg-white ring-1 ring-slate-100 p-1 shrink-0 flex items-center justify-center"><img src="${esc(lg)}" alt="" class="max-w-full max-h-full object-contain" loading="lazy"></span>` : ""}
+          ${lg ? `<span class="w-10 h-8 rounded-xl bg-white ring-1 ring-slate-100 p-1 shrink-0 flex items-center justify-center"><img src="${esc(lg)}" alt="" class="max-w-full max-h-full object-contain" loading="lazy"></span>` : ""}
           <span class="flex-1 min-w-0 leading-snug">
-            <b class="block text-[14.5px] text-slate-900 truncate">${esc(o.Publisher)}</b>
-            ${o.Book_Part ? `<span class="block text-[12px] text-slate-600 truncate">${esc(o.Book_Part)}</span>` : ""}
-            <span class="flex flex-wrap gap-1 mt-1">
-              ${isPref ? `<span class="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 px-2 py-0.5 text-[10.5px] font-bold">✓ نفس سلسلة كتبك</span>` : ""}
-              ${pop && pop.top ? `<span class="inline-flex items-center rounded-full bg-orange-50 text-orange-700 ring-1 ring-orange-200 px-2 py-0.5 text-[10.5px] font-bold">🔥 اختيار ${pop.pct}%</span>` : ""}
-              ${wasSaved ? `<span class="inline-flex items-center rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200 px-2 py-0.5 text-[10.5px] font-bold">✓ محجوز قبل كده</span>` : ""}
-            </span>
+            <b class="block text-[14px] text-slate-900 truncate">${esc(o.Publisher)}</b>
+            ${o.Book_Part ? `<span class="block text-[11.5px] text-slate-500 truncate">${esc(o.Book_Part)}</span>` : ""}
+            ${badges ? `<span class="flex flex-wrap gap-1 mt-1">${badges}</span>` : ""}
           </span>
           <span class="text-left shrink-0">${pxHtml}</span>
         </button>
-        ${on ? `<div class="flex items-center justify-between gap-2 px-3 py-2 text-white" style="background:linear-gradient(135deg,#552c83 0%,#7a45b8 55%,#c99a2e 130%)">
-          <span class="text-[12px] font-bold">عدد النسخ من ${esc(o.Publisher)}</span>
-          <span class="flex items-center gap-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 p-0.5">
-            <button type="button" class="w-8 h-8 rounded-lg bg-white/90 text-brand-800 text-base font-bold active:scale-90 disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|-1" ${q <= 1 ? "disabled" : ""}>−</button>
-            <b class="w-7 text-center num text-[16px]">${q}</b>
-            <button type="button" class="w-8 h-8 rounded-lg bg-gold-400 text-brand-950 text-base font-bold active:scale-90 disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|1" ${q >= (n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>+</button>
+        ${on ? `<div class="flex items-center justify-between gap-2 px-3 py-2 bg-brand-50 border-t border-brand-200">
+          <div class="min-w-0 leading-tight">
+            <span class="block text-[12px] font-bold text-brand-900">عدد النسخ</span>
+            <span class="block text-[10.5px] text-slate-500 num">${subTot}</span>
+          </div>
+          <span class="inline-flex items-center gap-1 rounded-xl bg-white ring-1 ring-brand-200 p-0.5 shadow-sm shrink-0">
+            <button type="button" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-base font-bold active:scale-90 transition disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|-1" aria-label="إنقاص" ${q <= 1 ? "disabled" : ""}>−</button>
+            <b class="w-7 text-center num text-[15px] text-brand-900">${q}</b>
+            <button type="button" class="w-8 h-8 rounded-lg bg-brand-700 text-white text-base font-bold active:scale-90 transition disabled:opacity-40" data-act="wgQty" data-id="${esc(r.s)}|${esc(o.Book_ID)}|1" aria-label="زيادة" ${q >= maxQ ? "disabled" : ""}>+</button>
           </span></div>` : ""}
       </div>`;
     }).join("")}</div>
-    <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 bg-slate-50/95 backdrop-blur py-2 space-y-2">
+    <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 -mx-4 px-4 lg:mx-0 lg:px-0 bg-slate-50/95 backdrop-blur border-t border-slate-200/80 pt-2 pb-1.5 space-y-1.5">
       ${single && !selIds.length
-        ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary btn-lg w-full">${ic("check")} ضيف الكتاب ← ${nextLbl}</button>`
-        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary btn-lg w-full" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl} ←` : `اختار كتاب من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
+        ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary w-full !h-11">${ic("check")} أضف الكتاب ← ${nextLbl}</button>`
+        : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary w-full !h-11" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl} ←` : `اختر كتاباً من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm">${ic("arrow-right")} ${prevLbl}</button>
-        <button type="button" data-act="wgSkipSubj" class="btn btn-outline btn-sm">⏭️ مش محتاج ${esc(r.s)}</button>
+        <button type="button" data-act="wgPrev" class="btn btn-outline btn-sm justify-center">${ic("arrow-right", "!w-3.5 !h-3.5")} ${prevLbl}</button>
+        <button type="button" data-act="wgSkipSubj" class="btn btn-outline btn-sm justify-center">مش محتاج ${esc(r.s)}</button>
       </div>
     </div>`;
   }
@@ -1645,31 +1660,31 @@ function wzGuidedHTML(m) {
       ? Object.keys(prevR.sel).map(id => { const o = prevR.opts.find(x => x.Book_ID === id); return (o ? o.Publisher + (o.Book_Part ? " " + o.Book_Part : "") : id) + (prevR.sel[id] > 1 ? " ×" + prevR.sel[id] : ""); }).join(" + ")
       : "";
     return `<div class="rounded-3xl bg-white ring-1 ring-emerald-200 p-5 shadow-sm text-center space-y-4">
-      <div class="w-14 h-14 mx-auto rounded-2xl ${g.lastSkipped ? "bg-slate-100 text-slate-600" : "bg-emerald-50 text-emerald-600"} flex items-center justify-center text-[30px]">${g.lastSkipped ? "⏭️" : "✅"}</div>
+      <div class="w-12 h-12 mx-auto rounded-2xl ${g.lastSkipped ? "bg-slate-100 text-slate-600" : "bg-emerald-50 text-emerald-600"} flex items-center justify-center">${ic(g.lastSkipped ? "arrow-right" : "check", "!w-6 !h-6")}</div>
       <div>
-        <h2 class="font-display font-bold text-[20px] text-slate-900">${g.lastSkipped ? `عدّينا مادة ${esc(g.lastSubj)}` : `خلصنا مادة ${esc(g.lastSubj)}!`}</h2>
-        ${chosenTxt ? `<p class="text-[13px] font-semibold text-emerald-700 mt-1">${esc(chosenTxt)}</p>` : `<p class="text-[12.5px] text-slate-500 mt-1">تمام، من غير ${esc(g.lastSubj)}.</p>`}
+        <h2 class="font-display font-bold text-[19px] text-slate-900">${g.lastSkipped ? `تخطّينا مادة ${esc(g.lastSubj)}` : `تم حفظ مادة ${esc(g.lastSubj)}`}</h2>
+        ${chosenTxt ? `<p class="text-[13px] font-semibold text-emerald-700 mt-1">${esc(chosenTxt)}</p>` : `<p class="text-[12.5px] text-slate-500 mt-1">تم التخطّي بدون كتب لهذه المادة.</p>`}
       </div>
       ${nextR ? `<div class="rounded-2xl bg-brand-50/70 ring-1 ring-brand-100 p-4 space-y-2.5">
-        <div class="font-bold text-[15px] text-brand-950">نبدأ مادة <span class="text-brand-700">${esc(nextR.s)}</span> ولا ننهي شنطة ${name}؟</div>
-        <button type="button" data-act="wgNextSubj" class="btn btn-primary btn-lg w-full justify-center">📘 يلا نبدأ ${esc(nextR.s)} ←</button>
-        <button type="button" data-act="wgSummary" class="btn btn-outline w-full justify-center">🏁 ننهي شنطة ${name} هنا</button>
+        <div class="font-bold text-[14.5px] text-brand-950">نكمّل بمادة <span class="text-brand-700">${esc(nextR.s)}</span> أم نراجع شنطة ${shortName}؟</div>
+        <button type="button" data-act="wgNextSubj" class="btn btn-primary btn-lg w-full justify-center">نكمّل بمادة ${esc(nextR.s)} ${ic("arrow-right", "rotate-180")}</button>
+        <button type="button" data-act="wgSummary" class="btn btn-outline w-full justify-center">إنهاء ومراجعة شنطة ${shortName}</button>
       </div>` : `<div class="space-y-2.5">
-        <div class="font-bold text-[15px] text-emerald-800">🎉 كده خلّصنا كل مواد ${name}!</div>
-        <button type="button" data-act="wgSummary" class="btn btn-primary btn-lg w-full justify-center">🎒 شوف ملخص شنطة ${name} ←</button>
+        <div class="font-bold text-[15px] text-emerald-800">اكتملت جميع مواد ${shortName}!</div>
+        <button type="button" data-act="wgSummary" class="btn btn-primary btn-lg w-full justify-center">مراجعة شنطة ${shortName} ${ic("arrow-right", "rotate-180")}</button>
       </div>`}
-      <button type="button" data-act="wgEditSubj" data-id="${g.si}" class="text-[12.5px] font-semibold text-slate-500 hover:text-brand-700">↩ تعديل اختيار ${esc(g.lastSubj)}</button>
+      <button type="button" data-act="wgEditSubj" data-id="${g.si}" class="text-[12.5px] font-semibold text-slate-500 hover:text-brand-700">تعديل اختيار ${esc(g.lastSubj)}</button>
     </div>`;
   }
 
   // 4) ملخص شنطة الابن
   const picked = rows.filter(r => r.on);
   const totalCopies = picked.reduce((a, r) => a + Object.keys(r.sel).reduce((b, id) => b + r.sel[id], 0), 0);
-  return `${botBubble(
-    `🎒 شنطة <span class="text-brand-800">${name}</span> جاهزة!`,
-    picked.length ? `${gTxt("اخترت", "اخترتي")} <b>${booksWord(totalCopies)}</b> في <b>${picked.length}</b> ${picked.length > 2 ? "مواد" : picked.length === 2 ? "مادتين" : "مادة"}. ${gTxt("تقدر تعدّل", "تقدري تعدّلي")} أي مادة قبل الحفظ.` : gTxt("لسه ما اخترتش أي كتاب — اضغط «تعديل» جنب أي مادة لو حبيت تضيف.", "لسه ما اخترتيش أي كتاب — اضغطي «تعديل» جنب أي مادة لو حبيتي تضيفي.")
+  return `${promptCard(
+    `شنطة <span class="text-brand-800">${shortName}</span> جاهزة`,
+    picked.length ? `${gTxt("اخترت", "اخترتي")} <b>${booksWord(totalCopies)}</b> في <b>${picked.length}</b> ${picked.length > 2 ? "مواد" : picked.length === 2 ? "مادتين" : "مادة"} — يمكنك تعديل أي مادة قبل الحفظ.` : gTxt("لم تختر أي كتاب بعد — اضغط «تعديل» بجانب أي مادة للإضافة.", "لم تختاري أي كتاب بعد — اضغطي «تعديل» بجانب أي مادة للإضافة.")
   )}
-  <ul class="divide-y divide-slate-100 rounded-2xl bg-white ring-1 ring-slate-200 mb-4">${rows.map((r, j) => {
+  <ul class="divide-y divide-slate-100 rounded-2xl bg-white ring-1 ring-slate-200 mb-3">${rows.map((r, j) => {
     const ids = Object.keys(r.sel);
     const txt = ids.length ? ids.map(id => { const o = r.opts.find(x => x.Book_ID === id); return (o ? o.Publisher + (o.Book_Part ? " · " + o.Book_Part : "") : id) + (r.sel[id] > 1 ? " ×" + r.sel[id] : ""); }).join(" + ") : "تم التخطّي";
     return `<li class="flex items-center gap-2.5 px-3.5 py-2.5 text-[13px]">
@@ -1679,8 +1694,8 @@ function wzGuidedHTML(m) {
     </li>`;
   }).join("")}</ul>
   <div class="space-y-2">
-    <button type="button" data-act="wzNext" class="btn btn-primary btn-lg w-full shadow-soft">${ic("check")} تمام — حفظ شنطة ${name} والمتابعة ←</button>
-    <button type="button" data-act="wgToBag" class="btn btn-outline w-full">🎒 عرض كل المواد في شاشة واحدة</button>
+    <button type="button" data-act="wzNext" class="btn btn-primary btn-lg w-full shadow-soft">${ic("check")} حفظ شنطة ${shortName} والمتابعة ${ic("arrow-right", "rotate-180")}</button>
+    <button type="button" data-act="wgToBag" class="btn btn-outline w-full">${ic("layers", "!w-4 !h-4")} عرض كل المواد في شاشة واحدة</button>
   </div>`;
 }
 function wgCtx() { const m = wzMembers()[WZ.i]; return m ? Object.assign({ m }, wzGuideState(m)) : null; }
