@@ -22,7 +22,7 @@ Shell.renderLogin = function () {
 
   if (t === "pick") {
     f.classList.add("hidden");
-    $$("[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
+    $$("#lgHelpRow,[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
 
     const emp = ENTRY.emp;
     const others = [
@@ -32,40 +32,40 @@ Shell.renderLogin = function () {
     ];
 
     f.insertAdjacentHTML("beforebegin", `
-      <div id="lgPick" class="space-y-3.5">
-        <div class="rounded-2xl px-4 py-3 text-center flex items-center justify-center gap-2" style="background:linear-gradient(90deg,#fffdf5 0%,#f7faff 55%,#eef4ff 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 6px 20px -10px rgba(22,40,88,.18),0 0 0 1px rgba(212,166,74,.24)">
-          <span class="text-[16px] leading-none shrink-0" style="color:#d4a03a">${ic("sparkles", "!w-4 !h-4")}</span>
-          <span class="font-bold text-[13.5px] sm:text-sm" style="color:#1a2f66">خصومات حقيقية وتقسيط مريح على الكتب الخارجية</span>
+      <div id="lgPick" class="space-y-2.5">
+        <div class="rounded-2xl px-3 py-2 text-center flex items-center justify-center gap-1.5" style="background:linear-gradient(90deg,#fffdf5 0%,#f7faff 55%,#eef4ff 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 5px 16px -10px rgba(22,40,88,.16),0 0 0 1px rgba(212,166,74,.24)">
+          <span class="leading-none shrink-0" style="color:#d4a03a">${ic("sparkles", "!w-4 !h-4")}</span>
+          <span class="font-bold text-[12.5px] sm:text-sm" style="color:#1a2f66">خصومات حقيقية وتقسيط مريح على الكتب الخارجية</span>
         </div>
 
-        <div class="flex items-center gap-2.5 text-[12px] font-semibold text-slate-500 pt-0.5">
+        <div class="flex items-center gap-2 text-[11.5px] font-semibold text-slate-500">
           <span class="h-px flex-1 bg-slate-200"></span>
           <span class="inline-flex items-center gap-1.5">${ic("users", "!w-3.5 !h-3.5 text-slate-400")} اختر فئتك لتسجيل الدخول</span>
           <span class="h-px flex-1 bg-slate-200"></span>
         </div>
 
-        <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl p-4 transition active:scale-[.99] flex items-center gap-3.5" style="background:linear-gradient(105deg,#162858 0%,#223873 58%,#193566 100%);border:1.5px solid #d4a64a;box-shadow:0 12px 26px -12px rgba(22,40,88,.48),inset 0 1px 0 rgba(255,255,255,.12)">
-          <span class="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[25px] leading-none" style="background:rgba(255,255,255,.12);border:1.5px solid rgba(212,166,74,.65)">${emp.emoji}</span>
+        <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl px-3.5 py-3 transition active:scale-[.99] flex items-center gap-3" style="background:linear-gradient(105deg,#162858 0%,#223873 58%,#193566 100%);border:1.5px solid #d4a64a;box-shadow:0 10px 22px -12px rgba(22,40,88,.45),inset 0 1px 0 rgba(255,255,255,.12)">
+          <span class="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center text-[22px] leading-none" style="background:rgba(255,255,255,.12);border:1.5px solid rgba(212,166,74,.65)">${emp.emoji}</span>
           <div class="min-w-0 flex-1">
-            <span class="block font-bold text-[16.5px] text-white leading-snug">${emp.title}</span>
-            <span class="inline-flex items-center px-3 py-0.5 mt-1.5 rounded-full text-[11.5px] font-bold" style="background:linear-gradient(90deg,#e7be62,#c89432);color:#17223e">الفئة الأساسية</span>
+            <span class="block font-bold text-[15.5px] text-white leading-snug">${emp.title}</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 mt-1 rounded-full text-[11px] font-bold" style="background:linear-gradient(90deg,#e7be62,#c89432);color:#17223e">الفئة الأساسية</span>
           </div>
           <span class="text-white/80 shrink-0">${ic("chevron-left", "!w-5 !h-5")}</span>
         </button>
 
-        <div class="space-y-2.5 pt-0.5">
-          <div class="flex items-center gap-2.5 text-[12px] font-semibold text-slate-500">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 text-[11.5px] font-semibold text-slate-500">
             <span class="h-px flex-1 bg-slate-200"></span>
             <span>فئات أخرى · دخول أو تسجيل جديد</span>
             <span class="h-px flex-1 bg-slate-200"></span>
           </div>
-          <div class="space-y-2.5">
+          <div class="space-y-2">
             ${others.map(({ k, bg }) => {
               const c = ENTRY[k];
-              return `<button type="button" data-act="entryPick" data-id="${k}" class="w-full text-right rounded-2xl px-4 py-3.5 bg-white transition active:scale-[.99] flex items-center gap-3.5" style="border:1px solid #e5ebf5;box-shadow:0 4px 14px -6px rgba(15,23,42,.08)">
-                <span class="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[22px] leading-none" style="background:${bg}">${c.emoji}</span>
+              return `<button type="button" data-act="entryPick" data-id="${k}" class="w-full text-right rounded-2xl px-3.5 py-2.5 bg-white transition active:scale-[.99] flex items-center gap-3" style="border:1px solid #e5ebf5;box-shadow:0 3px 12px -6px rgba(15,23,42,.08)">
+                <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-[19px] leading-none" style="background:${bg}">${c.emoji}</span>
                 <div class="min-w-0 flex-1">
-                  <span class="block font-bold text-[15.5px] text-slate-900 leading-snug">${c.title}</span>
+                  <span class="block font-bold text-[14.5px] text-slate-900 leading-snug">${c.title}</span>
                 </div>
                 <span class="text-slate-400 shrink-0">${ic("chevron-left", "!w-4 !h-4")}</span>
               </button>`;
@@ -101,7 +101,7 @@ Shell.renderLogin = function () {
 
   if (mode === "register") {
     f.classList.add("hidden");
-    $$("[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
+    $$("#lgHelpRow,[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
     const orgField = t === "outsource"
       ? `<div><label class="label !mb-1" for="regOrg">الشركة</label><div class="input-icon">${ic("building-2")}<select id="regOrg" class="input !h-10" required><option value="">— اختر الشركة —</option>${OUTSOURCE_COMPANIES.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></div></div>`
       : `<div><label class="label !mb-1" for="regOrg">${esc(c.org)}</label><div class="input-icon">${ic("building-2")}<input id="regOrg" class="input !h-10" placeholder="${esc(c.orgPh || "")}" ${c.orgReq ? "required" : ""}></div></div>`;
