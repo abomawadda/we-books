@@ -76,9 +76,9 @@ function nextMilestone(ph) {
   if (!ph) return null;
   const now = new Date(), st = toDate(ph.Start_DateTime), en = toDate(ph.End_DateTime), dl = toDate(ph.Delivery_Start_Date), nm = ph.Phase_Name ? ph.Phase_Name + " — " : "";
   if (dl && /^\d{4}-\d{2}-\d{2}$/.test(String(ph.Delivery_Start_Date))) dl.setHours(9, 0, 0, 0);
-  if (st && st > now) return { label: nm + "يفتح الحجز بعد", at: st, art: "calendar", note: "جهّز قائمة كتب أولادك من دلوقتي ✍️" };
-  if (ph.Booking_Open && en && en > now) return { label: (ph.Phase_Name ? "الحجز مفتوح - " + ph.Phase_Name : "الحجز مفتوح") + " · ينتهي الحجز في", at: en, art: "books", note: "احجز أو عدّل قبل ما الوقت يخلص ⏳" };
-  if (dl && dl > now) return { label: nm + "يبدأ التسليم بعد", at: dl, art: "truck", note: "كتبك في الطريق، جهّز " + (planIsInst(Emp.invoice() || APP.plan) ? "المقدم" : "المبلغ") + " 📦" };
+  if (st && st > now) return { label: nm + "يفتح الحجز بعد", at: st, art: "calendar", note: "جهّز قائمة كتب أولادك من دلوقتي" };
+  if (ph.Booking_Open && en && en > now) return { label: (ph.Phase_Name ? "الحجز مفتوح - " + ph.Phase_Name : "الحجز مفتوح") + " · ينتهي الحجز في", at: en, art: "books", note: "احجز أو عدّل قبل ما الوقت يخلص" };
+  if (dl && dl > now) return { label: nm + "يبدأ التسليم بعد", at: dl, art: "truck", note: "كتبك في الطريق، جهّز " + (planIsInst(Emp.invoice() || APP.plan) ? "المقدم" : "المبلغ") };
   return null;
 }
 function countdownHTML(m) {
@@ -87,7 +87,7 @@ function countdownHTML(m) {
   return `<section class="card card-pad mt-4 lg:mt-6 overflow-hidden"><div class="flex items-center gap-4">
     <div class="hidden sm:block shrink-0">${Art[m.art]("w-36 h-auto")}</div>
     <div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("clock", "text-brand-600")} ${esc(m.label)}</h2><span class="text-[12px] text-slate-400 num">${esc(m.at.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }))}</span></div>
-      <div class="flex gap-2 mt-3" dir="ltr" id="cdBox" data-at="${m.at.getTime()}">${box("d", "يوم")}${box("h", "ساعة")}${box("m", "دقيقة")}${box("s", "ثانية")}</div>
+      <div class="flex gap-2 mt-3" id="cdBox" data-at="${m.at.getTime()}">${box("d", "يوم")}${box("h", "ساعة")}${box("m", "دقيقة")}${box("s", "ثانية")}</div>
       <div class="text-[12.5px] text-slate-500 mt-2.5">${esc(m.note)}</div></div></div></section>`;
 }
 /** تحديث العداد كل ثانية طالما هو ظاهر */
@@ -288,24 +288,25 @@ Router.add("/e/home", view => {
         <div class="text-[12.5px] text-slate-500">صافي المتبقي عليك <b class="num text-slate-800">${moneyTxt(acc.netDue)}</b></div></div>
     </section>` : ""}
 
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4 lg:mt-6">
+  ${reqQty || inv || acc.alayh > 0 || acc.lah > 0 || Emp.dirty ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4 lg:mt-6">
     ${UI.kpi("كتب محجوزة", fmt(reqQty), { icon: "book-open", tone: "brand", foot: Emp.dirty ? "عندك تعديلات لم تُحفظ" : rels.length ? `منها لـ ${rels.length} من الأقارب` : "" })}
     ${UI.kpi("جاهز للتسليم", fmt(alloc) + (reqQty ? ` <span class="text-sm text-slate-400">/ ${fmt(reqQty)}</span>` : ""), { icon: "package-check", tone: "green", pct: reqQty ? alloc / reqQty * 100 : 0, foot: deliv ? `استلمت ${fmt(deliv)}` : "" })}
     ${UI.kpi("وفّرت", inv ? money(inv.Total_Savings) : money(t.cover - t.net), { icon: "piggy-bank", tone: "green", foot: "مقارنة بالسعر قبل الخصم" })}
     ${acc.netCredit > 0
       ? UI.kpi("صافي رصيدك (لك)", money(acc.netCredit), { icon: "wallet", tone: "green", foot: acc.alayh > 0 ? `لك ${fmt(acc.lah)} − عليك ${fmt(acc.alayh)}` : "رصيد محفوظ لك" })
       : UI.kpi("صافي المتبقي عليك", money(acc.netDue), { icon: "hand-coins", tone: acc.netDue > 0 ? "amber" : "green", foot: acc.lah > 0 && acc.alayh > 0 ? `فاتورة ${fmt(acc.alayh)} − رصيد لك ${fmt(acc.lah)}` : acc.netDue === 0 && acc.alayh === 0 ? "حسابك متزن" : "" })}
-  </div>
+  </div>` : ""}
 
   <section class="card card-pad mt-4 lg:mt-6">
     <div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("smartphone", "text-brand-600")} تدفع إزاي؟</h2><button data-act="contact" class="btn btn-soft btn-xs">${ic("headset")} تواصل مع المسؤول</button></div>
     <ul class="mt-3 space-y-2 text-[13.5px] text-slate-600">
       <li class="flex gap-2.5">${ic("banknote", "text-emerald-600 mt-1 shrink-0")}<span>نقداً لأمين الصندوق وتاخد إيصال</span></li>
-      <li class="flex gap-2.5">${ic("smartphone", "text-sky-600 mt-1 shrink-0")}<span>محفظة أو إنستاباي باسم <b class="text-slate-800">${esc(r.settings.CASH_ACCOUNT_HOLDER || "")}</b> وابعت رقم التحويل</span></li>
+      <li class="flex items-start gap-2.5">${ic("smartphone", "text-sky-600 mt-1 shrink-0")}<span class="flex-1">محفظة أو إنستاباي باسم <b class="text-slate-800">${esc(String(r.settings.CASH_ACCOUNT_HOLDER || "").replace(/\s*\d{10,12}\s*/g, " ").trim())}</b>${(() => { const m = String(r.settings.PAY_WALLET || r.settings.PAY_INSTAPAY || r.settings.CASH_ACCOUNT_HOLDER || "").match(/01\d{9}/); return m ? ` <button type="button" data-act="copyNum" data-id="${m[0]}" class="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-brand-50 text-brand-800 px-2 py-0.5 text-[12.5px] font-bold num align-middle">${m[0]} ${ic("copy", "!w-3 !h-3")}</button>` : ""; })()} وابعت رقم التحويل</span></li>
     </ul>
   </section>`;
   startCountdown();
 });
+on("copyNum", v => { try { navigator.clipboard.writeText(v); toast("تم نسخ الرقم: " + v, "success"); } catch (_) {} });
 on("relQuick", () => { Router.go("/e/books"); setTimeout(() => ACTIONS.addBen(), 300); });
 
 // ============================================================ الكتالوج والسلة
@@ -533,9 +534,10 @@ function nextKidCard() {
 function kidsStrip(compact) {
   const ks = myKids();
   const chip = (k, i) => { const on = Emp.filter.grade === k.grade && (Emp.filter.type || "") === (k.type || "") && Emp.ben === kidBen(k), c = kidCartCount(k);
-    return `<button class="min-w-0 w-full flex items-center gap-2 rounded-2xl pl-2 pr-1.5 py-1.5 ring-1 transition active:scale-95 ${on ? "bg-brand-700 text-white ring-brand-700 shadow-glow" : "bg-white text-slate-700 ring-slate-200"}" data-act="pickKid" data-id="${i}">
+    const full = kidName(k, i), short = compact && full.length > 12 ? full.split(/\s+/)[0] : full;
+    return `<button class="min-w-0 w-full flex items-center gap-2 rounded-2xl pl-2 pr-1.5 py-1.5 ring-1 transition active:scale-95 ${on ? "bg-brand-700 text-white ring-brand-700 shadow-glow" : "bg-white text-slate-700 ring-slate-200"}" data-act="pickKid" data-id="${i}" title="${esc(full)}">
       <span class="w-9 h-9 shrink-0 rounded-xl ${on ? "bg-white/15" : "bg-gold-50"} flex items-center justify-center text-[20px]">${kidEmoji(k)}</span>
-      <span class="min-w-0 text-right leading-tight"><span class="block font-bold text-[13px] truncate">${esc(kidName(k, i))}</span><span class="block text-[11px] truncate ${on ? "text-brand-100" : "text-slate-500"}">${k.rel ? esc(k.rel) + " · " : ""}${esc(gradeShort(k.grade))}${c ? ` · <b class="num">${c}</b> في السلة` : ""}</span></span></button>`; };
+      <span class="min-w-0 text-right leading-tight"><span class="block font-bold text-[13.5px] truncate">${esc(short)}</span><span class="block text-[11px] truncate ${on ? "text-brand-100" : "text-slate-500"}">${k.rel ? esc(k.rel) + " · " : ""}${esc(gradeShort(k.grade))}${c ? ` · <b class="num">${c}</b> في السلة` : ""}</span></span></button>`; };
   const kids = ks.map((k, i) => [k, i]).filter(x => !x[0].rel), rels = ks.map((k, i) => [k, i]).filter(x => x[0].rel);
   return `<div class="space-y-2 ${compact ? "" : "mt-1"}">
     ${kids.length ? `<div class="grid grid-cols-2 gap-2">${kids.map(x => chip(x[0], x[1])).join("")}</div>` : ""}

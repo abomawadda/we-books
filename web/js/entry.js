@@ -19,61 +19,55 @@ Shell.renderLogin = function () {
   if (t === "adm") return _renderLogin.call(Shell);
   Shell.loginTab = "emp"; _renderLogin.call(Shell); Shell.loginTab = t;
   const f = $("#fEmp"); if (!f) return;
-  // الهيدر: «النقابة العامة بالدقهلية» بين الشعارين، وتحتهما عنوان المبادرة كبير + اسم المصمم
-  { const head = $("#lgMobHead"); if (head) {
-      const mid = head.querySelector(".min-w-0.text-center"); if (mid) mid.innerHTML = `<div class="font-display font-bold text-[14.5px] sm:text-[16px] leading-snug text-white">${esc(Brand.get().org || "النقابة العامة بالدقهلية")}</div>`;
-      head.insertAdjacentHTML("beforeend", `<div class="text-center max-w-md mx-auto mt-4 mb-1 px-2">
-        <h1 class="font-display font-bold text-[25px] sm:text-[28px] leading-[1.3] text-white">${esc(Brand.get().initiative || "مبادرة الكتب الخارجية المخفضة")}</h1>
-        <div class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 ring-1 ring-white/15 px-3 py-1 text-[12px] text-gold-300 font-semibold">${ic("sparkles", "!w-3.5 !h-3.5")} تصميم أ. محمود العراقي</div></div>`); const cr = $("#lgCredit"); if (cr) cr.remove(); } }
-
-  const adm = $('[data-act="loginTab"][data-id="adm"]');
-  if (adm) {
-    adm.className = "inline-flex items-center gap-1.5 rounded-full bg-white/10 ring-1 ring-white/15 px-3.5 py-1 text-[11.5px] text-brand-100 hover:bg-white/20 transition";
-    adm.innerHTML = ic("user-cog") + " دخول الإدارة";
-  }
 
   if (t === "pick") {
     f.classList.add("hidden");
     $$("[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
 
     const emp = ENTRY.emp;
-    const others = ["retiree", "outsource", "guest"];
+    const others = [
+      { k: "retiree",   bg: "#fef3c7" },
+      { k: "outsource", bg: "#e0f2fe" },
+      { k: "guest",     bg: "#fef9c3" }
+    ];
 
     f.insertAdjacentHTML("beforebegin", `
-      <div id="lgPick" class="space-y-4">
-        <div class="text-center lg:text-right">
-          <p class="text-[13.5px] text-gold-300 font-semibold">كتب ولادك أقرب… وقسطها أخف</p>
-          <div class="flex flex-wrap justify-center lg:justify-start gap-1.5 mt-3">${[["badge-percent", "خصم للأعضاء"], ["calendar-check", "تقسيط مريح"], ["package-check", "استلام قريب منك"]].map(x => `<span class="inline-flex items-center gap-1 rounded-full bg-white/10 ring-1 ring-white/15 px-2.5 h-7 text-[11.5px] text-brand-100">${ic(x[0], "!w-3.5 !h-3.5 text-gold-300")} ${x[1]}</span>`).join("")}</div>
+      <div id="lgPick" class="space-y-3.5">
+        <div class="rounded-2xl px-4 py-3 text-center flex items-center justify-center gap-2" style="background:linear-gradient(90deg,#fffdf5 0%,#f7faff 55%,#eef4ff 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 6px 20px -10px rgba(22,40,88,.18),0 0 0 1px rgba(212,166,74,.24)">
+          <span class="text-[16px] leading-none shrink-0" style="color:#d4a03a">${ic("sparkles", "!w-4 !h-4")}</span>
+          <span class="font-bold text-[13.5px] sm:text-sm" style="color:#1a2f66">خصومات حقيقية وتقسيط مريح على الكتب الخارجية</span>
         </div>
-        <div class="flex items-center gap-2 text-[11.5px] text-brand-200/90"><span class="h-px flex-1 bg-white/15"></span><span>${ic("log-out", "inline !w-3.5 !h-3.5 rotate-180")} اختار فئتك عشان تدخل</span><span class="h-px flex-1 bg-white/15"></span></div>
 
-        <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl p-4 bg-white/[0.16] hover:bg-white/[0.22] ring-1 ring-gold-300/50 shadow-sm transition active:scale-[.99] flex items-center gap-3.5">
-          <span class="w-11 h-11 shrink-0 rounded-2xl bg-gold-400/20 flex items-center justify-center text-[24px] leading-none">${emp.emoji}</span>
+        <div class="flex items-center gap-2.5 text-[12px] font-semibold text-slate-500 pt-0.5">
+          <span class="h-px flex-1 bg-slate-200"></span>
+          <span class="inline-flex items-center gap-1.5">${ic("users", "!w-3.5 !h-3.5 text-slate-400")} اختر فئتك لتسجيل الدخول</span>
+          <span class="h-px flex-1 bg-slate-200"></span>
+        </div>
+
+        <button type="button" data-act="entryPick" data-id="emp" class="w-full text-right rounded-2xl p-4 transition active:scale-[.99] flex items-center gap-3.5" style="background:linear-gradient(105deg,#162858 0%,#223873 58%,#193566 100%);border:1.5px solid #d4a64a;box-shadow:0 12px 26px -12px rgba(22,40,88,.48),inset 0 1px 0 rgba(255,255,255,.12)">
+          <span class="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[25px] leading-none" style="background:rgba(255,255,255,.12);border:1.5px solid rgba(212,166,74,.65)">${emp.emoji}</span>
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="font-bold text-[15.5px] text-white">${emp.title}</span>
-              <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-gold-400/20 text-gold-300">الأساسي</span>
-            </div>
-            <span class="block text-[12px] text-brand-100/90 mt-0.5">${emp.sub}</span>
+            <span class="block font-bold text-[16.5px] text-white leading-snug">${emp.title}</span>
+            <span class="inline-flex items-center px-3 py-0.5 mt-1.5 rounded-full text-[11.5px] font-bold" style="background:linear-gradient(90deg,#e7be62,#c89432);color:#17223e">الفئة الأساسية</span>
           </div>
-          <span class="text-gold-300 shrink-0">${ic("arrow-right", "rotate-180")}</span>
+          <span class="text-white/80 shrink-0">${ic("chevron-left", "!w-5 !h-5")}</span>
         </button>
 
-        <div class="space-y-2">
-          <div class="flex items-center gap-2 text-[11px] text-brand-200/80">
-            <span class="h-px flex-1 bg-white/15"></span>
+        <div class="space-y-2.5 pt-0.5">
+          <div class="flex items-center gap-2.5 text-[12px] font-semibold text-slate-500">
+            <span class="h-px flex-1 bg-slate-200"></span>
             <span>فئات أخرى · دخول أو تسجيل جديد</span>
-            <span class="h-px flex-1 bg-white/15"></span>
+            <span class="h-px flex-1 bg-slate-200"></span>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            ${others.map(k => {
+          <div class="space-y-2.5">
+            ${others.map(({ k, bg }) => {
               const c = ENTRY[k];
-              return `<button type="button" data-act="entryPick" data-id="${k}" class="text-right rounded-2xl p-3 bg-white/[0.09] hover:bg-white/[0.16] ring-1 ring-white/15 transition active:scale-[.98] flex sm:flex-col items-center sm:items-start gap-3 sm:gap-1.5">
-                <span class="w-9 h-9 shrink-0 rounded-xl bg-white/10 flex items-center justify-center text-[20px] leading-none">${c.emoji}</span>
+              return `<button type="button" data-act="entryPick" data-id="${k}" class="w-full text-right rounded-2xl px-4 py-3.5 bg-white transition active:scale-[.99] flex items-center gap-3.5" style="border:1px solid #e5ebf5;box-shadow:0 4px 14px -6px rgba(15,23,42,.08)">
+                <span class="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[22px] leading-none" style="background:${bg}">${c.emoji}</span>
                 <div class="min-w-0 flex-1">
-                  <span class="block font-bold text-[13.5px] text-white leading-snug">${c.title}</span>
-                  <span class="block text-[11px] text-brand-200/85 mt-0.5">${c.sub}</span>
+                  <span class="block font-bold text-[15.5px] text-slate-900 leading-snug">${c.title}</span>
                 </div>
+                <span class="text-slate-400 shrink-0">${ic("chevron-left", "!w-4 !h-4")}</span>
               </button>`;
             }).join("")}
           </div>
@@ -88,33 +82,33 @@ Shell.renderLogin = function () {
 
   const headerHtml = `
     <div class="space-y-2.5 mb-3">
-      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white/[0.12] ring-1 ring-white/15 px-3 py-2">
+      <div class="flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5" style="border:1px solid #e2e8f0;box-shadow:0 4px 14px -8px rgba(22,40,88,.10)">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-8 h-8 shrink-0 rounded-xl bg-white/10 flex items-center justify-center text-[18px] leading-none">${c.emoji}</span>
+          <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-[19px] leading-none bg-slate-100">${c.emoji}</span>
           <div class="min-w-0">
-            <div class="font-bold text-white text-[14px] leading-tight truncate">${c.title}</div>
-            <div class="text-[11px] text-brand-200 truncate">${c.sub}</div>
+            <div class="font-bold text-slate-900 text-[14.5px] leading-tight truncate">${c.title}</div>
+            <div class="text-[11.5px] text-slate-500 truncate">${c.sub}</div>
           </div>
         </div>
-        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11.5px] text-gold-300 font-semibold shrink-0 transition">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
+        <button type="button" data-act="entryPick" data-id="pick" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-[11.5px] font-bold shrink-0 transition" style="color:#1d3268">${ic("arrow-right", "!w-3.5 !h-3.5")} تغيير الفئة</button>
       </div>
       ${c.reg ? `
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/10 ring-1 ring-white/15 text-[12px] font-bold">
-          <button type="button" data-act="entryMode" data-id="login" class="py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "login" ? "bg-white text-brand-950 shadow-sm" : "text-brand-100 hover:bg-white/10"}">${ic("log-out", "!w-3.5 !h-3.5 rotate-180")} دخول</button>
-          <button type="button" data-act="entryReg" data-id="${t}" class="py-1.5 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "register" ? "bg-gold-400 text-brand-950 shadow-sm" : "text-brand-100 hover:bg-white/10"}">${ic("user-plus", "!w-3.5 !h-3.5")} تسجيل جديد</button>
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 text-[12.5px] font-bold">
+          <button type="button" data-act="entryMode" data-id="login" class="py-2 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}">${ic("log-out", "!w-3.5 !h-3.5 rotate-180")} دخول</button>
+          <button type="button" data-act="entryReg" data-id="${t}" class="py-2 rounded-lg transition flex items-center justify-center gap-1.5 ${mode === "register" ? "text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}" ${mode === "register" ? 'style="background:linear-gradient(90deg,#e7be62,#d4a03a)"' : ""}>${ic("user-plus", "!w-3.5 !h-3.5")} تسجيل جديد</button>
         </div>` : ""}
     </div>`;
 
   if (mode === "register") {
     f.classList.add("hidden");
-    $$("[data-act='helpForm'],[data-act='faq'],#lgShield,#lgCredit").forEach(x => x.classList.add("hidden"));
+    $$("[data-act='helpForm'],[data-act='faq']").forEach(x => x.classList.add("hidden"));
     const orgField = t === "outsource"
       ? `<div><label class="label !mb-1" for="regOrg">الشركة</label><div class="input-icon">${ic("building-2")}<select id="regOrg" class="input !h-10" required><option value="">— اختر الشركة —</option>${OUTSOURCE_COMPANIES.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></div></div>`
       : `<div><label class="label !mb-1" for="regOrg">${esc(c.org)}</label><div class="input-icon">${ic("building-2")}<input id="regOrg" class="input !h-10" placeholder="${esc(c.orgPh || "")}" ${c.orgReq ? "required" : ""}></div></div>`;
 
     f.insertAdjacentHTML("beforebegin", headerHtml + `
-      <div class="rounded-2xl bg-gold-400/10 ring-1 ring-gold-300/30 px-3 py-2.5 mb-3 text-[12px] text-brand-100 leading-relaxed flex gap-2">${ic("sparkles", "shrink-0 mt-0.5 text-gold-300")}<span>التسجيل <b class="text-white">مرة واحدة بس</b> — هيظهر لك <b class="text-white">رقم عضوية</b> تدخل بيه بعد كده مع آخر 4 أرقام من القومي والموبايل.</span></div>
-      <form id="fReg" class="space-y-2.5" autocomplete="on">
+      <div class="rounded-2xl px-3.5 py-2.5 mb-3 text-[12px] text-slate-700 leading-relaxed flex gap-2" style="background:#fffbeb;border:1px solid #fde68a">${ic("sparkles", "shrink-0 mt-0.5 text-amber-600")}<span>التسجيل <b class="text-slate-900">مرة واحدة بس</b> — هيظهر لك <b class="text-slate-900">رقم عضوية</b> تدخل بيه بعد كده مع آخر 4 أرقام من القومي والموبايل.</span></div>
+      <form id="fReg" class="bg-white rounded-2xl p-4 sm:p-5 space-y-2.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
         <div>
           <label class="label !mb-1" for="regName">الاسم ثلاثي على الأقل</label>
           <div class="input-icon">${ic("user")}<input id="regName" class="input !h-10" placeholder="مثال: أحمد محمد علي" autocomplete="name" required></div>
@@ -123,7 +117,7 @@ Shell.renderLogin = function () {
           <div>
             <div class="flex items-center justify-between mb-1">
               <label class="label !mb-0" for="regNat">الرقم القومي (14 رقم)</label>
-              <span id="regNatCnt" class="text-[11px] text-brand-200 num">0 / 14</span>
+              <span id="regNatCnt" class="text-[11px] text-slate-500 num">0 / 14</span>
             </div>
             <div class="input-icon">${ic("lock")}<input id="regNat" class="input !h-10 tracking-[.04em]" type="tel" inputmode="numeric" maxlength="14" dir="ltr" style="text-align:right" placeholder="29901011234567" required></div>
           </div>
@@ -133,9 +127,9 @@ Shell.renderLogin = function () {
           </div>
         </div>
         ${orgField}
-        <p class="text-[11px] text-brand-200/80 text-center">يُحفظ آخر 4 أرقام من القومي فقط للتحقق عند الدخول</p>
+        <p class="text-[11px] text-slate-500 text-center">يُحفظ آخر 4 أرقام من القومي فقط للتحقق عند الدخول</p>
         <div id="regChecks" class="grid grid-cols-2 gap-1.5 text-[11px]"></div>
-        <button id="regGo" class="btn btn-gold w-full !h-11 !text-brand-950 font-bold shadow-lift disabled:opacity-50">إنشاء الحساب والدخول ${ic("arrow-right", "rotate-180")}</button>
+        <button id="regGo" class="btn w-full !h-11 text-white font-bold shadow-lift disabled:opacity-50" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">إنشاء الحساب والدخول ${ic("arrow-right", "rotate-180")}</button>
       </form>`);
 
     const regForm = $("#fReg");
@@ -147,7 +141,7 @@ Shell.renderLogin = function () {
   { const e1 = $("#lgEmp"), e2 = $("#lgNat"), e3 = $("#lgMob");
     if (e1) { e1.placeholder = t === "emp" ? "مثال: 512345" : t === "retiree" ? "الرقم الوظيفي أو رقم العضوية" : "رقم العضوية (7 أرقام)"; e1.setAttribute("inputmode", "numeric"); }
     if (e2) e2.placeholder = "••••";
-    const hint = (el, txt) => { const box = el && el.closest("div.input-icon"); if (box && !box.nextElementSibling?.classList?.contains("lg-hint")) box.insertAdjacentHTML("afterend", `<p class="lg-hint text-[11px] text-brand-200/80 mt-1">${txt}</p>`); };
+    const hint = (el, txt) => { const box = el && el.closest("div.input-icon"); if (box && !box.nextElementSibling?.classList?.contains("lg-hint")) box.insertAdjacentHTML("afterend", `<p class="lg-hint text-[11px] text-slate-500 mt-1">${txt}</p>`); };
     hint(e2, "آخر 4 أرقام من يمين الرقم القومي");
     hint(e3, t === "emp" ? "الموبايل المسجّل في بيانات النقابة" : t === "retiree" ? "الموبايل المسجّل في النقابة أو عند التسجيل" : "الموبايل اللي سجّلت بيه"); }
   setTimeout(() => {
@@ -169,7 +163,7 @@ function regCheck(k) {
   const c = ENTRY[k] || {}, nat = d(val("regNat")), mob = d(val("regMob"));
   const rows = [["الاسم ثلاثي", val("regName").trim().split(/\s+/).filter(Boolean).length >= 3], ["الرقم القومي", nat.length === 14 && /^[23]/.test(nat)], ["الموبايل", /^01[0125]\d{8}$/.test(mob)]]
     .concat(c.orgReq ? [[k === "outsource" ? "الشركة" : "جهة العمل", !!val("regOrg").trim()]] : []);
-  const box = $("#regChecks"); if (box) box.innerHTML = rows.map(r => `<span class="flex items-center gap-1 rounded-lg px-2 py-1 ${r[1] ? "bg-emerald-400/15 text-emerald-200" : "bg-white/5 text-brand-200/70"}">${ic(r[1] ? "circle-check" : "circle-alert", "!w-3.5 !h-3.5")} ${r[0]}</span>`).join("");
+  const box = $("#regChecks"); if (box) box.innerHTML = rows.map(r => `<span class="flex items-center gap-1 rounded-lg px-2 py-1 ${r[1] ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-500"}">${ic(r[1] ? "circle-check" : "circle-alert", "!w-3.5 !h-3.5")} ${r[0]}</span>`).join("");
   const go = $("#regGo"); if (go) go.disabled = !rows.every(r => r[1]);
 }
 async function submitInlineRegister(k) {
@@ -239,7 +233,7 @@ if (typeof document !== "undefined") {
       const cnt = document.getElementById("regNatCnt");
       if (cnt) {
         cnt.textContent = t.value.length + " / 14";
-        cnt.className = "text-[11px] num " + (t.value.length === 14 ? "text-emerald-300 font-bold" : "text-brand-200");
+        cnt.className = "text-[11px] num " + (t.value.length === 14 ? "text-emerald-600 font-bold" : "text-slate-500");
       }
     }
   });
