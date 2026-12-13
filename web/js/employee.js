@@ -905,31 +905,44 @@ function bookCard(b) {
   const save = n(b.Cover_Price) ? Math.round((1 - n(b.Emp_Selling_Price) / n(b.Cover_Price)) * 100) : 0;
   const mx = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3, pricing = b.Book_Status === "Pricing";
   const title = String(b.Book_Name || "").replace(new RegExp("\\s*[—-]\\s*" + String(b.Subject || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), "") || b.Book_Name;
-  return `<article class="card p-3 flex gap-3 transition ${q ? "ring-2 ring-brand-500 bg-brand-50/40" : ""} " id="bk_${esc(b.Book_ID)}">
-    ${!b.Cover_URL && pubLogo(b.Publisher, b.Subject) ? `<div class="shrink-0 w-[68px] h-[88px] rounded-xl overflow-hidden relative shadow-soft ring-1 ring-slate-200 bg-white flex flex-col">
-      <span class="flex-1 flex items-center justify-center p-1.5"><img src="${esc(pubLogo(b.Publisher, b.Subject))}" alt="${esc(b.Publisher)}" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain"></span>
-      <span class="text-[9.5px] font-bold text-white text-center py-0.5" style="background:${c2}">${esc(b.Subject || "")}</span></div>`
-    : b.Cover_URL ? `<button class="shrink-0 w-[68px] h-[88px] rounded-xl overflow-hidden relative shadow-soft ring-1 ring-slate-200 bg-slate-100" data-act="coverZoom" data-id="${esc(b.Book_ID)}" aria-label="تكبير الغلاف">
-      <img src="${esc(b.Cover_URL)}" alt="غلاف ${esc(b.Book_Name)}" loading="lazy" decoding="async" class="w-full h-full object-cover">
-      <span class="absolute bottom-0 inset-x-0 text-[9.5px] font-bold text-white text-center py-0.5" style="background:${c2}cc">${esc(b.Subject || "")}</span></button>`
-    : `<div class="shrink-0 w-[68px] h-[88px] rounded-xl flex flex-col justify-between p-2 text-white relative overflow-hidden shadow-soft" style="background:linear-gradient(150deg,${c1},${c2})">
-      <span class="absolute -left-3 -bottom-5 text-[70px] opacity-15">${ic("book-open")}</span>
-      <span class="text-[10px] font-bold bg-white/25 rounded px-1 py-0.5 self-start leading-tight">${esc(b.Subject || "")}</span>
-      <span class="text-[10px] font-semibold opacity-90 leading-tight">${esc(gradeShort(b.Grade))}</span>
-    </div>`}
-    <div class="flex-1 min-w-0 flex flex-col">
-      <div class="flex items-start gap-2"><h3 class="flex-1 font-bold text-slate-900 leading-snug text-[15px] line-clamp-2">${esc(title)}</h3>${q ? `<span class="shrink-0 w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-[13px]">${ic("check")}</span>` : ""}</div>
-      ${(() => { const p = popInfo(b); return p ? `<div class="flex items-center gap-1.5 mt-1 text-[11.5px] font-bold ${p.top ? "text-orange-600" : "text-slate-500"}">${p.top ? `<span class="inline-flex items-center gap-1 rounded-full bg-orange-50 ring-1 ring-orange-200 px-2 h-5">🔥 الأكثر حجزاً</span>` : ""}<span class="font-semibold">اختيار ${p.pct}% من الزملاء</span></div>` : ""; })()}
-      <div class="flex flex-wrap items-center gap-1 mt-1">${b.Book_Part ? `<span class="inline-flex items-center rounded-md px-1.5 h-5 text-[10.5px] font-bold bg-brand-50 text-brand-700 ring-1 ring-brand-100">${esc(b.Book_Part)}</span>` : ""}${schoolBadges(b.School_Types)}${elsewhere ? pill("", `${elsewhere} لمستفيد آخر`, "blue") : ""}${b.Book_Status === "Not_Yet_Printed" ? pill("Not_Yet_Printed") : ""}</div>
-      <div class="mt-auto pt-2 flex items-end justify-between gap-2">
-        ${priceMasked() ? `<div class="leading-tight text-[12px] text-amber-700 font-semibold">🔒 السعر يظهر في الفاتورة بعد التوزيع<div class="text-[11px] text-slate-500 font-normal">احجز دلوقتي بخصم العاملين — الفاتورة النهائية بعد التوزيع</div></div>`
-        : pricing ? `<div class="leading-tight text-[12px] text-amber-700 font-semibold">🚚 السعر جاي مع الشحنة<div class="text-[11px] text-slate-500 font-normal">احجز دلوقتي وخلّيك مطمّن 😉 بخصم العاملين برضه</div></div>`
-        : `<div class="leading-tight"><span class="text-[11px] text-slate-400 line-through num">${fmt(b.Cover_Price)}</span>${save > 0 ? ` <span class="text-[11px] font-bold text-emerald-600">وفّر ${save}%</span>` : ""}
-          <div><span class="text-[19px] font-bold text-brand-800 num">${fmt(b.Emp_Selling_Price)}</span> <span class="text-[11px] text-slate-500">ج.م</span></div></div>`}
-        ${!open ? (() => { const inWl = !!(typeof wlMap === "function" && wlMap()[b.Book_ID]); return `<button type="button" class="btn btn-sm !px-2.5 shrink-0 ${inWl ? "btn-success" : "btn-outline"}" data-act="wlToggle" data-id="${esc(b.Book_ID)}">${inWl ? "★ في قائمتي" : "☆ لقائمتي"}</button>`; })() : q ? `<div class="stepper"><button data-act="cartInc" data-id="${esc(b.Book_ID)}" ${!open || q >= mx ? "disabled" : ""} aria-label="زيادة">${ic("plus")}</button><span>${q}</span><button data-act="cartDec" data-id="${esc(b.Book_ID)}" ${open ? "" : "disabled"} aria-label="تقليل">${ic(q === 1 ? "trash-2" : "minus")}</button></div>`
-          : `<button class="btn btn-primary btn-sm !px-3 shrink-0" data-act="cartInc" data-id="${esc(b.Book_ID)}" ${open ? "" : "disabled"}>${ic("plus")} أضف</button>`}
+  const cover = !b.Cover_URL && pubLogo(b.Publisher, b.Subject)
+    ? `<div class="shrink-0 rounded-xl overflow-hidden relative shadow-soft ring-1 ring-slate-200 bg-white flex flex-col" style="width:64px;height:82px">
+        <span class="flex-1 overflow-hidden flex items-center justify-center p-1.5" style="min-height:0"><img src="${esc(pubLogo(b.Publisher, b.Subject))}" alt="${esc(b.Publisher)}" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain"></span>
+        <span class="shrink-0 text-[9.5px] font-bold text-white text-center py-0.5 truncate px-1" style="background:${c2}">${esc(b.Subject || "")}</span></div>`
+    : b.Cover_URL
+    ? `<button class="shrink-0 rounded-xl overflow-hidden relative shadow-soft ring-1 ring-slate-200 bg-slate-100" style="width:64px;height:82px" data-act="coverZoom" data-id="${esc(b.Book_ID)}" aria-label="تكبير الغلاف">
+        <img src="${esc(b.Cover_URL)}" alt="غلاف ${esc(b.Book_Name)}" loading="lazy" decoding="async" class="w-full h-full object-cover">
+        <span class="absolute bottom-0 inset-x-0 text-[9.5px] font-bold text-white text-center py-0.5 truncate px-1" style="background:${c2}cc">${esc(b.Subject || "")}</span></button>`
+    : `<div class="shrink-0 rounded-xl flex flex-col justify-between p-2 text-white relative overflow-hidden shadow-soft" style="width:64px;height:82px;background:linear-gradient(150deg,${c1},${c2})">
+        <span class="absolute -left-3 -bottom-5 text-[70px] opacity-15">${ic("book-open")}</span>
+        <span class="text-[10px] font-bold bg-white/25 rounded px-1 py-0.5 self-start leading-tight">${esc(b.Subject || "")}</span>
+        <span class="text-[10px] font-semibold opacity-90 leading-tight">${esc(gradeShort(b.Grade))}</span>
+      </div>`;
+  const priceBox = priceMasked()
+    ? `<div class="min-w-0 leading-snug"><div class="text-[12px] text-amber-800 font-bold">🔒 السعر في الفاتورة</div><div class="text-[11px] text-slate-500">بخصم العاملين بعد التوزيع</div></div>`
+    : pricing
+    ? `<div class="min-w-0 leading-snug"><div class="text-[12px] text-amber-800 font-bold">🚚 السعر مع الشحنة</div><div class="text-[11px] text-slate-500">بخصم العاملين تلقائياً</div></div>`
+    : `<div class="min-w-0 leading-tight"><div class="flex items-center gap-1.5"><span class="text-[11px] text-slate-400 line-through num">${fmt(b.Cover_Price)}</span>${save > 0 ? `<span class="text-[10.5px] font-bold text-emerald-600">وفّر ${save}%</span>` : ""}</div>
+        <div><span class="text-[19px] font-bold text-brand-800 num">${fmt(b.Emp_Selling_Price)}</span> <span class="text-[11px] text-slate-500">ج.م</span></div></div>`;
+  const actBtn = !open
+    ? (() => { const inWl = !!(typeof wlMap === "function" && wlMap()[b.Book_ID]); return `<button type="button" class="btn btn-sm !px-2.5 shrink-0 ${inWl ? "btn-success" : "btn-outline"}" data-act="wlToggle" data-id="${esc(b.Book_ID)}">${inWl ? "★ في قائمتي" : "☆ لقائمتي"}</button>`; })()
+    : q
+    ? `<div class="stepper shrink-0"><button data-act="cartInc" data-id="${esc(b.Book_ID)}" ${!open || q >= mx ? "disabled" : ""} aria-label="زيادة">${ic("plus")}</button><span>${q}</span><button data-act="cartDec" data-id="${esc(b.Book_ID)}" ${open ? "" : "disabled"} aria-label="تقليل">${ic(q === 1 ? "trash-2" : "minus")}</button></div>`
+    : `<button class="btn btn-primary btn-sm !px-3 shrink-0" data-act="cartInc" data-id="${esc(b.Book_ID)}" ${open ? "" : "disabled"}>${ic("plus")} أضف</button>`;
+  return `<article class="card p-3.5 flex flex-col gap-2.5 transition ${q ? "ring-2 ring-brand-500 bg-brand-50/40" : ""}" id="bk_${esc(b.Book_ID)}">
+    <div class="flex gap-3 items-start">
+      ${cover}
+      <div class="flex-1 min-w-0 flex flex-col gap-1">
+        <div class="flex items-start gap-2"><h3 class="flex-1 font-bold text-slate-900 leading-snug text-[15px] line-clamp-2">${esc(title)}</h3>${q ? `<span class="shrink-0 w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-[13px]">${ic("check")}</span>` : ""}</div>
+        ${(() => { const p = popInfo(b); return p ? `<div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold ${p.top ? "text-orange-600" : "text-slate-500"}">${p.top ? `<span class="inline-flex items-center gap-1 rounded-full bg-orange-50 ring-1 ring-orange-200 px-2 py-0.5 whitespace-nowrap shrink-0">🔥 الأكثر حجزاً</span>` : ""}<span class="font-semibold whitespace-nowrap">اختيار ${p.pct}% من الزملاء</span></div>` : ""; })()}
+        <div class="flex flex-wrap items-center gap-1">${b.Book_Part ? `<span class="inline-flex items-center rounded-md px-1.5 h-5 text-[10.5px] font-bold bg-brand-50 text-brand-700 ring-1 ring-brand-100 whitespace-nowrap">${esc(b.Book_Part)}</span>` : ""}${schoolBadges(b.School_Types)}${elsewhere ? pill("", `${elsewhere} لمستفيد آخر`, "blue") : ""}${b.Book_Status === "Not_Yet_Printed" ? pill("Not_Yet_Printed") : ""}</div>
       </div>
-    </div></article>`;
+    </div>
+    <div class="mt-auto pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+      ${priceBox}
+      ${actBtn}
+    </div>
+  </article>`;
 }
 /** شاشة اختيار الصف: بطاقات كبيرة مجمعة حسب المرحلة */
 function gradePicker() {
@@ -1254,7 +1267,7 @@ function renderBookGrid() {
   if (f.q) {
     const q = f.q.toLowerCase(), list = sortBooks(r.books.filter(b => typeOk(b, f.type) && (!f.grade || b.Grade === f.grade) && (b.Book_Name + " " + b.Subject + " " + b.Publisher + " " + b.Book_ID + " " + b.Grade + " " + gradeTitle(b.Grade)).toLowerCase().includes(q)));
     count = list.length;
-    el.innerHTML = list.length ? `<div class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">${list.slice(0, 120).map(bookCard).join("")}</div>` : Art.empty("books", "لا توجد كتب مطابقة", "جرّب كلمة أخرى أو امسح البحث.");
+    el.innerHTML = list.length ? `<div class="grid gap-3 sm:grid-cols-2">${list.slice(0, 120).map(bookCard).join("")}</div>` : Art.empty("books", "لا توجد كتب مطابقة", "جرّب كلمة أخرى أو امسح البحث.");
   } else if (!f.grade) {
     el.innerHTML = gradePicker();
   } else {
@@ -1270,7 +1283,7 @@ function renderBookGrid() {
       : multiBar + (Emp.wzManual ? "" : bookModeTabs()) + (mode === "series" ? bundles(list) : groups.map(g => `<section class="mb-5 scroll-mt-48" id="sub_${esc(g.k)}"><div class="subj-head sticky z-[19] mb-2.5 flex items-center gap-2 rounded-2xl px-2 py-1.5 ring-1 shadow-sm" style="top:var(--subjTop,8.5rem);--tc:${g.sub === "__p" ? "#f59e0b" : toneOf(g.sub)[0]};background:linear-gradient(to left,color-mix(in srgb,var(--tc) 18%,#fff) 0%,#fff 80%);--tw-ring-color:color-mix(in srgb,var(--tc) 30%,#fff)">
           <span class="w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0 shadow-soft" style="background:var(--tc)">${ic("book-open", "!w-3.5 !h-3.5")}</span><h3 class="font-display font-bold text-slate-900 text-[14.5px] flex-1 min-w-0 truncate">${g.sub === "__p" ? "قريباً (جاري التسعير)" : esc(g.sub)}<span class="font-sans font-semibold text-[12px] text-slate-500"> — ${esc(gradeShort(g.grade || Emp.filter.grade || ""))}</span></h3><span class="text-[12px] text-slate-400 num">${g.items.length}</span>
           ${g.sub !== "__p" && subjRank(g.sub) < 8 ? `<span class="text-[10.5px] font-bold text-brand-600 bg-brand-50 rounded-full px-2 py-0.5">مادة أساسية</span>` : ""}</div>
-        <div class="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">${g.items.map(bookCard).join("")}</div></section>`).join("") + `<div id="nextKid">${nextKidCard()}</div>`) + `<div class="h-16 lg:h-4"></div>`;
+        <div class="grid gap-3 sm:grid-cols-2">${g.items.map(bookCard).join("")}</div></section>`).join("") + `<div id="nextKid">${nextKidCard()}</div>`) + `<div class="h-16 lg:h-4"></div>`;
   }
   const bc = $("#bookCount"); if (bc) bc.textContent = count ? count + " كتاب" : "";
   // اسم المادة يثبت تحت شريط البحث اللاصق مباشرة
