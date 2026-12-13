@@ -1228,21 +1228,44 @@ const OperationsEngine = {
   kidsOf_: function(emp) {
     let o = null; try { o = JSON.parse(emp.Kids_JSON || "null"); } catch (e) { o = null; }
     if (!o || !Array.isArray(o.kids)) return [];
+    const nonBook = ["جامعي", "خريج", "لم يلتحق"];
     const labels = this.gradesList_().map(g => g.label), yrs = Math.max(0, this.schoolYear_() - Util.num(o.y || this.schoolYear_()));
-    return o.kids.map(k => { const i = labels.indexOf(k.grade); if (!yrs || i < 0) return Object.assign({}, k, { promoted: 0 });
+    return o.kids.map(k => {
+      const st = Util.str(k.stage);
+      if (nonBook.indexOf(st) !== -1) return Object.assign({}, k, { grade: "", promoted: 0 });
+      const i = labels.indexOf(k.grade); if (!yrs || i < 0) return Object.assign({}, k, { promoted: 0 });
       const j = i + yrs, ng = j < labels.length ? labels[j] : "", tr = this.gradeTracks_()[ng] || [];
       return Object.assign({}, k, { grade: ng, track: tr.indexOf(k.track) !== -1 ? k.track : "", graduated: j >= labels.length, promoted: yrs }); });
   },
   saveMyKids: function(empId, kids) {
     const S = this.S(), lists = SYSTEM_CONFIG.CATALOG, grades = this.gradesList_();
-    Util.require(Array.isArray(kids) && kids.length <= 12, "الحد الأقصى 12 (أبناء وأقارب).");
+    const nonBook = ["جامعي", "خريج", "لم يلتحق"];
+    Util.require(Array.isArray(kids) && kids.length <= 15, "الحد الأقصى 15 (أبناء وأقارب).");
     // rel = صلة القرابة لقريب (كتبه تُسجَّل باسمه كمستفيد)، وفارغة لأبناء الموظف
-    const clean = kids.map(k => { const o = { name: Util.str(k.name).replace(/[|<>—]/g, " ").slice(0, 30), gender: k.gender === "g" ? "g" : "b",
-      grade: Util.str(k.grade), type: Util.str(k.type), track: Util.str(k.track).slice(0, 40), rel: Util.str(k.rel).replace(/[|<>—]/g, " ").slice(0, 20) };
+    const clean = kids.map(k => {
+      const stage = Util.str(k.stage).slice(0, 30);
+      const isNonBook = nonBook.indexOf(stage) !== -1;
+      const o = {
+        name: Util.str(k.name).replace(/[|<>—]/g, " ").slice(0, 30),
+        gender: k.gender === "g" ? "g" : "b",
+        grade: isNonBook ? "" : Util.str(k.grade),
+        type: isNonBook ? "" : Util.str(k.type),
+        track: isNonBook ? "" : Util.str(k.track).slice(0, 40),
+        rel: Util.str(k.rel).replace(/[|<>—]/g, " ").slice(0, 20)
+      };
+      if (stage) o.stage = stage;
+      if (k.uni) o.uni = Util.str(k.uni).slice(0, 80);
+      if (k.birthDate) o.birthDate = Util.str(k.birthDate).slice(0, 16);
       if (k.graduated && !o.grade) o.graduated = true;
-      if (k.coreId && !o.rel) o.coreId = Util.str(k.coreId).slice(0, 40); return o; });
+      if (k.coreId && !o.rel) o.coreId = Util.str(k.coreId).slice(0, 40);
+      return o;
+    });
     clean.forEach((k, i) => Util.require(!k.rel || k.name, "اكتب اسم القريب رقم " + (i + 1) + "."));
-    clean.forEach((k, i) => { Util.require(k.graduated || grades.some(g => g.label === k.grade), "اختر صف الابن رقم " + (i + 1) + "."); Util.require(!k.type || lists.SCHOOL_TYPES.indexOf(k.type) !== -1, "نوع مدرسة غير صحيح."); });
+    clean.forEach((k, i) => {
+      const allowEmptyGrade = k.graduated || nonBook.indexOf(k.stage || "") !== -1 || (!!k.coreId && !k.rel);
+      Util.require(allowEmptyGrade || grades.some(g => g.label === k.grade), "اختر صف الابن رقم " + (i + 1) + ".");
+      Util.require(!k.type || lists.SCHOOL_TYPES.indexOf(k.type) !== -1, "نوع مدرسة غير صحيح.");
+    });
     const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(e => Util.str(e.Emp_ID) === Util.str(empId));
     Util.require(emp, "الحساب غير موجود.");
     DB_Engine.updateRecordByPK(S.EMPLOYEES, "Emp_ID", empId, { Kids_JSON: JSON.stringify({ y: this.schoolYear_(), kids: clean }) });
@@ -3144,15 +3167,21 @@ const OperationsEngine = {
       Util.require(emp, "الموظف غير موجود.");
       const arr = Array.isArray(payload && payload.kids) ? payload.kids : [];
       Util.require(arr.length <= 15, "الحد الأقصى 15 فرداً في الأسرة.");
-      const clean = arr.map(k => ({
-        name: Util.str(k && k.name).replace(/[|<>—]/g, " ").slice(0, 40),
-        gender: k && k.gender === "g" ? "g" : "b",
-        grade: Util.str(k && k.grade).slice(0, 40),
-        type: Util.str((k && (k.type || k.schoolType)) || "").slice(0, 30),
-        track: Util.str(k && k.track).slice(0, 40),
-        rel: Util.str(k && k.rel).replace(/[|<>—]/g, " ").slice(0, 30),
-        coreId: (k && k.coreId && !Util.str(k.rel)) ? Util.str(k.coreId).slice(0, 40) : ""
-      })).filter(k => k.name || k.grade);
+      const clean = arr.map(k => {
+        const o = {
+          name: Util.str(k && k.name).replace(/[|<>—]/g, " ").slice(0, 40),
+          gender: k && k.gender === "g" ? "g" : "b",
+          grade: Util.str(k && k.grade).slice(0, 40),
+          type: Util.str((k && (k.type || k.schoolType)) || "").slice(0, 30),
+          track: Util.str(k && k.track).slice(0, 40),
+          rel: Util.str(k && k.rel).replace(/[|<>—]/g, " ").slice(0, 30),
+          coreId: (k && k.coreId && !Util.str(k.rel)) ? Util.str(k.coreId).slice(0, 40) : ""
+        };
+        if (k && k.stage) o.stage = Util.str(k.stage).slice(0, 30);
+        if (k && k.uni) o.uni = Util.str(k.uni).slice(0, 80);
+        if (k && k.birthDate) o.birthDate = Util.str(k.birthDate).slice(0, 16);
+        return o;
+      }).filter(k => k.name || k.grade);
       DB_Engine.updateRecordByPK(S.EMPLOYEES, "Emp_ID", id, { Kids_JSON: JSON.stringify({ y: this.schoolYear_(), kids: clean }), Updated_At: Util.now() });
       DB_Engine.logAudit(session.userId, session.role, "Employees", "SAVE_EMPLOYEE_FAMILY", id, { count: this.kidsOf_(emp).length }, { count: clean.length });
       return { success: true, message: "تم تحديث بيانات الأسرة (" + clean.length + " فرد) ومزامنتها تلقائياً مع حساب الموظف.", kids: clean };

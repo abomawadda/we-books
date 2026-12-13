@@ -490,8 +490,41 @@ const trackOk = (b, tr) => !tr || !String(b.Tracks || "").trim() || String(b.Tra
 const typeOk = (b, t, tr) => (!t || String(b.School_Types || "").split(/[،,]/).map(x => x.trim()).includes(t)) && trackOk(b, tr === undefined ? Emp.filter.track : tr);
 const gradeTracks = g => (((APP.emp && APP.emp.settings) || {}).GRADE_TRACKS || {})[g] || [];
 // ============================================================ أبنائي (محفوظون في حساب الموظف على الخادم)
-const myKids = () => ((APP.emp && APP.emp.employee && APP.emp.employee.kids) || []).filter(k => k.grade);
-const kidEmoji = k => k.rel ? "🧒" : k.gender === "g" ? "👧" : "👦";
+const NON_BOOK_STAGES = ["جامعي", "خريج", "لم يلتحق"];
+const isNonBookKid = k => !!(k && (NON_BOOK_STAGES.includes(String(k.stage || "").trim()) || k.graduated || /جامع|فرقة|خريج|لم يلتحق/.test(String(k.grade || ""))));
+const nonBookStage = k => {
+  const st = String((k && k.stage) || "").trim();
+  if (NON_BOOK_STAGES.includes(st)) return st;
+  if (k && k.graduated) return "خريج";
+  const g = String((k && k.grade) || "");
+  if (/جامع|فرقة/.test(g)) return "جامعي";
+  if (/خريج/.test(g)) return "خريج";
+  if (/لم يلتحق/.test(g)) return "لم يلتحق";
+  return "";
+};
+const nonBookShort = k => { const st = nonBookStage(k); return st === "جامعي" ? "جامعي" : st === "خريج" ? "خريج" : st === "لم يلتحق" ? "قبل المدرسة" : ""; };
+const nonBookDetail = k => { const st = nonBookStage(k); return st === "جامعي" ? ("طالب جامعي" + (k.uni ? " · " + k.uni : "")) : st === "خريج" ? "خريج" : st === "لم يلتحق" ? "قبل السن الدراسي" : ""; };
+const suggestFromBirth = bd => {
+  const m = String(bd || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const now = new Date(), sy = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  let age = sy - (+m[1]);
+  if (+m[2] > 10 || (+m[2] === 10 && +m[3] > 1)) age--;
+  if (age < 4) return { age, stage: "لم يلتحق", grade: "", label: "قبل السن الدراسي" };
+  if (age >= 18 && age <= 22) return { age, stage: "جامعي", grade: "", label: "جامعي" };
+  if (age > 22) return { age, stage: "خريج", grade: "", label: "خريج" };
+  const byAge = { 4: "كي جي 1", 5: "كي جي 2", 6: "1 ابتدائي", 7: "2 ابتدائي", 8: "3 ابتدائي", 9: "4 ابتدائي", 10: "5 ابتدائي", 11: "6 ابتدائي", 12: "1 إعدادي", 13: "2 إعدادي", 14: "3 إعدادي", 15: "1 ثانوي", 16: "2 ثانوي", 17: "3 ثانوي" };
+  const g = byAge[age] || "";
+  const cat = (APP.emp && APP.emp.catalog && APP.emp.catalog.grades) || [];
+  const hit = cat.find(x => x.label === g);
+  return hit ? { age, stage: hit.stage, grade: hit.label, label: gradeShort(hit.label) } : null;
+};
+const allKids = () => ((APP.emp && APP.emp.employee && APP.emp.employee.kids) || []);
+const myKids = () => allKids().filter(k => k.grade && !isNonBookKid(k));
+const needsGradeKids = () => allKids().filter(k => !k.grade && !isNonBookKid(k));
+const nonBookKids = () => allKids().filter(k => isNonBookKid(k));
+const kidIdKey = k => (k && (k.coreId || ((k.name || "") + "|" + (k.rel || "") + "|" + (k.gender || "b")))) || "";
+const kidEmoji = k => isNonBookKid(k) ? (nonBookStage(k) === "لم يلتحق" ? "👶" : "🎓") : k.rel ? "🧒" : k.gender === "g" ? "👧" : "👦";
 const kidName = (k, i) => k.name || (k.gender === "g" ? "ابنتي" : "ابني") + (i ? " " + (i + 1) : "");
 /** اسم المستفيد في الحجز «الاسم — الصلة»: للقريب بصلته، ولأبناء الموظف «— ابن/ابنة» (بدون اسم: «ابني/بنتي + الصف»)
  *  — كده ابنين في نفس المرحلة يبقى لكل واحد حجزه حتى لو نفس الكتاب. الحجوزات القديمة بمستفيد فارغ تتطابق بالصف (توافق). */
@@ -509,6 +542,15 @@ const kidAvail = k => (APP.emp.books || []).filter(b => b.Grade === k.grade && t
 function openKid(i) { const k = myKids()[i]; if (!k) return; Emp.filter.grade = k.grade; Emp.filter.type = k.type || ""; Emp.filter.track = k.track || ""; Emp.filter.q = ""; Emp.kidIx = i;
   Emp.ben = kidBen(k); if (Emp.ben && !Emp.bens.includes(Emp.ben)) Emp.bens.push(Emp.ben); if (Router.current !== "/e/books") Router.go("/e/books"); else Shell.rerender(); scrollTo({ top: 0 }); }
 on("pickKid", v => openKid(+v));
+on("kidNonBook", v => {
+  const k = nonBookKids().find(x => kidIdKey(x) === v);
+  const nm = k ? (k.name || "الابن") : "هذا الابن";
+  const st = k ? nonBookStage(k) : "جامعي";
+  const msg = st === "جامعي" ? `«${nm}» في المرحلة الجامعية — حجز الكتب متاح لطلاب ما قبل الجامعة فقط (رياض الأطفال حتى الثانوي).`
+    : st === "خريج" ? `«${nm}» مسجّل كخريج — حجز الكتب متاح لطلاب ما قبل الجامعة فقط.`
+    : `«${nm}» قبل السن الدراسي — حجز الكتب متاح من مرحلة رياض الأطفال حتى الثانوي.`;
+  toast(msg, "info");
+});
 /** اختيار فرد تاني من أي مكان في الصفحة (بدل الطلوع لفوق) */
 function kidSwitchHTML() {
   const ks = myKids(), c = curKid();
@@ -539,26 +581,59 @@ function nextKidCard() {
   </section>`;
 }
 
-/** شريط الأبناء (الرئيسية وصفحة الحجز) */
+/** شريط الأبناء (الرئيسية وصفحة الحجز) — يعرض كل الأبناء المسجّلين بذكاء مع استبعاد المرحلة الجامعية من الحجز */
 function kidsStrip(compact) {
-  const ks = myKids();
+  const ks = myKids(), pend = needsGradeKids(), nonB = nonBookKids();
   const chip = (k, i) => { const on = Emp.filter.grade === k.grade && (Emp.filter.type || "") === (k.type || "") && Emp.ben === kidBen(k), c = kidCartCount(k);
     const full = kidName(k, i), short = compact && full.length > 12 ? full.split(/\s+/)[0] : full;
     return `<button class="min-w-0 w-full flex items-center gap-2 rounded-2xl pl-2 pr-1.5 py-1.5 ring-1 transition active:scale-95 ${on ? "bg-brand-700 text-white ring-brand-700 shadow-glow" : "bg-white text-slate-700 ring-slate-200"}" data-act="pickKid" data-id="${i}" title="${esc(full)}">
       <span class="w-9 h-9 shrink-0 rounded-xl ${on ? "bg-white/15" : "bg-gold-50"} flex items-center justify-center text-[20px]">${kidEmoji(k)}</span>
       <span class="min-w-0 text-right leading-tight"><span class="block font-bold text-[13.5px] truncate">${esc(short)}</span><span class="block text-[11px] truncate ${on ? "text-brand-100" : "text-slate-500"}">${k.rel ? esc(k.rel) + " · " : ""}${esc(gradeShort(k.grade))}${c ? ` · <b class="num">${c}</b> في السلة` : ""}</span></span></button>`; };
+  const pendChip = (k, i) => {
+    const full = kidName(k, i), short = compact && full.length > 12 ? full.split(/\s+/)[0] : full;
+    const sug = suggestFromBirth(k.birthDate);
+    const sub = sug && sug.grade ? `مقترح: ${sug.label} · حدّد` : "حدّد الصف للحجز";
+    return `<button class="min-w-0 w-full flex items-center gap-2 rounded-2xl pl-2 pr-1.5 py-1.5 ring-1 ring-amber-300 bg-amber-50/70 text-amber-950 transition active:scale-95" data-act="kdFixOne" data-id="${esc(kidIdKey(k))}" title="${esc(full)}">
+      <span class="w-9 h-9 shrink-0 rounded-xl bg-amber-100 flex items-center justify-center text-[20px]">${kidEmoji(k)}</span>
+      <span class="min-w-0 text-right leading-tight"><span class="block font-bold text-[13.5px] truncate">${esc(short)}</span><span class="block text-[10.5px] font-semibold text-amber-800 truncate">${esc(sub)}</span></span></button>`; };
+  const nonBChip = (k, i) => {
+    const full = kidName(k, i), short = compact && full.length > 12 ? full.split(/\s+/)[0] : full;
+    return `<button type="button" class="min-w-0 w-full flex items-center gap-2 rounded-2xl pl-2 pr-1.5 py-1.5 ring-1 ring-slate-200 bg-slate-50 text-slate-500 opacity-85 transition" data-act="kidNonBook" data-id="${esc(kidIdKey(k))}" title="${esc(full + " — " + nonBookDetail(k))}">
+      <span class="w-9 h-9 shrink-0 rounded-xl bg-slate-200/70 flex items-center justify-center text-[18px]">${kidEmoji(k)}</span>
+      <span class="min-w-0 text-right leading-tight"><span class="block font-bold text-[13px] text-slate-600 truncate">${esc(short)}</span><span class="block text-[10.5px] text-slate-500 truncate">${esc(nonBookShort(k))} · خارج الحجز</span></span></button>`; };
   const kids = ks.map((k, i) => [k, i]).filter(x => !x[0].rel), rels = ks.map((k, i) => [k, i]).filter(x => x[0].rel);
+  const anyKids = ks.length || pend.length || nonB.length;
   return `<div class="space-y-2 ${compact ? "" : "mt-1"}">
     ${kids.length ? `<div class="grid grid-cols-2 gap-2">${kids.map(x => chip(x[0], x[1])).join("")}</div>` : ""}
     ${rels.length ? `<div class="grid grid-cols-2 gap-2">${rels.map(x => chip(x[0], x[1])).join("")}</div>` : ""}
-    <div class="grid grid-cols-2 gap-2"><button class="justify-center flex items-center gap-1.5 rounded-2xl px-3 py-2 border-2 border-dashed border-brand-300 text-brand-700 bg-brand-50/50 text-[13px] font-bold" data-act="kidsEdit">${ic(ks.length ? "pencil" : "plus")} ${ks.length ? "إضافة وتعديل" : "أضف أبنائي"}</button>${relOn() ? `<button class="justify-center flex items-center gap-1.5 rounded-2xl px-3 py-2 border-2 border-dashed border-sky-300 text-sky-700 bg-sky-50/50 text-[13px] font-bold" data-act="addRel">${ic("users")} إضافة قريب</button>` : ""}</div></div>`;
+    ${pend.length ? `<div class="grid grid-cols-2 gap-2">${pend.map((k, i) => pendChip(k, i)).join("")}</div>` : ""}
+    ${nonB.length ? `<div class="grid grid-cols-2 gap-2">${nonB.map((k, i) => nonBChip(k, i)).join("")}</div>` : ""}
+    <div class="grid grid-cols-2 gap-2"><button class="justify-center flex items-center gap-1.5 rounded-2xl px-3 py-2 border-2 border-dashed border-brand-300 text-brand-700 bg-brand-50/50 text-[13px] font-bold" data-act="kidsEdit">${ic(anyKids ? "pencil" : "plus")} ${anyKids ? "إضافة وتعديل" : "أضف أبنائي"}</button>${relOn() ? `<button class="justify-center flex items-center gap-1.5 rounded-2xl px-3 py-2 border-2 border-dashed border-sky-300 text-sky-700 bg-sky-50/50 text-[13px] font-bold" data-act="addRel">${ic("users")} إضافة قريب</button>` : ""}</div></div>`;
 }
 
 // ---------------- محرّر الأبناء: خطوات قصيرة لكل ابن ----------------
 const empGender = () => (APP.emp && APP.emp.employee && APP.emp.employee.gender) || (APP.user && APP.user.gender) || "M";
 const gTxt = (m, f) => empGender() === "F" ? f : m;
-const KD = { list: [], i: 0, m: null };
+const KD = { list: [], nonBook: [], i: 0, m: null };
 const kdBlank = rel => ({ name: "", gender: "b", grade: "", type: "", rel: rel ? "ابن أخ" : "", _nameOk: false, _trackOk: false, _typeOk: false });
+function kdSerialize(k) {
+  const isNB = isNonBookKid(k);
+  const o = {
+    coreId: k.rel ? "" : (k.coreId || ""),
+    name: (k.name || "").trim(),
+    gender: k.gender === "g" ? "g" : "b",
+    grade: isNB ? "" : (k.grade || ""),
+    type: isNB ? "" : (k.type || ""),
+    track: (!isNB && k.grade && gradeTracks(k.grade).includes(k.track)) ? k.track : "",
+    rel: k.rel || ""
+  };
+  if (isNB) o.stage = nonBookStage(k);
+  else if (k.stage && !NON_BOOK_STAGES.includes(k.stage)) o.stage = k.stage;
+  if (k.uni) o.uni = k.uni;
+  if (k.birthDate) o.birthDate = k.birthDate;
+  if (k.graduated && !o.grade) o.graduated = true;
+  return o;
+}
 function kdHTML() {
   const cat = APP.emp.catalog || {}, stages = uniq((cat.grades || []).map(g => g.stage)), k = KD.list[KD.i] || kdBlank();
   const st = k._stage || ((cat.grades || []).find(g => g.label === k.grade) || {}).stage || "";
@@ -567,6 +642,7 @@ function kdHTML() {
   const trackDone = !tracks.length || !!k._trackOk; // «تغيير» يعيد الخطوة فعلاً حتى لو فيه قيمة قديمة
   const typeDone = !!(k.grade && trackDone && k._typeOk);
   const done = KD.list.filter(x => x.grade).length;
+  const sug = !k.rel && !k.grade ? suggestFromBirth(k.birthDate) : null;
   const types = [["حكومي", "building-2", "عربي"], ["لغات", "graduation-cap", "تجريبي / لغات"], ["أزهر", "book-marked", "معاهد أزهرية"], ["", "layout-grid", "اعرض الكل"]];
   const who = k.rel ? esc(relYou(k.rel)) + (k.name ? " " + esc(k.name) : "") : (k.gender === "g" ? "👧 بنتك" : "👦 ابنك") + (k.name ? " " + esc(k.name) : "");
   const whoBody = `<div class="seg ${relOn() ? "grid-cols-3" : "grid-cols-2"} !bg-white ring-1 ring-slate-200">${[["b", "👦 ابني"], ["g", "👧 بنتي"]].concat(relOn() ? [["rel", "🧒 قريب"]] : []).map(o => `<button data-act="kdKind" data-id="${o[0]}" aria-pressed="${o[0] === "rel" ? !!k.rel : !k.rel && k.gender === o[0]}">${o[1]}</button>`).join("")}</div>
@@ -577,8 +653,12 @@ function kdHTML() {
       ${k.rel && !relGender(k.rel) ? `<div class="seg grid-cols-2 !bg-white ring-1 ring-slate-200">${[["b", "👦 ولد"], ["g", "👧 بنت"]].map(g => `<button data-act="kdGender" data-id="${g[0]}" aria-pressed="${k.gender === g[0]}" class="!px-3">${g[1]}</button>`).join("")}</div>` : ""}
     </div>
     <button type="button" data-act="kdConfirmName" class="btn btn-primary w-full justify-center">التالي ←</button>`;
+  const stageBody = `${sug && sug.grade ? `<button type="button" data-act="kdApplySug" class="w-full rounded-2xl px-3.5 py-2.5 text-right bg-emerald-50 ring-1 ring-emerald-300 text-emerald-900 flex items-center gap-2.5 active:scale-[.99] transition"><span class="text-[18px]">✨</span><span class="flex-1 min-w-0 leading-tight"><b class="block text-[13px]">مقترح حسب العمر (~${sug.age} سنة): ${esc(sug.label)}</b><span class="block text-[11px] text-emerald-700">اضغط للاختيار السريع وتوفير الوقت</span></span>${ic("chevron-left", "text-emerald-600")}</button>` : ""}
+    ${sug && !sug.grade && sug.stage ? `<button type="button" data-act="kdMarkStage" data-id="${esc(sug.stage)}" class="w-full rounded-2xl px-3.5 py-2.5 text-right bg-slate-100 ring-1 ring-slate-300 text-slate-800 flex items-center gap-2.5 active:scale-[.99] transition"><span class="text-[18px]">🎓</span><span class="flex-1 min-w-0 leading-tight"><b class="block text-[13px]">حسب العمر (~${sug.age} سنة): ${esc(sug.label)}</b><span class="block text-[11px] text-slate-600">اضغط لتصنيفه خارج حجز الكتب المدرسية</span></span>${ic("chevron-left", "text-slate-500")}</button>` : ""}
+    <div class="grid grid-cols-2 gap-2">${stages.map(s => `<button class="rounded-2xl px-3 py-3 text-[13.5px] font-bold ring-1 transition bg-white text-slate-700 ring-slate-200 active:scale-95" data-act="kdStage" data-id="${esc(s)}">${esc(s.replace("المرحلة ", ""))}</button>`).join("")}</div>
+    ${!k.rel ? `<div class="pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-1.5"><span class="text-[11px] text-slate-500">خارج المراحل المدرسية؟</span><div class="flex flex-wrap gap-1.5">${[["جامعي", "🎓 جامعي"], ["خريج", "خريج"], ["لم يلتحق", "قبل المدرسة"]].map(x => `<button type="button" data-act="kdMarkStage" data-id="${x[0]}" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">${x[1]}</button>`).join("")}</div></div>` : ""}`;
   const steps = [{ id: "who", t: "الفرد", q: gTxt("مين اللي هتحجز له؟", "مين اللي هتحجزي له؟"), done: nameDone, v: who, body: whoBody },
-    { id: "stage", t: "المرحلة", q: "في أي مرحلة دراسية؟", done: nameDone && !!st, v: esc(st), body: `<div class="grid grid-cols-2 gap-2">${stages.map(s => `<button class="rounded-2xl px-3 py-3 text-[13.5px] font-bold ring-1 transition bg-white text-slate-700 ring-slate-200 active:scale-95" data-act="kdStage" data-id="${esc(s)}">${esc(s.replace("المرحلة ", ""))}</button>`).join("")}</div>` },
+    { id: "stage", t: "المرحلة", q: "في أي مرحلة دراسية؟", done: nameDone && !!st, v: esc(st), body: stageBody },
     { id: "grade", t: "الصف", q: "في سنة كام؟", done: !!k.grade, v: esc(gradeTitle(k.grade || "")), body: `<div class="grid grid-cols-3 gap-2">${(cat.grades || []).filter(g => g.stage === st).map(g => `<button class="h-12 rounded-xl text-[14px] font-bold ring-1 transition bg-white text-slate-700 ring-slate-200 active:scale-95" data-act="kdGrade" data-id="${esc(g.label)}">${esc(gradeShort(g.label))}</button>`).join("")}</div>` }]
     .concat(tracks.length ? [{ id: "track", t: "الشعبة", q: "الشعبة إيه؟", done: !!k.grade && trackDone, v: esc(k.track || "لسه مش محددة"), body: `<p class="text-[11.5px] text-slate-500 -mt-1">نعرض كتب الشعبة + الكتب المشتركة</p><div class="grid grid-cols-2 gap-2">${tracks.concat([""]).map(t => `<button class="rounded-2xl px-3 py-2.5 text-[13px] font-bold ring-1 transition text-right bg-white text-slate-700 ring-slate-200 active:scale-95" data-act="kdTrack" data-id="${esc(t)}">${t ? esc(t) : "لسه مش عارف"}</button>`).join("")}</div>` }] : [])
     .concat([{ id: "type", t: "نوع المدرسة", q: "نوع المدرسة؟", done: typeDone, v: esc(k.type || "كل المدارس"), body: `<div class="grid grid-cols-2 gap-2">${types.map(t => `<button class="rounded-2xl p-2.5 text-right ring-1 transition flex items-center gap-2 active:scale-95 ${(k.type || "") === t[0] && t[0] ? "bg-brand-50 ring-2 ring-brand-600" : "bg-white ring-slate-200"}" data-act="kdType" data-id="${esc(t[0])}">
@@ -586,12 +666,12 @@ function kdHTML() {
   const curIx = steps.findIndex(x => !x.done), cur = steps[curIx];
   return `
   <div class="flex items-center gap-2 overflow-x-auto pb-2 -mx-1 px-1">${KD.list.map((x, i) => `<button class="shrink-0 flex flex-col items-center gap-1 w-16" data-act="kdPick" data-id="${i}">
-      <span class="w-14 h-14 rounded-2xl flex items-center justify-center text-[28px] transition ${i === KD.i ? "bg-brand-700 ring-4 ring-brand-100" : x.grade ? "bg-gold-100" : "bg-slate-100"}">${kidEmoji(x)}</span>
+      <span class="w-14 h-14 rounded-2xl flex items-center justify-center text-[28px] transition ${i === KD.i ? "bg-brand-700 ring-4 ring-brand-100" : x.grade ? "bg-gold-100" : "bg-amber-100"}">${kidEmoji(x)}</span>
       <span class="text-[11px] font-semibold truncate w-full text-center ${i === KD.i ? "text-brand-800" : "text-slate-500"}">${esc(x.name || (x.rel ? "قريب" : "ابن " + (i + 1)))}</span></button>`).join("")}
-    ${KD.list.length < 12 ? `<button class="shrink-0 flex flex-col items-center gap-1 w-16" data-act="kdAdd"><span class="w-14 h-14 rounded-2xl border-2 border-dashed border-brand-300 text-brand-600 flex items-center justify-center text-2xl">${ic("plus")}</span><span class="text-[11px] font-semibold text-brand-700">إضافة</span></button>` : ""}</div>
+    ${KD.list.length + (KD.nonBook || []).length < 15 ? `<button class="shrink-0 flex flex-col items-center gap-1 w-16" data-act="kdAdd"><span class="w-14 h-14 rounded-2xl border-2 border-dashed border-brand-300 text-brand-600 flex items-center justify-center text-2xl">${ic("plus")}</span><span class="text-[11px] font-semibold text-brand-700">إضافة</span></button>` : ""}</div>
 
   <div class="rounded-3xl bg-white ring-1 ring-slate-200 shadow-xs p-4 mt-2 space-y-3" id="kdCard">
-    <div class="flex items-center justify-between gap-2"><b class="text-[14.5px] text-slate-900">${k.grade && k._saved ? "تعديل " + esc(k.name || (k.rel ? "القريب" : k.gender === "g" ? "البنت" : "الابن")) : k.rel ? "قريب جديد" : k.gender === "g" ? "بنت جديدة" : "ابن جديد"}</b>
+    <div class="flex items-center justify-between gap-2"><b class="text-[14.5px] text-slate-900">${k._saved ? (k.grade ? "تعديل " : "تحديد صف ") + esc(k.name || (k.rel ? "القريب" : k.gender === "g" ? "البنت" : "الابن")) : k.rel ? "قريب جديد" : k.gender === "g" ? "بنت جديدة" : "ابن جديد"}</b>
       ${!typeDone ? `<span class="text-[11.5px] font-semibold text-slate-500">خطوة <b class="num text-brand-700">${curIx + 1}</b> من <span class="num">${steps.length}</span></span>` : `<span class="text-[11.5px] font-bold text-emerald-700">${ic("circle-check", "inline -mt-0.5")} اكتملت البيانات</span>`}</div>
     <div class="flex gap-1">${steps.map((x, i) => `<span class="h-1.5 flex-1 rounded-full ${x.done ? "bg-emerald-500" : i === curIx ? "bg-brand-600" : "bg-slate-200"}"></span>`).join("")}</div>
     ${steps.filter(x => x.done).map(x => `<div class="flex items-center gap-2.5 rounded-2xl bg-slate-50 px-3 py-2"><span class="w-6 h-6 shrink-0 rounded-full bg-emerald-500 text-white flex items-center justify-center">${ic("check", "!w-3.5 !h-3.5")}</span>
@@ -609,26 +689,63 @@ function kdHTML() {
         <button type="button" data-act="kdAdd" class="btn btn-outline justify-center !bg-white">${ic("plus")} ${k.rel ? "قريب تاني" : gTxt("ابن تاني", "ابن تاني")}</button>
       </div>
       <button type="button" data-act="kdEditAgain" class="w-full text-center text-[12px] font-semibold text-slate-500 hover:text-brand-700">✏️ لأ، عايز أعدّل البيانات</button></div>`; })() : ""}
+  ${(KD.nonBook && KD.nonBook.length) ? `<div class="rounded-2xl bg-slate-50 ring-1 ring-slate-200 px-3 py-2.5 mt-3 text-[11.5px] text-slate-600"><b class="block text-slate-700 mb-1">🎓 أبناء خارج نطاق حجز الكتب (${KD.nonBook.length})</b><div class="flex flex-wrap gap-1.5">${KD.nonBook.map(x => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white ring-1 ring-slate-200 text-[11px]">${kidEmoji(x)} ${esc(x.name || "ابن")} · ${esc(nonBookShort(x))}</span>`).join("")}</div></div>` : ""}
   ${(KD.list.length > 1 || k.grade) ? `<button class="btn btn-ghost btn-sm text-rose-600 mt-2" data-act="kdDel">${ic(k._saved ? "trash-2" : "x")} ${k._saved ? "حذف" : "إلغاء إضافة"} ${esc(k.name || (k.rel ? "هذا القريب" : k.gender === "g" ? "هذه البنت" : "هذا الابن"))}</button>` : ""}
-  <div class="text-center text-[12px] text-slate-400 mt-2">${done} من ${KD.list.length} جاهز · بياناتك تُحفظ في حسابك وتنتقل معك لأي جهاز</div>`;
+  <div class="text-center text-[12px] text-slate-400 mt-2">${done} من ${KD.list.length} جاهز للحجز · بياناتك تُحفظ في حسابك وتنتقل معك لأي جهاز</div>`;
 }
 const kdRender = () => { if (KD.m && KD.m.body) { KD.m.body.innerHTML = kdHTML(); const b = KD.m.root.querySelector("[data-act=kdSave]"); if (b) { const n2 = KD.list.filter(x => x.grade).length; b.disabled = !n2; } } };
 function kidsEditor(addRel, opt) { opt = opt || {};
-  const ks = (APP.emp.employee.kids || []).map(k => ({ coreId: k.coreId || "", name: k.name || "", gender: k.gender || "b", grade: k.grade || "", type: k.type || "", track: k.track || "", rel: k.rel || "", _nameOk: true, _trackOk: !!k.grade, _typeOk: !!k.grade, _saved: true, _origGrade: k.grade || "", _origBen: kidBen(k) }));
+  const all = allKids();
+  KD.nonBook = all.filter(k => isNonBookKid(k)).map(k => Object.assign({}, k));
+  const ks = all.filter(k => !isNonBookKid(k)).map(k => ({
+    coreId: k.coreId || "", name: k.name || "", gender: k.gender || "b", grade: k.grade || "",
+    stage: k.stage || "", uni: k.uni || "", birthDate: k.birthDate || "",
+    type: k.type || "", track: k.track || "", rel: k.rel || "",
+    _nameOk: true, _trackOk: !!k.grade, _typeOk: !!k.grade, _saved: true, _origGrade: k.grade || "", _origBen: kidBen(k)
+  }));
   KD.list = ks.length ? ks : [kdBlank(addRel)];
   if (addRel && ks.length) KD.list.push(kdBlank(true));
   if (opt.addNew && ks.length) KD.list.push(kdBlank());
   KD.i = addRel || opt.addNew ? KD.list.length - 1 : Math.max(0, KD.list.findIndex(k => !k.grade));
-  if (opt.kid) { const t = opt.kid, j = KD.list.findIndex(x => x.name === (t.name || "") && x.rel === (t.rel || "") && x.grade === t.grade); if (j >= 0) KD.i = j; }
-  KD.m = UI.open(kdHTML(), { title: addRel ? "🧒 إضافة قريب" : opt.kid ? "✏️ تعديل بيانات " + (opt.kid.name || (opt.kid.gender === "g" ? "البنت" : "الابن")) : opt.addNew ? "➕ إضافة فرد جديد" : "👨‍👩‍👧 أبنائي وأقاربي", sub: "خطوة بخطوة — ونجهّز لكل واحد كتب صفه تلقائياً",
+  if (opt.kid) {
+    const t = opt.kid;
+    const j = KD.list.findIndex(x => (t.coreId && x.coreId === t.coreId) || (x.name === (t.name || "") && x.rel === (t.rel || "") && x.grade === (t.grade || "")));
+    if (j >= 0) KD.i = j;
+  }
+  KD.m = UI.open(kdHTML(), { title: addRel ? "🧒 إضافة قريب" : opt.kid ? (opt.kid.grade ? "✏️ تعديل بيانات " : "📝 تحديد صف ") + (opt.kid.name || (opt.kid.gender === "g" ? "البنت" : "الابن")) : opt.addNew ? "➕ إضافة فرد جديد" : "👨‍👩‍👧 أبنائي وأقاربي", sub: "خطوة بخطوة — ونجهّز لكل واحد كتب صفه تلقائياً",
     footer: `<button class="btn btn-primary btn-lg w-full" data-act="kdSave">${ic("check-check")} حفظ الكل</button>` });
   kdRender();
 }
 on("kidsEdit", () => { KD._addRel = false; kidsEditor(false); });
 /** تعديل فرد مسجّل بعينه (الاسم/المرحلة/الصف/الشعبة/المدرسة) — يفتح المحرر عليه مباشرة */
 on("kdEditOne", i => { const k = myKids()[+i]; if (!k) return; KD._addRel = false; kidsEditor(false, { kid: k }); });
+/** فتح محرر الأبناء مباشرة على ابن مسجّل ناقص صفه الدراسي لتحديده بضغطة */
+on("kdFixOne", v => { const k = needsGradeKids().find(x => kidIdKey(x) === v); if (!k) return kidsEditor(false); KD._addRel = false; kidsEditor(false, { kid: k }); });
 on("kidsAddNew", () => { KD._addRel = false; kidsEditor(false, { addNew: true }); });
 on("addRel", () => { KD._addRel = true; kidsEditor(true); });
+on("kdApplySug", () => {
+  const k = KD.list[KD.i]; if (!k) return;
+  const sug = suggestFromBirth(k.birthDate); if (!sug || !sug.grade) return;
+  k._nameOk = true; k._stage = sug.stage; k.grade = sug.grade;
+  if (!gradeTracks(k.grade).includes(k.track)) k.track = "";
+  k._trackOk = false; k._typeOk = false;
+  kdRender();
+});
+on("kdMarkStage", async v => {
+  const k = KD.list[KD.i]; if (!k || !NON_BOOK_STAGES.includes(v)) return;
+  const nm = k.name || (k.gender === "g" ? "بنتك" : "ابنك");
+  const movedKid = Object.assign({}, k, { stage: v, grade: "", type: "", track: "" });
+  KD.list.splice(KD.i, 1);
+  KD.nonBook = (KD.nonBook || []).concat([movedKid]);
+  const payload = KD.list.filter(x => x.grade || (x.coreId && !x.rel)).map(kdSerialize).concat(KD.nonBook.map(kdSerialize));
+  const r = await call("SAVE_MY_KIDS", { kids: payload }, { block: true });
+  if (!r.success) { KD.nonBook.pop(); KD.list.splice(KD.i, 0, k); return toast(r.message, "danger"); }
+  APP.emp.employee.kids = (r.kids || payload).map(x => Object.assign({ promoted: 0 }, x));
+  if (!KD.list.length) { if (KD.m) { KD.m.close(); KD.m = null; } }
+  else { KD.i = Math.max(0, Math.min(KD.i, KD.list.length - 1)); kdRender(); }
+  Shell.rerender();
+  toast(`تم تصنيف «${nm}» (${v}) — خارج نطاق حجز الكتب المدرسية ✓`, "success");
+});
 on("kdKind", v => { const k = KD.list[KD.i]; if (v === "rel") { k.rel = k.rel || (k.gender === "g" ? "ابنة أخ" : "ابن أخ"); k.gender = relGender(k.rel) || k.gender; } else { k.rel = ""; k.gender = v; } kdRender(); });
 on("kdRel", v => { const k = KD.list[KD.i]; k.rel = v; const g = relGender(v); if (g) k.gender = g; kdRender(); });
 on("kdName", v => { (KD.list[KD.i] || {}).name = v; });
@@ -658,10 +775,9 @@ on("kdDel", async () => {
   const k = KD.list[KD.i]; if (!k) return;
   if (!k._saved) { KD.list.splice(KD.i, 1); if (!KD.list.length) KD.list.push(kdBlank()); KD.i = Math.max(0, Math.min(KD.i, KD.list.length - 1)); return kdRender(); } // فرد جديد لم يُحفظ: إلغاء بلا أثر
   const nm = k.name || (k.rel ? "القريب" : k.gender === "g" ? "بنتك" : "ابنك"), r = APP.emp, bm = Emp.bookMap(), ben = kidBen(k);
-  const same = x => (x.name || "") === (k.name || "") && (x.rel || "") === (k.rel || "") && x.grade === k.grade && (x.gender || "b") === (k.gender || "b");
+  const same = x => (k.coreId && x.coreId === k.coreId) || ((x.name || "") === (k.name || "") && (x.rel || "") === (k.rel || "") && (x.grade || "") === (k.grade || "") && (x.gender || "b") === (k.gender || "b"));
   const saved = (r.employee.kids || []).some(same);
-  // كتب الابن تُعرف بالصف (أبناؤك) أو بالاسم (القريب) — لو فاضل ابن تاني بنفس الصف تفضل كتب الصف له
-  const sharedGrade = false; // كل ابن له مستفيد خاص به («الاسم — ابن») فكتبه لا تُشارك مع أخ في نفس الصف
+  const sharedGrade = false;
   const mine = (bid, b2) => kidOwns(k, b2, (bm[bid] || {}).Grade);
   const its = (r.myReservationItems || []).filter(i => mine(i.Book_ID, i.Beneficiary) && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward" && n(i.Requested_Qty) > 0);
   const cur = its.filter(i => i.Phase_ID === APP.phaseId), old = its.filter(i => i.Phase_ID !== APP.phaseId);
@@ -678,10 +794,10 @@ on("kdDel", async () => {
   if (!(await UI.confirm({ title: "حذف " + nm + "؟", message: msg.join("\n"), ok: open && cnt ? "احذف وألغِ حجزه" : "احذف", tone: "danger", icon: "trash-2" }))) return;
   KD.list.splice(KD.i, 1); KD.i = Math.max(0, KD.i - 1);
   if (saved) {
-    const kids = (r.employee.kids || []).filter(x => !same(x)).map(x => ({ coreId: x.coreId || "", name: x.name || "", gender: x.gender || "b", grade: x.grade, type: x.type || "", track: x.track || "", rel: x.rel || "" }));
+    const kids = (r.employee.kids || []).filter(x => !same(x)).map(kdSerialize);
     const res = await call("SAVE_MY_KIDS", { kids }, { block: true });
     if (!res.success) { toast(res.message, "danger"); KD.list.splice(KD.i, 0, k); return kdRender(); }
-    r.employee.kids = kids.map(x => Object.assign({ promoted: 0 }, x));
+    r.employee.kids = (res.kids || kids).map(x => Object.assign({ promoted: 0 }, x));
   }
   if (!KD.list.length) KD.list.push(kdBlank());
   if (open && keys.length) {
@@ -693,7 +809,7 @@ on("kdDel", async () => {
   kdRender(); Shell.rerender(); toast(`اتحذف ${nm} من العيلة`, "success");
 });
 on("kdSave", async () => {
-  const kids = KD.list.filter(k => k.grade).map(k => ({ coreId: k.rel ? "" : (k.coreId || ""), name: (k.name || "").trim(), gender: k.gender, grade: k.grade, type: k.type || "", track: gradeTracks(k.grade).includes(k.track) ? k.track : "", rel: k.rel || "" }));
+  const kids = KD.list.filter(k => k.grade).map(kdSerialize);
   if (!kids.length) return toast("اختر الصف لفرد واحد على الأقل", "warning");
   const noName = kids.findIndex(k => k.rel && !k.name); if (noName >= 0) { KD.i = KD.list.indexOf(KD.list.filter(k => k.grade)[noName]); kdRender(); return toast("اكتب اسم القريب", "warning"); }
   const seen = {}, dup = kids.find(k => { const key = (k.name + "|" + k.rel).trim(); if (k.name && seen[key]) return true; seen[key] = 1; return false; });
@@ -715,7 +831,11 @@ on("kdSave", async () => {
       message: `${nm}\n\nكتب الصف القديم اللي في السلة (${booksWord(cnt)}) هتتشال من حجز المرحلة دي، وتختار${gTxt("", "ي")} كتب الصف الجديد بعدها.\nالمراحل اللي اتقفلت أو اتسلّمت مش هتتأثر.` }))) return;
   }
   const before = (APP.emp.employee.kids || []).map(k => Object.assign({}, k));
-  const r = await call("SAVE_MY_KIDS", { kids }, { block: true });
+  // نُبقي على الأبناء المسجّلين (الجامعيين/الخريجين/الناقص صفهم) حتى لا يُخفوا من منظومة الأسرة
+  const untouched = KD.list.filter(k => !k.grade && k.coreId && !k.rel).map(kdSerialize);
+  const keptNonBook = (KD.nonBook || []).map(kdSerialize);
+  const payload = kids.concat(untouched, keptNonBook);
+  const r = await call("SAVE_MY_KIDS", { kids: payload }, { block: true });
   if (!r.success) return toast(r.message, "danger");
   // قريب اتغير اسمه أو صلته وكتبه في السلة: ننقل كتبه للاسم الجديد عشان الحجز يفضل مربوط بيه
   let moved = 0;
@@ -723,10 +843,10 @@ on("kdSave", async () => {
     if (!nk) return; Object.keys(APP.cart || {}).filter(key => bn(key) === oldBen).forEach(key => { const nkey = ck(bk(key), kidBen(nk)); APP.cart[nkey] = (APP.cart[nkey] || 0) + APP.cart[key]; delete APP.cart[key]; moved++; }); });
   if (moved) { Emp.dirty = true; Emp.bens = [...new Set(Object.keys(APP.cart).map(bn).filter(Boolean))]; }
   if (dropKeys.length) { dropKeys.forEach(key => delete APP.cart[key]); Emp.dirty = true; if (Emp.activeItems().length && typeof ACTIONS.submitRes === "function") setTimeout(() => ACTIONS.submitRes(), 500); }
-  APP.emp.employee.kids = kids.map(k => Object.assign({ promoted: 0 }, k));
+  APP.emp.employee.kids = (r.kids || payload).map(k => Object.assign({ promoted: 0 }, k));
   if (KD.m) KD.m.close(); KD.m = null;
   const lbl = k => (k.name || (k.rel ? "قريب" : k.gender === "g" ? "بنتك" : "ابنك")), key = k => (k.name || "") + "|" + (k.rel || "") + "|" + k.grade;
-  const added = kids.filter(k => !before.some(b => key(b) === key(k) || (b.name && b.name === k.name && b.rel === k.rel))), removed = before.filter(b => !kids.some(k => key(b) === key(k) || (b.name && b.name === k.name && b.rel === k.rel)));
+  const added = kids.filter(k => !before.some(b => key(b) === key(k) || (b.name && b.name === k.name && b.rel === k.rel))), removed = before.filter(b => b.grade && !isNonBookKid(b) && !kids.some(k => key(b) === key(k) || (b.name && b.name === k.name && b.rel === k.rel)));
   const msg = [added.length ? "اتضاف " + added.map(lbl).join(" و") : "", removed.length ? "اتشال " + removed.map(lbl).join(" و") : ""].filter(Boolean).join(" · ");
   toast((msg || (kids.length > 1 ? `اتحفظت عيلتك (${kids.length} أفراد)` : "اتحفظ")) + " 🎉" + (moved ? " — ونقلنا كتب القريب لاسمه الجديد، أكّد الحجز عشان يتحدث" : "") + (dropKeys.length ? " — واتشالت كتب الصف القديم" : ""), "success");
   const last = KD._addRel ? kids.length - 1 : 0;
@@ -756,7 +876,7 @@ function wzHomeCard(reqQty) {
 }
 /** بطاقة الرئيسية: دعوة لإضافة الأبناء أو شريطهم أو تهنئة بالصف الجديد */
 function kidsHomeCard() {
-  const all = (APP.emp.employee && APP.emp.employee.kids) || [], ks = myKids(), promoted = all.filter(k => k.promoted);
+  const all = allKids(), ks = myKids(), pend = needsGradeKids(), promoted = all.filter(k => k.promoted);
   if (!all.length) return `<section class="mt-4 lg:mt-6 rounded-4xl p-5 relative overflow-hidden ring-1 ring-gold-200" style="background:linear-gradient(135deg,#fff8e6,#fde9b0)">
       <div class="absolute -left-6 -bottom-8 opacity-90 hidden sm:block">${Art.books("w-44 h-auto")}</div>
       <div class="relative sm:pl-40"><div class="text-[28px] leading-none">👦👧</div>
@@ -767,11 +887,12 @@ function kidsHomeCard() {
           <li class="flex gap-1.5">${ic("check", "text-emerald-600 mt-0.5")} ننقلهم للصف الجديد تلقائياً كل سنة</li></ul>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4"><button class="btn btn-primary" data-act="kidsEdit">${ic("plus")} أضف أبنائي — أقل من دقيقة</button>
           <a href="#/e/books" class="text-[13px] font-semibold text-brand-800 underline underline-offset-4">${Emp.open() ? "أو احجز مباشرة بدون تسجيل ←" : "أو تصفّح الكتالوج والأسعار ←"}</a></div></div></section>`;
+  const hint = ks.length ? "اضغط على الاسم لعرض كتبه" : pend.length ? "اضغط على الاسم لتحديد صفه" : "المسجّلون بالمنظومة";
   return `${promoted.length ? `<section class="mt-4 lg:mt-6 rounded-3xl bg-emerald-50 ring-1 ring-emerald-200 p-4 flex items-center gap-3">
       <span class="text-[30px]">🎓</span><div class="flex-1 min-w-0"><b class="block text-emerald-900 text-[14.5px]">سنة دراسية جديدة! نقلنا أبناءك للصف التالي</b>
-      <span class="block text-[12.5px] text-emerald-800/80 mt-0.5">${all.map((k, i) => esc(kidName(k, i)) + " ← " + esc(k.graduated ? "تخرّج 🎉" : gradeShort(k.grade))).join(" · ")}</span></div>
+      <span class="block text-[12.5px] text-emerald-800/80 mt-0.5">${all.filter(k => k.promoted).map((k, i) => esc(kidName(k, i)) + " ← " + esc(k.graduated ? "تخرّج 🎉" : gradeShort(k.grade))).join(" · ")}</span></div>
       <button class="btn btn-success btn-sm shrink-0" data-act="kidsEdit">راجع وأكّد</button></section>` : ""}
-    <section class="card card-pad mt-4 lg:mt-6"><div class="flex items-center justify-between mb-2"><h2 class="card-title">${ic("users", "text-brand-600")} أبنائي${myKids().some(k => k.rel) ? " وأقاربي" : ""}</h2><span class="text-[12px] text-slate-400">اضغط على الاسم لعرض كتبه</span></div>${kidsStrip(true)}</section>`;
+    <section class="card card-pad mt-4 lg:mt-6"><div class="flex items-center justify-between mb-2"><h2 class="card-title">${ic("users", "text-brand-600")} أبنائي${all.some(k => k.rel) ? " وأقاربي" : ""}</h2><span class="text-[12px] text-slate-400">${hint}</span></div>${kidsStrip(true)}</section>`;
 }
 
 function bookCard(b) {
@@ -1388,7 +1509,8 @@ const wzGuideKey = () => "wb_wz_guide_off_" + ((APP.user && APP.user.empId) || "
 const wzMarkGuideOff = () => { try { localStorage.setItem(wzGuideKey(), "1"); } catch (_) {} };
 
 function wzFamily() {
-  const ks = myKids(), sel = WZ.sel || ks.map((_, i) => i), kids = ks.map((k, i) => [k, i]).filter(x => !x[0].rel), rels = ks.map((k, i) => [k, i]).filter(x => x[0].rel);
+  const all = allKids(), ks = myKids(), pend = needsGradeKids(), nonB = nonBookKids();
+  const sel = WZ.sel || ks.map((_, i) => i), kids = ks.map((k, i) => [k, i]).filter(x => !x[0].rel), rels = ks.map((k, i) => [k, i]).filter(x => x[0].rel);
   if (WZ.skip) { WZ.skip = false; setTimeout(gbOpen, 50); }
   const firstName = String((APP.user && APP.user.fullName) || "").trim().split(/\s+/)[0];
   const fem = empGender() === "F";
@@ -1396,7 +1518,7 @@ function wzFamily() {
   const cheer = fem ? "تعبك مع أولادك مقدَّر — وإحنا هنا نشيل عنكِ هَمّ الكتب، وربنا يكتب لهم التفوق 🤍" : "تعبك مع أولادك مقدَّر — وإحنا هنا نشيل عنك هَمّ الكتب، وربنا يكتب لهم التفوق 🤍";
   let guideHidden = false;
   try { guideHidden = !!localStorage.getItem(wzGuideKey()); } catch (_) {}
-  const showGuide = (!ks.length && !WZ.temp.length && !guideHidden) || !!WZ.forceGuide;
+  const showGuide = (!all.length && !WZ.temp.length && !guideHidden) || !!WZ.forceGuide;
   const gs = Math.max(0, Math.min(2, WZ.guideStep || 0));
 
   if (showGuide) {
@@ -1445,6 +1567,31 @@ function wzFamily() {
       </div>
     </div>`;
   };
+  const pendCard = (k, i) => {
+    const sug = suggestFromBirth(k.birthDate);
+    const sub = sug ? (sug.grade ? `العمر ~${sug.age} سنة · مقترح: ${sug.label}` : `العمر ~${sug.age} سنة · ${sug.label}`) : "الصف الدراسي غير محدد بعد";
+    return `<div class="rounded-2xl p-3 ring-1 ring-amber-300 bg-amber-50/70 flex flex-col gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-[22px] shrink-0">${kidEmoji(k)}</span>
+        <div class="flex-1 min-w-0">
+          <b class="block text-[14px] text-amber-950 truncate">${esc(kidName(k, i))}</b>
+          <span class="block text-[11.5px] text-amber-800 truncate">${esc(sub)}</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-amber-200">
+        <span class="text-[11px] font-semibold text-amber-800">بحاجة لتحديد الصف</span>
+        <button type="button" data-act="kdFixOne" data-id="${esc(kidIdKey(k))}" class="btn btn-sm !py-1.5 !px-3 text-[12px] text-white" style="background:#d97706">حدّد الصف ←</button>
+      </div>
+    </div>`;
+  };
+  const nonBCard = (k, i) => `<button type="button" data-act="kidNonBook" data-id="${esc(kidIdKey(k))}" class="w-full text-right rounded-2xl p-3 ring-1 ring-slate-200 bg-slate-50/90 flex items-center gap-2.5 opacity-85 transition">
+      <span class="w-10 h-10 rounded-xl bg-slate-200/80 flex items-center justify-center text-[20px] shrink-0">${kidEmoji(k)}</span>
+      <div class="flex-1 min-w-0">
+        <b class="block text-[14px] text-slate-700 truncate">${esc(kidName(k, i))}</b>
+        <span class="block text-[11.5px] text-slate-500 truncate">${esc(nonBookDetail(k))}</span>
+      </div>
+      <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 shrink-0">غير مشمول بالحجز</span>
+    </button>`;
 
   return `
     <div class="rounded-3xl p-4 sm:p-5 mb-4 ring-1 ring-brand-200/80 shadow-sm" style="background:linear-gradient(135deg,#faf7ff 0%,#f3ecfc 100%)">
@@ -1453,18 +1600,20 @@ function wzFamily() {
         <div class="flex-1 min-w-0">
           <h1 class="font-display font-bold text-[18px] sm:text-[20px] text-brand-950 leading-snug">${esc(greet)}</h1>
           <p class="text-[12.5px] text-brand-700 mt-1 leading-relaxed">${esc(cheer)}</p>
-          <p class="text-[13px] text-brand-800/80 mt-1 leading-relaxed">${ks.length ? gTxt("اختر تحب تبدأ بحجز مين الأول، أو أضف فرد جديد.", "اختاري تحبي تبدأي بحجز مين الأول، أو أضيفي فرد جديد.") : gTxt("اختر من أولادك أو قرايبك، أو أضف فرد جديد ونجهّزلك الكتب في ثواني.", "اختاري من أولادك أو قرايبك، أو أضيفي فرد جديد ونجهّزلكِ الكتب في ثواني.")}</p>
-          
+          <p class="text-[13px] text-brand-800/80 mt-1 leading-relaxed">${ks.length ? gTxt("اختر تحب تبدأ بحجز مين الأول، أو أضف فرد جديد.", "اختاري تحبي تبدأي بحجز مين الأول، أو أضيفي فرد جديد.") : pend.length ? gTxt("أبناؤك مسجّلون بالفعل — حدّد صف كل ابن للبدء فوراً في حجز كتبه.", "أبناؤك مسجّلون بالفعل — حدّدي صف كل ابن للبدء فوراً في حجز كتبه.") : gTxt("اختر من أولادك أو قرايبك، أو أضف فرد جديد ونجهّزلك الكتب في ثواني.", "اختاري من أولادك أو قرايبك، أو أضيفي فرد جديد ونجهّزلكِ الكتب في ثواني.")}</p>
         </div>
       </div>
     </div>
 
     ${ks.length || WZ.temp.length ? `<div class="flex items-center justify-between mb-2"><span class="text-[13.5px] font-bold text-slate-800">${gTxt("تحب نبدأ بحجز مين الأول؟", "تحبي نبدأ بحجز مين الأول؟")}</span><span class="text-[11.5px] text-slate-500">${gTxt("اضغط على أي فرد للبدء", "اضغطي على أي فرد للبدء")}</span></div>` : ""}
-    ${kids.length ? `<div class="text-[12px] font-bold text-brand-700 mb-1.5">أبنائي</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${kids.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
+    ${kids.length ? `<div class="text-[12px] font-bold text-brand-700 mb-1.5">أبنائي (المراحل الدراسية قبل الجامعة)</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${kids.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
     ${rels.length ? `<div class="text-[12px] font-bold text-sky-700 mb-1.5">أقاربي</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${rels.map(([k, i]) => pickCard(k, i)).join("")}</div>` : ""}
+    ${pend.length ? `<div class="text-[12px] font-bold text-amber-800 mb-1.5">أبناء مسجّلون بحاجة لتحديد الصف (${pend.length})</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4">${pend.map((k, i) => pendCard(k, i)).join("")}</div>` : ""}
+    ${nonB.length ? `<div class="text-[12px] font-bold text-slate-500 mb-1.5">🎓 خارج نطاق حجز الكتب — المرحلة الجامعية / خريجون (${nonB.length})</div><div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-4">${nonB.map((k, i) => nonBCard(k, i)).join("")}</div>` : ""}
+    ${!ks.length && !pend.length && nonB.length ? `<div class="rounded-2xl bg-slate-50 ring-1 ring-slate-200 px-3.5 py-2.5 mb-4 text-[12px] text-slate-600 leading-relaxed">${ic("info", "inline -mt-0.5 text-slate-400")} مبادرة حجز الكتب المخفضة مخصصة لطلاب ما قبل الجامعة فقط (رياض الأطفال حتى الثانوي). يمكنك الحجز لقريب أو لصف مباشر من الأسفل إن رغبت.</div>` : ""}
     ${WZ.temp.length ? `<div class="text-[12px] font-bold text-slate-600 mb-1.5">صفوف بدون تسجيل</div><div class="flex flex-wrap gap-2 mb-4">${WZ.temp.map((t, j) => { const mIdx = ms.findIndex(x => x._temp && x.grade === t.grade); return `<span class="chip">${esc(gradeTitle(t.grade))}${mIdx >= 0 ? `<button type="button" data-act="wzStartOne" data-id="${mIdx}" class="text-brand-700 font-bold mr-1 underline">احجز</button>` : ""}<button data-act="wzTempDel" data-id="${j}" class="text-rose-500" aria-label="حذف">${ic("x")}</button></span>`; }).join("")}</div>` : ""}
     <div class="grid grid-cols-2 gap-2.5">
-      <button class="rounded-2xl p-3.5 border-2 border-dashed border-brand-300 bg-brand-50/40 hover:bg-brand-50 text-brand-800 font-bold text-[13.5px] flex items-center justify-center gap-1.5 transition" data-act="${kids.length ? "kidsAddNew" : "kidsEdit"}">${ic("plus")} ${kids.length ? "إضافة ابن / بنت" : gTxt("أضف أبنائي (الأسهل)", "أضيفي أبنائي (الأسهل)")}</button>
+      <button class="rounded-2xl p-3.5 border-2 border-dashed border-brand-300 bg-brand-50/40 hover:bg-brand-50 text-brand-800 font-bold text-[13.5px] flex items-center justify-center gap-1.5 transition" data-act="${all.length ? "kidsAddNew" : "kidsEdit"}">${ic("plus")} ${all.length ? "إضافة ابن / بنت" : gTxt("أضف أبنائي (الأسهل)", "أضيفي أبنائي (الأسهل)")}</button>
       ${relOn() ? `<button class="rounded-2xl p-3.5 border-2 border-dashed border-sky-300 bg-sky-50/40 hover:bg-sky-50 text-sky-800 font-bold text-[13.5px] flex items-center justify-center gap-1.5 transition" data-act="addRel">${ic("users")} إضافة قريب</button>` : `<span></span>`}
     </div>
     <button class="w-full mt-2.5 text-[13px] font-semibold text-slate-600 hover:text-brand-800 underline underline-offset-4 py-2 transition" data-act="wzSkip">${ks.length ? "أو أحجز لصف آخر بدون تسجيل" : gTxt("أو كمّل بدون تسجيل — اختر الصف مباشرة", "أو كمّلي بدون تسجيل — اختاري الصف مباشرة")}</button>
@@ -2109,7 +2258,7 @@ Router.add("/e/me", view => {
     <section class="card overflow-hidden">
       <header class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 text-xs font-bold text-slate-600">الأسرة والكتب</header>
       <div class="divide-y divide-slate-100" data-me-fam>
-        <button data-act="kidsEdit" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-700 flex items-center justify-center">${ic("users")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">أسرتي وأبنائي (${fmt(myKids().length)})</b><span class="block text-[12px] text-slate-500">${myKids().length ? myKids().map((k, i) => esc(kidName(k, i)) + (k.grade ? " (" + esc(gradeShort(k.grade)) + ")" : "")).join("، ") : "أضف أفراد أسرتك وأبناءك لحجز أسرع"}</span></span>${ic("chevron-left", "text-slate-300")}</button>
+        <button data-act="kidsEdit" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-gold-50 text-gold-700 flex items-center justify-center">${ic("users")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-800">أسرتي وأبنائي (${fmt(allKids().length)})</b><span class="block text-[12px] text-slate-500">${allKids().length ? allKids().map((k, i) => esc(kidName(k, i)) + " (" + esc(isNonBookKid(k) ? nonBookShort(k) : k.grade ? gradeShort(k.grade) : "حدّد الصف") + ")").join("، ") : "أضف أفراد أسرتك وأبناءك لحجز أسرع"}</span></span>${ic("chevron-left", "text-slate-300")}</button>
       </div>
     </section>
 
