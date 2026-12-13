@@ -83,18 +83,15 @@ const Shell = {
         </div>
       </header>
 
-      <main class="flex-1 flex flex-col px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:.65rem;padding-bottom:max(.55rem,env(safe-area-inset-bottom))">
-        <div id="lgBrand" class="flex items-center justify-center gap-2 mb-2 shrink-0">
-          <div class="text-right min-w-0">
-            <h1 class="font-display font-bold leading-tight whitespace-nowrap" style="font-size:clamp(17px,4.8vw,23px);background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة حجز الكتب المخفضة")}</h1>
-            <p class="text-[11.5px] font-semibold text-slate-600 truncate">${esc(b.initiative || "مبادرة الكتب الخارجية المخفضة")}</p>
-          </div>
+      <main class="flex-1 flex flex-col px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:.85rem;padding-bottom:max(.75rem,env(safe-area-inset-bottom))">
+        <div id="lgBrand" class="flex items-center justify-center gap-2.5 mb-3 shrink-0">
+          <h1 class="font-display font-bold leading-tight whitespace-nowrap" style="font-size:clamp(18px,5vw,24px);background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة حجز الكتب المخفضة")}</h1>
           ${bookGearSvg}
         </div>
 
-        <form id="fEmp" class="${tab === "emp" ? "" : "hidden"} bg-white rounded-2xl p-3.5 sm:p-4 space-y-2" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
+        <form id="fEmp" class="${tab === "emp" ? "" : "hidden"} bg-white rounded-2xl p-4 space-y-2.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
           <div><label class="label !mb-1 text-[12.5px]" for="lgEmp">الرقم الوظيفي</label><div class="input-icon">${ic("badge-check")}<input id="lgEmp" class="input !h-10" inputmode="numeric" autocomplete="username" required></div></div>
-          <div><label class="label !mb-1 text-[12.5px]" for="lgNat">آخر 4 أرقام من الرقم القومي</label><div class="input-icon relative">${ic("lock")}<input id="lgNat" class="input !h-10 tracking-[.4em] !pl-10" type="password" maxlength="4" inputmode="numeric" required><button type="button" data-act="toggleNatEye" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
+          <div><label class="label !mb-1 text-[12.5px]" for="lgNat">آخر 4 أرقام من القومي (من اليمين)</label><div class="input-icon relative">${ic("lock")}<input id="lgNat" class="input !h-10 tracking-[.4em] !pl-10" type="password" maxlength="4" inputmode="numeric" placeholder="••••" required><button type="button" data-act="toggleNatEye" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
           <div><label class="label !mb-1 text-[12.5px]" for="lgMob">رقم الموبايل المسجل</label><div class="input-icon">${ic("smartphone")}<input id="lgMob" class="input !h-10" type="tel" inputmode="tel" dir="ltr" style="text-align:right" placeholder="01xxxxxxxxx" required></div></div>
           <label class="flex items-center gap-2 px-1 text-[12.5px] text-slate-700 cursor-pointer select-none">
             <input type="checkbox" id="lgRemember" class="w-4 h-4 rounded border-slate-300" style="accent-color:#1b2f6e">
@@ -103,7 +100,7 @@ const Shell = {
           <button class="btn w-full !h-11 text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول ${ic("arrow-right", "rotate-180")}</button>
         </form>
 
-        <form id="fAdm" class="${tab === "adm" ? "" : "hidden"} bg-white rounded-2xl p-3.5 sm:p-4 space-y-2.5" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
+        <form id="fAdm" class="${tab === "adm" ? "" : "hidden"} bg-white rounded-2xl p-4 space-y-3" style="border:1px solid #e2e8f0;box-shadow:0 10px 28px -12px rgba(22,40,88,.12)" autocomplete="on">
           <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div><h2 class="text-base font-bold text-slate-900">لوحة الإدارة</h2><p class="text-[11.5px] text-slate-500">دخول مدير النظام</p></div>
             <span class="w-9 h-9 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,#162858,#233b7a)">${ic("user-cog")}</span>
@@ -113,13 +110,18 @@ const Shell = {
           <button class="btn w-full !h-11 text-white font-bold shadow-lift" style="background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
         </form>
 
-        <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px]">
+        <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px]">
           ${tab === "emp" ? `<button type="button" data-act="helpForm" class="font-semibold hover:underline" style="color:#1d3268">${ic("key-round", "ml-1")} نسيت بياناتي / مش قادر أدخل</button><button type="button" data-act="faq" class="font-semibold hover:underline" style="color:#1d3268">${ic("info", "ml-1")} أسئلة شائعة</button>` : ""}
         </div>
 
-        <footer class="mt-auto pt-2.5 text-center space-y-1.5 shrink-0">
-          <p id="lgShield" class="text-[11px] text-slate-500 flex items-center justify-center gap-1.5">${ic("lock", "!w-3.5 !h-3.5 text-slate-400")} اتصال آمن ومحمي · لا تشارك بيانات دخولك</p>
-          <div class="pt-0.5">
+        <footer class="mt-auto pt-3 text-center space-y-2 shrink-0">
+          <div class="flex items-center justify-center gap-2">
+            <button type="button" data-act="contact" class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[12px] font-bold shadow-sm transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0;box-shadow:0 4px 12px -6px rgba(22,40,88,.14)">${ic("headset", "!w-3.5 !h-3.5")} الدعم الفني</button>
+            ${tab === "adm"
+              ? `<button type="button" data-act="loginTab" data-id="pick" class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0">${ic("arrow-right", "!w-3.5 !h-3.5")} اختيار الفئة</button>`
+              : `<button type="button" data-act="loginTab" data-id="adm" class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-1.5 text-[11.5px] font-semibold text-slate-500 hover:text-slate-900 transition" style="border:1px solid #e2e8f0">${ic("user-cog", "!w-3.5 !h-3.5")} دخول الإدارة</button>`}
+          </div>
+          <div>
             <span class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11.5px] font-bold" style="background:linear-gradient(90deg,rgba(22,40,88,.06) 0%,rgba(212,166,74,.18) 50%,rgba(22,40,88,.06) 100%);border:1px solid rgba(212,166,74,.58);color:#1a2f66;box-shadow:0 3px 10px -5px rgba(22,40,88,.22)">
               <span style="color:#c58e2b">${ic("sparkles", "!w-3.5 !h-3.5")}</span>
               <span>إعداد وتنفيذ</span>
@@ -127,13 +129,7 @@ const Shell = {
               <span style="background:linear-gradient(90deg,#162858,#2c4b94);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">أ. محمود العراقي</span>
             </span>
           </div>
-          <p class="text-[10.5px] text-slate-400">جميع الحقوق محفوظة © ${esc(b.org || "النقابة العامة بالدقهلية")} · الإصدار ${esc(ver)}</p>
-          <div class="pt-0.5 flex items-center justify-center gap-2">
-            <button type="button" data-act="contact" class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[12px] font-bold shadow-sm transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0;box-shadow:0 4px 12px -6px rgba(22,40,88,.16)">${ic("headset", "!w-3.5 !h-3.5")} الدعم الفني</button>
-            ${tab === "adm"
-              ? `<button type="button" data-act="loginTab" data-id="pick" class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0">${ic("arrow-right", "!w-3.5 !h-3.5")} اختيار الفئة</button>`
-              : `<button type="button" data-act="loginTab" data-id="adm" class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-1.5 text-[11.5px] font-semibold text-slate-500 hover:text-slate-900 transition" style="border:1px solid #e2e8f0">${ic("user-cog", "!w-3.5 !h-3.5")} دخول الإدارة</button>`}
-          </div>
+          <p id="lgShield" class="text-[10.5px] text-slate-400 flex items-center justify-center gap-1.5">${ic("lock", "!w-3 !h-3")} اتصال آمن ومحمي · الإصدار ${esc(ver)}</p>
         </footer>
       </main>
     </div>`;
