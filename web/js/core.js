@@ -168,7 +168,7 @@ async function act(action, payload, confirmOpts) {
   return r;
 }
 /** حزمة الإدارة تُحمَّل عند دخول الإدارة فقط — الموظف على موبايل ضعيف لا يحمّل ~250 ك.ب لا يحتاجها */
-const ADMIN_BUNDLE = ["js/admin.js", "js/reports.js", "js/insights.js", "js/admin-pickup.js", "js/close.js", "js/books-pro.js"];
+const ADMIN_BUNDLE = ["js/admin.js", "js/xlsx-books.js", "js/reports.js", "js/insights.js", "js/admin-pickup.js", "js/close.js", "js/books-pro.js"];
 let adminBundleP = null, adminBundleReady = false;
 function loadAdminBundle() {
   if (adminBundleReady || (typeof Admin !== "undefined" && typeof Rep !== "undefined" && typeof BP !== "undefined")) return Promise.resolve();
