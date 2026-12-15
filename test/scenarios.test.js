@@ -68,6 +68,15 @@ assert.ok(e1Items.find(i => i.Tranche_No == 1).Priority_Timestamp.startsWith('20
 assert.ok(e1Items.find(i => i.Tranche_No == 2).Priority_Timestamp.startsWith('2026-11-06'));
 at(2026, 11, 6, 9);
 ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'CASH' }, e3), 'e3 book');
+{ // R02: نفس العملية مرتين لا تُسجَّل مرتين، والنسخة القديمة تُرفض بدل ما تمسح تعديلات أحدث
+  const h0 = rows(S.RES_HEADER).find(h => h.Emp_ID === '1003' && h.Phase_ID === 'PH-01');
+  const pl = { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'CASH', baseRev: String(h0.Last_Modified_At), opId: 'op-r02-1' };
+  ok(api('SUBMIT_OR_UPDATE_RESERVATION', pl, e3), 'R02 save with rev');
+  const r2 = ok(api('SUBMIT_OR_UPDATE_RESERVATION', pl, e3), 'R02 replay same op');
+  assert.ok(r2.duplicate, 'R02 replay is idempotent');
+  fail(api('SUBMIT_OR_UPDATE_RESERVATION', Object.assign({}, pl, { opId: 'op-r02-2', baseRev: '2000-01-01T00:00:00Z', items: [] }), e3), 'R02 stale rev rejected', /جهاز تاني/);
+  assert.ok(rows(S.RES_ITEMS).some(i => i.Emp_ID === '1003' && i.Phase_ID === 'PH-01' && Number(i.Requested_Qty) > 0), 'R02 stale replay did not wipe the cart');
+}
 assert.strictEqual(ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, e3), 'portal pop').books.find(b => b.Book_ID === 'BK-101').Pop, 3); passed++;
 // القواعد
 fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 4 }], paymentMethod: 'CASH' }, e3), 'max per book', /أقصى عدد/);
@@ -144,7 +153,14 @@ assert.strictEqual(p1.receiptNo, 'RCP-2027-00001');
 fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv2.Emp_Inv_ID, amount: 10, paymentMethod: 'INSTAPAY', transactionRef: 'IP998877' }, fin), 'dup ref', /مسجَّل/);
 const d1 = ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01', receivedBy: 'الموظف' }, store), 'deliver e1');
 assert.strictEqual(d1.receiptNo, 'DLV-2027-00001');
-ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv2.Emp_Inv_ID, amount: 222, paymentMethod: 'CASH' }, fin), 'pay e2 full');
+{ // R03: إعادة نفس التحصيل (بعد انقطاع الرد) تعيد نفس الإيصال ولا تسجّل دفعة ثانية
+  const n0 = rows(S.EMP_PAYMENTS).length;
+  const q1 = ok(api('RECORD_EMPLOYEE_PAYMENT', { idemKey: 'k-r03', empInvId: inv2.Emp_Inv_ID, amount: 222, paymentMethod: 'CASH' }, fin), 'pay e2 full');
+  const q2 = ok(api('RECORD_EMPLOYEE_PAYMENT', { idemKey: 'k-r03', empInvId: inv2.Emp_Inv_ID, amount: 222, paymentMethod: 'CASH' }, fin), 'R03 replay');
+  assert.ok(q2.duplicate && q2.receiptNo === q1.receiptNo, 'R03 same receipt');
+  assert.strictEqual(rows(S.EMP_PAYMENTS).length, n0 + 1, 'R03 only one payment row');
+  fail(api('RECORD_EMPLOYEE_PAYMENT', { idemKey: 'k-r03', empInvId: inv2.Emp_Inv_ID, amount: 100, paymentMethod: 'CASH' }, fin), 'R03 key reuse with other amount', /معرّف التحصيل/);
+}
 ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1002', phaseId: 'PH-01' }, store), 'deliver e2');
 
 // 8) مرتجع: e2 يرجع نسخة خلال المدة ⇒ فاتورته 111 ورصيد دائن 111

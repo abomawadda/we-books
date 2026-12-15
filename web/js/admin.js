@@ -3899,7 +3899,9 @@ on("collect", async id => {
   if (creditApplied > 0.004) fields.push({ name: "autoSettle", label: `تسوية الرصيد السابق (${fmt(creditApplied)} ج.م) تلقائياً مع هذا التحصيل`, type: "check", value: true });
   const v = await UI.form({ title: "تحصيل", sub: `${empName(e, i.Emp_ID)} · ${id}`, fields, ok: "تحصيل وطباعة الإيصال", icon: "hand-coins" });
   if (!v) return;
-  const r = await call("RECORD_EMPLOYEE_PAYMENT", { empInvId: id, amount: v.amount, paymentMethod: v.method, transactionRef: v.ref, autoSettleCredit: !!v.autoSettle }, { block: true });
+  // R03: معرّف ثابت لهذا التحصيل — لو الرد اتأخر وضغطت تاني ما يتسجّلش إيصال مكرر
+  const idemKey = "C-" + id + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  const r = await call("RECORD_EMPLOYEE_PAYMENT", { idemKey, empInvId: id, amount: v.amount, paymentMethod: v.method, transactionRef: v.ref, autoSettleCredit: !!v.autoSettle }, { block: true });
   toast(r.message, r.success ? "success" : "danger");
   if (r.success) { await Admin.load(); printReceipt(r.receiptNo); }
 });

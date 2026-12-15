@@ -161,7 +161,7 @@ function getDatabaseSchemaDefinition_() {
     { name: S.SUPPLIERS, color: "#0369a1", headers: ["Supplier_ID", "Supplier_Name", "Contact_Person", "Phone", "Volume_Discount_Pct", "Return_Policy_Days", "Payment_Terms", "Contract_Notes", "Is_Active"] },
     { name: S.BOOKS, color: "#1d4ed8", headers: ["Book_ID", "Book_Name", "Stage", "Grade", "Subject", "Publisher", "Supplier_ID", "Cover_Price", "Supplier_Discount_Pct", "Initial_Purchase_Price", "Volume_Discount_Share_Pct", "Standard_Net_Cost", "Emp_Discount_Pct", "Emp_Selling_Price", "Book_Status", "School_Types", "Book_Part", "Cover_URL", "Tracks"] },
     { name: S.PHASES, color: "#4338ca", headers: ["Phase_ID", "Phase_Name", "Start_DateTime", "End_DateTime", "Order_Send_Date", "Expected_Supply_Date", "Delivery_Start_Date", "Allowed_Grades", "Phase_Status", "Manual_Override", "Academic_Year", "Term"] },
-    { name: S.RES_HEADER, color: "#6d28d9", headers: ["Res_ID", "Phase_ID", "Emp_ID", "Created_At", "Last_Modified_At", "Payment_Method_Selected", "Down_Payment_Type", "Down_Payment_Input", "Calculated_Down_Payment", "Installment_Count", "Installment_Value", "Total_Cover_Value", "Total_Emp_Value", "Res_Status", "Invoice_Adjustment", "Adjustment_Reason", "Created_By", "Cancel_Request", "Feedback", "Payment_Channel"] },
+    { name: S.RES_HEADER, color: "#6d28d9", headers: ["Res_ID", "Phase_ID", "Emp_ID", "Created_At", "Last_Modified_At", "Payment_Method_Selected", "Down_Payment_Type", "Down_Payment_Input", "Calculated_Down_Payment", "Installment_Count", "Installment_Value", "Total_Cover_Value", "Total_Emp_Value", "Res_Status", "Invoice_Adjustment", "Adjustment_Reason", "Created_By", "Cancel_Request", "Feedback", "Payment_Channel", "Last_Op_ID"] },
     { name: S.RES_ITEMS, color: "#7e22ce", headers: ["Res_Item_ID", "Res_ID", "Phase_ID", "Emp_ID", "Book_ID", "Priority_Timestamp", "Requested_Qty", "Allocated_Qty", "Delivered_Qty", "Returned_Qty", "Net_Billable_Qty", "Unit_Cover_Price", "Unit_Emp_Price", "Total_Emp_Line_Amount", "Allocation_Status", "Unallocated_Reason", "Is_Manual_Exception", "Exception_By", "Exception_Reason", "Tranche_No", "Carried_From_Item_ID", "Beneficiary", "Waitlist_Choice", "Return_Request", "Delivered_At", "Academic_Year", "Term", "Track", "Price_ID"] },
     { name: S.RES_AUDIT, color: "#9333ea", headers: ["Log_ID", "Res_ID", "Emp_ID", "Book_ID", "Action_Type", "Old_Qty", "New_Qty", "Priority_Timestamp_Applied", "Action_Timestamp", "Rule_Applied"] },
     { name: S.PO_SNAPSHOT, color: "#b45309", headers: ["PO_ID", "Phase_ID", "Supplier_ID", "Book_ID", "Total_Requested_Qty", "Carryover_Stock_Qty", "Net_Order_To_Supplier_Qty", "Frozen_At", "Frozen_By", "Pending_From_Previous_Qty", "Received_Qty_To_Date", "Outstanding_Qty", "Line_Status"] },
@@ -171,7 +171,7 @@ function getDatabaseSchemaDefinition_() {
     { name: S.DELIVERY_RETURNS, color: "#16a34a", headers: ["Doc_ID", "Doc_Type", "Phase_ID", "Party_ID", "Trans_Date", "Book_ID", "Qty", "Unit_Price_Applied", "Total_Amount_Impact", "Return_Reason", "Handled_By", "Printed_Receipt_No", "Received_By", "Res_Item_ID"] },
     { name: S.EMP_INVOICES, color: "#0f766e", headers: ["Emp_Inv_ID", "Phase_ID", "Emp_ID", "Res_ID", "Issue_Date", "Total_Allocated_Amount", "Total_Delivered_Amount", "Total_Returns_Credit", "Net_Final_Invoice_Amount", "Down_Payment_Required", "Installments_Count", "Total_Paid_Amount", "Remaining_Balance", "Payment_Plan_Type", "Invoice_Status", "Total_Cover_Amount", "Total_Savings", "Plan_Base_Date", "Credit_Balance"] },
     { name: S.INSTALLMENTS, color: "#0d9488", headers: ["Inst_ID", "Emp_Inv_ID", "Emp_ID", "Installment_No", "Due_Date", "Scheduled_Amount", "Paid_Amount", "Remaining_Inst_Amount", "Status", "Admin_Custom_Notes"] },
-    { name: S.EMP_PAYMENTS, color: "#059669", headers: ["Payment_ID", "Receipt_No", "Emp_ID", "Emp_Inv_ID", "Payment_Date", "Amount", "Payment_Method", "Transaction_Ref", "Collected_By", "Is_Voided", "Void_Reason", "Voided_By", "Payment_Type"] },
+    { name: S.EMP_PAYMENTS, color: "#059669", headers: ["Payment_ID", "Receipt_No", "Emp_ID", "Emp_Inv_ID", "Payment_Date", "Amount", "Payment_Method", "Transaction_Ref", "Collected_By", "Is_Voided", "Void_Reason", "Voided_By", "Payment_Type", "Idem_Key"] },
     { name: S.SUP_LEDGER, color: "#be123c", headers: ["Sup_Trans_ID", "Supplier_ID", "Phase_ID", "Trans_Date", "Trans_Type", "Reference_ID", "Debit_Amount", "Credit_Amount", "Payment_Channel", "Document_Ref", "Recorded_By", "Notes"] },
     { name: S.EXPENSES, color: "#9f1239", headers: ["Expense_ID", "Expense_Date", "Phase_ID", "Expense_Category", "Amount", "Beneficiary_Name", "Allocation_Method", "Receipt_Doc_No", "Recorded_By", "Notes"] },
     { name: S.AUDIT_TRAIL, color: "#475569", headers: ["Audit_ID", "Timestamp", "User_ID", "User_Role", "Module_Name", "Action_Performed", "Record_Primary_Key", "Before_State_JSON", "After_State_JSON"] },
@@ -1586,6 +1586,19 @@ const OperationsEngine = {
       const allItems = DB_Engine.getAllRecords(S.RES_ITEMS);
       const existingHeader = allHeaders.find(h => Util.str(h.Emp_ID) === empId && Util.str(h.Phase_ID) === phaseId);
       const resId = existingHeader ? existingHeader.Res_ID : ("RES-" + phaseId + "-" + empId);
+      // R02: منع الكتابة فوق نسخة أحدث. baseRev = Last_Modified_At الذي بنى عليه الجهاز سلته، opId = معرّف ثابت لمحاولة الحفظ.
+      // (العملاء القدامى والإدارة لا يرسلون baseRev فيُطبَّق السلوك السابق)
+      const opId = Util.str(payload.opId).slice(0, 80);
+      if (opId && existingHeader && Util.str(existingHeader.Last_Op_ID) === opId) {
+        return { success: true, duplicate: true, resId: resId, warnings: [], message: "حجزك محفوظ بالفعل (نفس العملية وصلت مرتين ولم تُسجَّل مرة ثانية)." };
+      }
+      if (payload.baseRev !== undefined && payload.baseRev !== null) {
+        const curRev = existingHeader ? Util.str(existingHeader.Last_Modified_At) : "";
+        if (Util.str(payload.baseRev) !== curRev) {
+          const e = new Error("حجزك اتعدّل من جهاز تاني أو من الإدارة بعد ما فتحت الصفحة — حدّث الصفحة وراجع سلتك قبل الحفظ، علشان ما يضيعش أي تعديل.");
+          e.conflict = true; throw e;
+        }
+      }
       const mine = allItems.filter(i => Util.str(i.Res_ID) === resId);
       const others = allItems.filter(i => Util.str(i.Res_ID) !== resId);
 
@@ -1714,6 +1727,7 @@ const OperationsEngine = {
         Installment_Count: instCount, Installment_Value: method === "INSTALLMENT" ? plan.averageInstallmentValue : 0,
         Total_Cover_Value: FinancialEngine.roundCurrency(totalCover), Total_Emp_Value: totalEmp,
         Res_Status: result.length > 0 ? "Active" : "Cancelled",
+        Last_Op_ID: opId || "",
         Created_By: existingHeader ? (existingHeader.Created_By || "") : (isEmpPortal ? "" : Util.actor(session))
       };
 
@@ -1728,7 +1742,7 @@ const OperationsEngine = {
       DB_Engine.logAudit(session.userId || empId, session.role, "Reservations", isEmpPortal ? "SAVE_RESERVATION" : "SAVE_RESERVATION_ON_BEHALF", resId, existingHeader, headerObj);
 
       return {
-        success: true,
+        success: true, resId: resId,
         message: result.length ? (isEmpPortal ? "تم حفظ حجزك بنجاح وتوثيق وقت حجز كل كتاب." : "تم حفظ حجز الموظف (" + emp.Full_Name + ") وتوثيق وقت حجز كل كتاب.") : (isEmpPortal ? "تم إلغاء حجزك بالكامل." : "تم إلغاء حجز الموظف بالكامل."),
         warnings: warnings,
         reservationHeader: hidePx ? Object.assign({}, headerObj, { Total_Cover_Value: 0, Total_Emp_Value: 0, Calculated_Down_Payment: 0, Installment_Value: 0, Price_Hidden: true }) : headerObj,
@@ -4562,6 +4576,17 @@ const OperationsEngine = {
       const amount = FinancialEngine.roundCurrency(payload.amount);
       const method = Util.str(payload.paymentMethod) || "CASH";
       const ref = Util.str(payload.transactionRef);
+      // R03: معرّف ثابت لعملية التحصيل — إعادة الطلب نفسه (بعد انقطاع الرد) تعيد الإيصال الأول ولا تسجّل دفعة ثانية
+      const idem = Util.str(payload.idemKey).slice(0, 80);
+      if (idem) {
+        const prev = DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(p => Util.str(p.Idem_Key) === idem);
+        if (prev) {
+          Util.require(Util.str(prev.Emp_Inv_ID) === invId && Math.abs(Util.num(prev.Amount) - amount) < 0.005 && prev.Payment_Method === method,
+            "معرّف التحصيل مستخدم في دفعة أخرى بمبلغ أو فاتورة مختلفة — افتح نافذة تحصيل جديدة.");
+          return { success: true, duplicate: true, receiptNo: prev.Receipt_No, payment: prev, settledCredit: 0,
+            message: "التحصيل مسجّل بالفعل بإيصال رقم " + prev.Receipt_No + (Util.bool(prev.Is_Voided) ? " (ملغى)" : "") + " — لم تُسجَّل دفعة ثانية." };
+        }
+      }
       Util.require(amount > 0, "قيمة الدفعة يجب أن تكون أكبر من صفر.");
       Util.require(["CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "طريقة دفع غير معروفة.");
       const payToday = Util.today();
@@ -4584,7 +4609,7 @@ const OperationsEngine = {
       const rec = {
         Payment_ID: "PAY-" + new Date().getTime(), Receipt_No: receiptNo, Emp_ID: inv.Emp_ID, Emp_Inv_ID: invId, Payment_Date: Util.now(),
         Amount: amount, Payment_Method: method, Transaction_Ref: method === "CASH" ? "نقدي بالخزينة" : (ref || "-"),
-        Collected_By: Util.actor(session), Is_Voided: false, Void_Reason: "", Voided_By: "", Payment_Type: "PAYMENT"
+        Collected_By: Util.actor(session), Is_Voided: false, Void_Reason: "", Voided_By: "", Payment_Type: "PAYMENT", Idem_Key: idem
       };
       DB_Engine.insertRecordsBatch(S.EMP_PAYMENTS, [rec]);
       this.syncEmployeeInvoicesForPhase_(inv.Phase_ID);

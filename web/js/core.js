@@ -523,13 +523,16 @@ const Offline = {
   load(action, payload) { try { return JSON.parse(localStorage.getItem(Offline.ck(action, payload)) || "null"); } catch (_) { return null; } },
   prune() { try { Object.keys(localStorage).filter(k => k.startsWith("wb_c_")).forEach(k => localStorage.removeItem(k)); } catch (_) {} },
   box() { try { return JSON.parse(localStorage.getItem("wb_outbox") || "[]"); } catch (_) { return []; } },
-  setBox(b) { try { localStorage.setItem("wb_outbox", JSON.stringify(b)); } catch (_) {} Offline.bar(); },
+  setBox(b) { let ok = true; try { localStorage.setItem("wb_outbox", JSON.stringify(b)); } catch (_) { ok = false; } Offline.bar(); return ok; },
   push(action, payload) {
     const who = Offline.who(), key = action + "|" + ((payload || {}).phaseId || "");
     const b = Offline.box().filter(x => !(Offline.LAST_WINS.includes(action) && x.who === who && x.key === key));
-    b.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), who, key, action, payload: payload || {}, token: APP.token, at: Date.now() });
-    Offline.setBox(b);
+    const id = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    b.push({ id, who, key, action, payload: payload || {}, token: APP.token, at: Date.now() });
+    // R01: نتأكد فعلاً إن العملية اتكتبت على الجهاز قبل ما نقول للمستخدم «اتحفظ»
+    return Offline.setBox(b) && Offline.box().some(x => x.id === id);
   },
+  FAIL: "تعذّر الحفظ على جهازك (مساحة المتصفح ممتلئة أو التصفح الخاص) ولم يُرسل الحجز — جرّب تاني لما النت يرجع.",
   flushing: false,
   async flush() {
     if (Offline.flushing || !navigator.onLine || !APP.token) return;
@@ -559,12 +562,12 @@ const Offline = {
 const _callNet = call;
 call = async function (action, payload, opts) {
   const isGet = /^GET_/.test(action);
-  if (!navigator.onLine && Offline.QUEUE.includes(action) && APP.token) { Offline.push(action, payload); return { success: true, queued: true, message: "اتحفظ على جهازك 📴 وهيتبعت لوحده أول ما النت يرجع" }; }
+  if (!navigator.onLine && Offline.QUEUE.includes(action) && APP.token) { if (!Offline.push(action, payload)) return { success: false, message: Offline.FAIL }; return { success: true, queued: true, message: "اتحفظ على جهازك 📴 وهيتبعت لوحده أول ما النت يرجع" }; }
   const r = await _callNet(action, payload, opts);
   if (isGet && r && r.success && !r.notModified) Offline.save(action, payload, r);
   if (Offline.netFail(r)) {
     if (isGet) { const c = Offline.load(action, payload); if (c) { Offline.bar(); return Object.assign({}, c.r, { offline: true, cachedAt: c.at }); } }
-    if (Offline.QUEUE.includes(action) && APP.token) { Offline.push(action, payload); return { success: true, queued: true, busy: /ضغط/.test(r.message || ""), message: /ضغط/.test(r.message || "") ? "المنصة عليها زحمة — حجزك اتحفظ على جهازك وهيتبعت لوحده خلال دقايق ⏳ (وقت حجزك بيتحسب لحظة وصوله)" : "النت فاصل — اتحفظ على جهازك وهيتبعت لوحده أول ما يرجع 📴" }; }
+    if (Offline.QUEUE.includes(action) && APP.token) { if (!Offline.push(action, payload)) return { success: false, message: Offline.FAIL }; return { success: true, queued: true, busy: /ضغط/.test(r.message || ""), message: /ضغط/.test(r.message || "") ? "المنصة عليها زحمة — حجزك اتحفظ على جهازك وهيتبعت لوحده خلال دقايق ⏳ (وقت حجزك بيتحسب لحظة وصوله)" : "النت فاصل — اتحفظ على جهازك وهيتبعت لوحده أول ما يرجع 📴" }; }
     if (!isGet && !/^LOGIN_/.test(action)) r.message = "مفيش إنترنت — العملية دي لازم تتم والنت شغال (مش بتتأجل حفاظاً على الحسابات).";
   }
   return r;
