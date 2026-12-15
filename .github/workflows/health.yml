@@ -31,10 +31,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BODY=$(cat health.json 2>/dev/null || echo "لا توجد استجابة من ?health")
-          gh issue create --title "⚠️ تنبيه صحة المنظومة — فشل فحص $(date -u +%Y-%m-%d)" --body "فشل فحص الصحة اليومي للمنظومة:
-
-\`\`\`json
-${BODY}
-\`\`\`
-
-الرابط: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" --label "bug" || true
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          printf 'فشل فحص الصحة اليومي للمنظومة:\n\n```json\n%s\n```\n\nالرابط: %s\n' "$BODY" "$RUN_URL" > body.md
+          gh issue create --title "⚠️ تنبيه صحة المنظومة — فشل فحص $(date -u +%Y-%m-%d)" --body-file body.md --label "bug" || true
