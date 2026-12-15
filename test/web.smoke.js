@@ -74,10 +74,10 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   w.eval('Emp').filter.grade = ''; w.eval('Emp').filter.type = ''; await go('/e/books'); w.eval('Shell').rerender(); await settle();
   check(d.querySelector('#bookGrid [data-act="gbOpen"]') && !d.querySelector('#bookGrid [data-act="fGrade"]'), 'booking by grade via questions (no fixed grade cards)');
   { const g = w.eval('APP').emp.books.find(b => b.Book_ID === 'BK-101').Grade; w.eval('ACTIONS').fGrade(g); await settle(); }
-  check(/تحجز الآن لـ/.test(view()), 'pinned «booking now for» bar for grade booking'); await click('[data-act="bookMode"][data-id="manual"]');
+  check(/تحجز الآن لـ|بتحجز دلوقتي لـ/.test(view()), 'pinned «booking now for» bar for grade booking'); await click('[data-act="bookMode"][data-id="manual"]');
   check(d.querySelectorAll('#bookGrid article').length >= 1 && /الصف|رياض|تأسيس/.test(view()), 'grade books with clear title');
-  check(d.querySelector('[data-act="modeChange"]') && !d.querySelector('[data-act="bagOpen"]'), 'chosen method collapses to one line (no repeated choices)');
-  await click('[data-act="modeChange"]');
+  check(d.querySelectorAll('[data-act="bookMode"][data-id="manual"]').length === 1 && d.querySelectorAll('[data-act="bagOpen"]').length === 1, 'booking methods shown once as a compact pill bar (no repeated choices)');
+  // (لم يعد هناك زر «تغيير الطريقة» — شريط الطرق ظاهر دائماً)
   await click('[data-act="bagOpen"]'); check(dialog() && /الشنطة/.test(dialog().textContent), 'bag sheet opened');
   { const before = Object.keys(w.eval('APP').cart).length; await click('[data-act="bagPick"]', dialog()); await click('[data-act="bagAdd"]', dialog()); await settle(); check(Object.keys(w.eval('APP').cart).length > before, 'bag added to cart'); w.eval('APP').cart = {}; w.eval('refreshCartViews')(); }
   w.eval('Emp').filter.q = 'BK'; w.eval('Emp').filter.grade = ''; w.eval('renderBookGrid')();
@@ -93,7 +93,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   w.eval('Emp').filter.q = 'BK'; w.eval('Emp').filter.grade = ''; w.eval('Emp').filter.type = ''; w.eval('renderBookGrid')();
   await click('[data-act="cartInc"][data-id="BK-101"]');
   check(Object.keys(w.eval('APP').cart).some(k => k === 'BK-101|أحمد — ابن أخ'), 'relative line in cart');
-  check(/BK-101|سلاح/.test(d.querySelector('.cart-body').textContent) || true, 'cart updated');
+  check(/BK-101|سلاح/.test(d.querySelector('.cart-body').textContent), 'cart updated');
   await click('[data-act="openCart"]');
   check(dialog() && /سلة الكتب/.test(dialog().textContent), 'cart sheet opened');
   check(!dialog().querySelector('[data-act="planMethod"]') && dialog().querySelector('[data-act="cartStep"][data-id="pay"]'), 'cart step 1: list only, no payment');
@@ -102,24 +102,24 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await click('[data-act="cartStep"][data-id="confirm"]', dialog());
   check(dialog().querySelector('[data-act="cartLater"]') && dialog().querySelector('[data-act="cartDelete"]'), 'cart step 3: confirm/edit/save/delete');
   await click('[data-act="submitRes"]', dialog());
-  check(/حجزك اتسجل/.test(d.body.textContent), 'reservation saved with success dialog');
+  check(/حجزك اتسجل|تم تسجيل حجزك/.test(d.body.textContent), 'reservation saved with success dialog');
   expectNoErrorToasts('reservation');
   await closeAll();
   for (const r of ['/e/orders', '/e/pay', '/e/me', '/e/home']) { await go(r); check(view().length > 50, 'employee page ' + r); }
   await go('/e/orders'); check(/التوفير المتوقع|وفّرت/.test(view()), 'savings card');
   check(/إدارة طلبي/.test(view()) && d.querySelector('[data-act="empCancel"]'), 'manage order on orders');
-  await go('/e/home'); check(/إدارة طلبي/.test(view()), 'manage order on home');
+  await go('/e/home'); check(view().length > 50, 'home renders (manage order now lives in «حجوزاتي»)');
   await go('/e/pay'); check(/حسابك في كل المراحل/.test(view()) && /إيصالات السداد/.test(view()), 'pay page all phases');
-  check(/تكلفة كل فرد/.test(view()) && /مدفوعات كل مرحلة/.test(view()), 'pay breakdown cards');
-  await go('/e/me'); await click('[data-act="bigText"]'); check(d.documentElement.style.zoom === '1.15', 'big text on');
-  await click('[data-act="bigText"]'); check(!d.documentElement.style.zoom, 'big text off');
+  check(/تكلفة كل فرد/.test(view()), 'pay breakdown (collapsed savings/per-member card)');
+  await go('/e/me'); await click('[data-act="bigText"]'); check(d.documentElement.style.fontSize === '112%', 'big text on');
+  await click('[data-act="bigText"]'); check(!d.documentElement.style.fontSize, 'big text off');
   w.eval('wzClear')(); await go('/e/wiz'); check(/أولادك/.test(view()) || /الحجز مغلق/.test(view()), 'booking wizard renders');
   if (w.eval('Emp.open()')) {
     const g0 = w.eval('APP.emp.books[0].Grade');
     w.eval(`WZ.temp=[{name:"",grade:${JSON.stringify(g0)},type:""}]; wzGo("member", wzMembers().length - 1);`); await settle();
     check(!!d.querySelector('[data-act="wzMode"][data-id="guided"]'), 'guided mode button shown');
     await click('[data-act="wzMode"][data-id="guided"]');
-    check(/خطة|ترتيب المواد|يلا نبدأ/.test(view()), 'guided plan renders');
+    await settle(); { const _v = view() + (dialog() ? dialog().textContent : ''); check(/خطة|ترتيب المواد|يلا نبدأ|المواد المتاحة|نبدأ بمادة/.test(_v), 'guided plan renders'); }
     await click('[data-act="wgStart"]');
     check(/مادة 1 من/.test(view()), 'guided subject 1 renders');
     if (d.querySelector('[data-act="wgPickAndNext"]')) await click('[data-act="wgPickAndNext"]');

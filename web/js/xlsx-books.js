@@ -263,7 +263,8 @@
   /** بناء بايتات ملف .xlsx حقيقي لكتالوج الكتب */
   function buildBooksXlsxBytes(books, opts) {
     opts = opts || {};
-    const empDiscPct = Number(opts.empDiscountPct || 18);
+    const _u = Number(opts.empDiscountPct);
+    const empDiscPct = opts.empDiscountPct !== undefined && opts.empDiscountPct !== null && opts.empDiscountPct !== "" && Number.isFinite(_u) ? _u : 18; // R04: صفر قيمة صحيحة
     const phaseName = opts.phaseName || "";
     const today = new Date().toISOString().slice(0, 10);
     const total = books.length;
@@ -300,7 +301,11 @@
       const ruleDisc = pubRuleDisc(b.Publisher);
       const discVal = Number(b.Supplier_Discount_Pct) > 0 ? Number(b.Supplier_Discount_Pct) : ruleDisc;
       const costCached = cover ? Math.round(cover * (1 - discVal / 100) * 100) / 100 : "";
-      const empCached = cover ? Math.ceil(cover * (1 - empDiscPct / 100)) : "";
+      // R04: خصم الموظف للكتاب نفسه إن وُجد (حتى لو صفر)، والسعر المحفوظ المعتمد أولى من الحساب
+      const bDisc = b.Emp_Discount_Pct !== undefined && b.Emp_Discount_Pct !== null && b.Emp_Discount_Pct !== "" && Number.isFinite(Number(b.Emp_Discount_Pct)) ? Number(b.Emp_Discount_Pct) : empDiscPct;
+      const storedEmp = Number(b.Emp_Selling_Price) > 0 ? Number(b.Emp_Selling_Price) : 0;
+      const storedDisc = Number(b.Supplier_Discount_Pct) > 0;
+      const empCached = storedEmp || (cover ? Math.ceil(cover * (1 - bDisc / 100)) : "");
       const mrgCached = cover ? Math.round((empCached - costCached) * 100) / 100 : "";
 
       const discFormula = `IF(OR(G${r}="الامتحان",G${r}="المعاصر",G${r}="الأضواء",G${r}="سلاح التلميذ",G${r}="بيت باي بيت"),18,20)`;
@@ -320,10 +325,10 @@
         cStr("I" + r, b.Book_Part || "", sCtr) +
         cStr("J" + r, statusLabel(st), sSt) +
         cNum("K" + r, cover, 11) +
-        cFormula("L" + r, discFormula, discVal, sPct, false) +
+        (storedDisc ? cNum("L" + r, discVal, sPct) : cFormula("L" + r, discFormula, discVal, sPct, false)) +
         cFormula("M" + r, costFormula, costCached, sCost, false) +
-        cNum("N" + r, empDiscPct, sPct) +
-        cFormula("O" + r, empFormula, empCached, 16, false) +
+        cNum("N" + r, bDisc, sPct) +
+        (storedEmp ? cNum("O" + r, storedEmp, 16) : cFormula("O" + r, empFormula, empCached, 16, false)) +
         cFormula("P" + r, mrgFormula, mrgCached, sMrg, false) +
         cStr("Q" + r, b.Supplier_ID || "", sCtr) +
         `</row>`);

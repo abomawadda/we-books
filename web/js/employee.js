@@ -1475,7 +1475,9 @@ on("submitRes", async () => {
   _submittingRes = true;
   let r;
   try {
-    r = await call("SUBMIT_OR_UPDATE_RESERVATION", { phaseId: APP.phaseId, items, paymentMethod: APP.plan.method, paymentChannel: payChannel(), downPaymentType: APP.plan.downType, downPaymentInput: n(APP.plan.down), installmentCount: APP.plan.count }, { block: true });
+    // R02: نرسل نسخة الحجز التي بُنيت عليها السلة + معرّف ثابت لهذه المحاولة (الإعادة التلقائية تستخدم نفس الحمولة)
+    const _h = (APP.emp.myReservations || []).find(x => x.Phase_ID === APP.phaseId) || null;
+    r = await call("SUBMIT_OR_UPDATE_RESERVATION", { baseRev: _h ? String(_h.Last_Modified_At || "") : "", opId: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), phaseId: APP.phaseId, items, paymentMethod: APP.plan.method, paymentChannel: payChannel(), downPaymentType: APP.plan.downType, downPaymentInput: n(APP.plan.down), installmentCount: APP.plan.count }, { block: true });
   } finally { _submittingRes = false; }
   if (!r.success) return toast(r.message, "danger");
   if (r.queued) { if (Emp._cartSheet) { Emp._cartSheet.close(); Emp._cartSheet = null; } return UI.open(`<div class="text-center py-4"><div class="text-4xl">${r.busy ? "⏳" : "📴"}</div><h3 class="text-xl font-bold mt-3">حجزك اتحفظ على موبايلك</h3><p class="text-sm text-slate-600 mt-1">${esc(r.message)} — هيوصلك تأكيد أول ما يتبعت. ما تمسحش التطبيق لحد ما يتبعت 🙏</p></div>`, { footer: `<button data-close class="btn btn-primary w-full">تمام</button>` }); }
