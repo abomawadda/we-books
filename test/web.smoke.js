@@ -139,7 +139,9 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
     emp.announcements = original;
   }
   await go('/e/pay'); check(/حسابك في كل المراحل/.test(view()) && /إيصالات السداد/.test(view()), 'pay page all phases');
-  check(/تكلفة كل فرد/.test(view()), 'pay breakdown (collapsed savings/per-member card)');
+  const breakdown = d.querySelector('section[aria-labelledby="payBreakdownTitle"]');
+  check(breakdown && !breakdown.closest('details') && /متوسط الفرد/.test(breakdown.textContent)
+    && !breakdown.querySelector('summary'), 'savings and individual costs always visible');
   await go('/e/me'); await click('[data-act="bigText"]'); check(d.documentElement.style.fontSize === '112%', 'big text on');
   await click('[data-act="bigText"]'); check(!d.documentElement.style.fontSize, 'big text off');
   w.eval('wzClear')(); await go('/e/wiz'); check(/أولادك/.test(view()) || /الحجز مغلق/.test(view()), 'booking wizard renders');
