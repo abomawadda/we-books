@@ -71,6 +71,8 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await click('[data-act="kdSave"]', dialog()); await settle(); await sleep(450); await settle();
   check(w.eval('APP').emp.employee.kids.length === 1 && w.eval('Emp').filter.grade === '4 ابتدائي', 'kids saved and opened');
   expectNoErrorToasts('save kids');
+  check(w.eval("APP.emp.books.find(b=>b.Book_ID==='BK-101').Grade") === '4 ابتدائي', 'legacy grade mapped to catalog label');
+  check(w.eval("typeOk({School_Types:''},'حكومي') && !typeOk({School_Types:'لغات'},'حكومي')"), 'unclassified books visible and incompatible schools excluded');
   w.eval('Emp').filter.grade = ''; w.eval('Emp').filter.type = ''; await go('/e/books'); w.eval('Shell').rerender(); await settle();
   check(d.querySelector('#bookGrid [data-act="gbOpen"]') && !d.querySelector('#bookGrid [data-act="fGrade"]'), 'booking by grade via questions (no fixed grade cards)');
   { const g = w.eval('APP').emp.books.find(b => b.Book_ID === 'BK-101').Grade; w.eval('ACTIONS').fGrade(g); await settle(); }
@@ -80,6 +82,21 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   // (لم يعد هناك زر «تغيير الطريقة» — شريط الطرق ظاهر دائماً)
   await click('[data-act="bagOpen"]'); check(dialog() && /الشنطة/.test(dialog().textContent), 'bag sheet opened');
   { const before = Object.keys(w.eval('APP').cart).length; await click('[data-act="bagPick"]', dialog()); await click('[data-act="bagAdd"]', dialog()); await settle(); check(Object.keys(w.eval('APP').cart).length > before, 'bag added to cart'); w.eval('APP').cart = {}; w.eval('refreshCartViews')(); }
+  {
+    const emp = w.eval('APP').emp, original = emp.books, filter = w.eval('Emp').filter;
+    const sample = original.find(b => b.Book_ID === 'BK-101');
+    emp.books = Array.from({ length: 125 }, (_, i) => ({ ...sample, Book_ID: 'EX-' + i, Book_Name: 'أَساسيات العلوم' }));
+    filter.q = 'العلوم اساسيات';
+    w.eval('renderBookGrid')();
+    const cards = () => d.querySelectorAll('#bookGrid article').length;
+    check(cards() === 24, 'Arabic search ignores word order and diacritics');
+    for (let i = 0; i < 5; i++) d.querySelector('#bookGrid > div:last-child > button').click();
+    check(cards() === 125 && !d.querySelector('#bookGrid > div:last-child > button'), 'all results reachable beyond 120');
+    filter.q = 'EX-١٢٤';
+    w.eval('renderBookGrid')();
+    check(cards() === 1, 'Arabic digits in book code');
+    emp.books = original;
+  }
   w.eval('Emp').filter.q = 'BK'; w.eval('Emp').filter.grade = ''; w.eval('renderBookGrid')();
   check(d.querySelectorAll('#bookGrid article').length >= 5, 'search shows books across grades');
   await click('[data-act="cartInc"][data-id="BK-101"]');
@@ -109,6 +126,18 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await go('/e/orders'); check(/التوفير المتوقع|وفّرت/.test(view()), 'savings card');
   check(/إدارة طلبي/.test(view()) && d.querySelector('[data-act="empCancel"]'), 'manage order on orders');
   await go('/e/home'); check(view().length > 50, 'home renders (manage order now lives in «حجوزاتي»)');
+  {
+    const emp = w.eval('APP').emp, original = emp.announcements;
+    const items = w.eval('Emp.activeItems()'), saved = items.map(i => [i.Allocated_Qty, i.Delivered_Qty]);
+    items.forEach(i => { i.Allocated_Qty = i.Delivered_Qty = i.Requested_Qty; });
+    emp.announcements = [{ title: 'تنبيه', tone: 'warning' }];
+    w.eval('Shell').rerender();
+    check(d.querySelector('details[data-ann-wrap][open]'), 'warnings expanded on home');
+    const ready = [...d.querySelectorAll('.kpi')].find(k => k.textContent.includes('جاهز للتسليم'));
+    check(ready && ready.querySelector('.kpi-val').textContent === String(w.eval('fmt(0)')), 'delivered books excluded from ready count');
+    items.forEach((item, i) => { [item.Allocated_Qty, item.Delivered_Qty] = saved[i]; });
+    emp.announcements = original;
+  }
   await go('/e/pay'); check(/حسابك في كل المراحل/.test(view()) && /إيصالات السداد/.test(view()), 'pay page all phases');
   check(/تكلفة كل فرد/.test(view()), 'pay breakdown (collapsed savings/per-member card)');
   await go('/e/me'); await click('[data-act="bigText"]'); check(d.documentElement.style.fontSize === '112%', 'big text on');
@@ -128,6 +157,10 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
     if (d.querySelector('[data-act="wgSkipSubj"]')) await click('[data-act="wgSkipSubj"]');
     if (d.querySelector('[data-act="wgSummary"]')) await click('[data-act="wgSummary"]');
     check(/جاهزة/.test(view()) && !!d.querySelector('[data-act="wzNext"]'), 'guided summary renders');
+    await click('[data-act="wzNext"]');
+    check(w.eval('WZ.step') === 'afterMember', 'multiple beneficiaries keep the family transition');
+    w.eval('WZ.sel=[]; WZ.i=0; wzFinishMember()');
+    check(w.eval('WZ.step') === 'review' && d.querySelector('[data-act="wzPay"]'), 'single beneficiary moves directly to review');
     w.eval('APP.cart={}; wzClear(); refreshCartViews();');
   }
   await click('[data-act="userMenu"]'); await click('[data-act="logout"]', dialog()); await settle();
@@ -143,8 +176,21 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   expectNoErrorToasts('change password');
   check(/لوحة القيادة/.test(d.getElementById('hdTitle').textContent), 'admin dashboard');
 
+  for (const [stage, first] of Object.entries({ Draft: 'books', Open: 'res', Closed: 'po', Ordered: 'receive', Receiving: 'alloc', Delivering: 'dday', Completed: 'reports' })) {
+    const tiles = d.createElement('div');
+    tiles.innerHTML = w.eval('dashQuickActions')(stage);
+    check(tiles.querySelector('a').getAttribute('href') === '#/a/' + first, 'dashboard priority ' + stage);
+  }
   const routes = ['dash', 'res', 'books', 'phases', 'suppliers', 'employees', 'settings', 'po', 'receive', 'alloc', 'delivery', 'collect', 'cash', 'supplier', 'expenses', 'reports', 'audit'];
   for (const r of routes) { await go('/a/' + r); check(view().length > 40 && !/تعذر عرض الصفحة/.test(view()), 'admin page ' + r); }
+
+  await go('/a/settings');
+  check(d.querySelectorAll('#settingGroups details').length >= 4 && !d.querySelector('#settingGroups details[open]'), 'settings grouped and collapsed');
+  w.eval('ACTIONS').settingsQuery('الخصم');
+  check(d.querySelector('#settingGroups details[open] [data-id="UNIFIED_EMP_DISCOUNT_PCT"]'), 'matching settings expanded');
+  w.eval('ACTIONS').settingsQuery('');
+  await go('/a/books');
+  check(d.querySelector('details:not([open]) [data-act="resetTermPrices"]'), 'term reset separate from daily controls');
 
   // الحجوزات: تعديل حجز موظف من الإدارة
   check(w.eval('APP').adm.resItems.some(i => i.Emp_ID === '1001' && i.Beneficiary === 'أحمد — ابن أخ'), 'relative reservation stored');
@@ -290,7 +336,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   w.eval('ACTIONS.resEdit("1003")'); await settle(); w.eval('Ed.s.lines["BK-302|"] = (Ed.s.lines["BK-302|"] || 0) + 1');
   await click('[data-act="edSave"]', dialog()); await settle(); expectNoErrorToasts('edit after freeze');
   await go('/a/po'); check(/تغيّرت الحجوزات بعد تجميد طلب التوريد/.test(view()), 'PO page shows drift after late edit');
-  await go('/a/dash'); check(/تغيّرت الحجوزات بعد طلب التوريد/.test(view()), 'dashboard alert for late edit');
+  await go('/a/dash'); check(/تغيّرت الحجوزات بعد طلب التوريد/.test(d.querySelector('[data-dashboard-alerts]').textContent), 'dashboard alert for late edit');
   check(w.eval('APP').adm.poSnapshots.length > 0, 'PO frozen');
   await go('/a/receive');
   check(d.getElementById('siVol') && d.getElementById('siVol').value === '3', 'receive defaults to 3% volume discount');
@@ -316,6 +362,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await go('/a/supplier'); await click('[data-act="paySup"]'); fill('amount', '100'); fill('docRef', 'TR-1'); await ok(); expectNoErrorToasts('supplier payment');
 
   await go('/a/dday'); check(d.querySelector('[data-act="ddScan"]') && d.getElementById('ddLive'), 'dday scan + live');
+  check(d.querySelector('#ddq').compareDocumentPosition(d.querySelector('#view .kpi')) & w.Node.DOCUMENT_POSITION_FOLLOWING, 'search before delivery metrics');
   await go('/a/slots'); await click('[data-act="slAuto"]'); await ok(); check(w.eval('SL').sc.slots.length === 3, 'slots auto');
   await click('[data-act="slSave"]'); await settle(); await settle(); expectNoErrorToasts('slots save');
   check(/slots/.test(w.eval('APP').adm.settingsMap.PICKUP_SCHEDULE || '') || (w.eval('APP').adm.settingsMap.PICKUP_SCHEDULE || '').length > 10, 'schedule saved');
