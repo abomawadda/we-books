@@ -410,7 +410,7 @@ Router.add("/e/pay", view => {
 });
 _wrap("/e/pay", view => { const b = backToOpenBar(); if (b) view.insertAdjacentHTML("afterbegin", b); });
 
-// ---------------------------------------------------------------- مدفوعاتي: تحليل التوفير وتكلفة كل فرد (مطوي لتقليل التكدس)
+// ---------------------------------------------------------------- مدفوعاتي: تحليل التوفير وتكلفة كل فرد
 function payBreakdownHTML() {
   const r = APP.emp, bm = Emp.bookMap();
   const items = (r.myReservationItems || []).filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward");
@@ -442,18 +442,17 @@ function payBreakdownHTML() {
     : tile("linear-gradient(135deg,#10b981,#047857)", 1, "التوفير المتوقع", "≈ " + fmt(Math.round(c.eSave)), `${pct(c.eSave, c.eCover)}% من الغلاف`);
   const valT = tile("linear-gradient(135deg,#fde08a,#f9b224)", 0, hasA && !hasE ? "قيمة الكتب" : hasA ? "قيمة الكتب (فعلي + متوقع)" : "قيمة الكتب المتوقعة", fmt(Math.round(tot)), `<span class="line-through num">${fmt(Math.round(totCov))}</span>`);
   const avgT = tile("linear-gradient(135deg,#6a3aa0,#3b1d63)", 1, "متوسط الفرد", fmt(Math.round(tot / (kidsN || 1))), `${kidsN} ${kidsN > 2 ? "أفراد" : kidsN === 2 ? "فردين" : "فرد"}`);
-  return `<details class="card overflow-hidden mt-4">
-    <summary class="px-4 py-3.5 cursor-pointer flex items-center justify-between gap-2 font-bold text-[14.5px] text-slate-800 select-none">
-      <span class="flex items-center gap-2">${ic("chart-column", "text-brand-600")} تحليل التوفير وتكلفة كل فرد</span>
-      <span class="text-xs font-semibold text-brand-700">عرض التفاصيل</span>
-    </summary>
+  return `<section class="card overflow-hidden mt-4" aria-labelledby="payBreakdownTitle">
+    <h2 id="payBreakdownTitle" class="px-4 py-3.5 flex items-center gap-2 font-bold text-[14.5px] text-slate-800">
+      ${ic("chart-column", "text-brand-600")} تحليل التوفير وتكلفة كل فرد
+    </h2>
     <div class="px-4 pb-4 pt-1 border-t border-slate-100">
       <div class="grid grid-cols-3 gap-2 sm:gap-3 ${hasE ? "mb-2" : "mb-4"}">${saveT}${avgT}${valT}</div>
       ${hasE ? `<div class="mb-4 rounded-2xl bg-amber-50 ring-1 ring-amber-100 text-amber-900 px-3.5 py-2.5 text-[12.5px] leading-relaxed flex gap-2">${ic("info", "mt-0.5 shrink-0")}<span>${hasA ? "فيه مرحلة لسه فاتورتها ما صدرتش — أرقامها تقديرية. " : "الأرقام دي تقديرية لحد ما الفاتورة تصدر عند التوزيع. "}${c.unpriced ? `<b>${booksWord(c.unpriced)}</b> لسه جاري تسعيرها ومش محسوبة.` : ""}</span></div>` : ""}
       ${payMethodsHTML()}
       ${UI.section(`${ic("users", "text-brand-600")} تكلفة كل فرد`, "قيمة كتب كل ابن أو قريب في كل المراحل", `${grpBtns(who)}<div class="grid gap-2 sm:grid-cols-2">${kidCards}</div>`)}
     </div>
-  </details>`;
+  </section>`;
 }
 _wrap("/e/pay", view => { const h = payBreakdownHTML(); if (h) view.insertAdjacentHTML("beforeend", h); });
 
