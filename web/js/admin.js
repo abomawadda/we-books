@@ -201,7 +201,7 @@ function overviewSections() {
     ${UI.section(`${ic("activity", "text-brand-600")} صحة المنظومة`, "المهام الليلية خلال آخر 26 ساعة", healthBox())}
   </div>`;
 }
-function dashQuickActions() {
+function dashQuickActions(status) {
   const acts = [
     ["/a/res", "notebook-pen", "bg-brand-50 text-brand-700", "الحجوزات", "متابعة وتعديل"],
     ["/a/dday", "scan-line", "bg-emerald-50 text-emerald-700", "يوم التسليم", "مسح وتسليم سريع"],
@@ -209,6 +209,18 @@ function dashQuickActions() {
     ["/a/books", "library-big", "bg-sky-50 text-sky-700", "الكتب والأسعار", "الدليل والتسعير"],
     ["/a/reports", "chart-column", "bg-violet-50 text-violet-700", "التقارير والتصفية", "تحليل وتصدير"]
   ];
+  const priority = {
+    Draft: "books", Scheduled: "books", Open: "res", Closed: "po", Ordered: "receive",
+    Receiving: "alloc", Delivering: "dday", Completed: "reports"
+  }[status];
+  const extra = {
+    po: ["clipboard-list", "طلب التوريد", "مراجعة الحصر"],
+    receive: ["truck", "استلام الكتب", "الفاتورة والجرد"],
+    alloc: ["boxes", "التوزيع", "حسب أولوية الحجز"]
+  }[priority];
+  if (extra) acts.unshift(["/a/" + priority, extra[0], "bg-brand-50 text-brand-700", extra[1], extra[2]]);
+  const index = acts.findIndex(a => a[0] === "/a/" + priority);
+  if (index > 0) acts.unshift(...acts.splice(index, 1));
   return `<div class="adm-quick-grid mt-4">${acts.map(a => `<a href="#${a[0]}" class="adm-quick-tile group">
     <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${a[2]}">${ic(a[1])}</span>
     <span class="min-w-0 flex-1"><span class="block font-bold text-[13px] text-slate-900 truncate">${a[3]}</span><span class="block text-[11px] text-slate-500 truncate">${a[4]}</span></span>
@@ -239,9 +251,9 @@ Router.add("/a/dash", view => {
   const notPaidDown = invs.filter(i => n(i.Total_Paid_Amount) < n(i.Down_Payment_Required)).length;
   const drift = poDrift(APP.phaseId);
   if (drift && (drift.rows.length || drift.changed.length)) alerts.unshift(["triangle-alert", "red", `تغيّرت الحجوزات بعد طلب التوريد`, `${fmt(drift.changed.length)} موظف عدّل${drift.more ? ` · زيادة ${fmt(drift.more)} نسخة تحتاج توريداً` : ""}${drift.less ? ` · نقص ${fmt(drift.less)}` : ""}`, "/a/po"]);
-  if (waiting) alerts.push(["hourglass", "amber", `${waiting} نسخة في قائمة الانتظار`, "أدخل فاتورة النواقص وشغّل التوزيع، أو رحّلهم للمرحلة التالية.", "/a/alloc"]);
+  if (waiting && ["Receiving", "Delivering", "Completed"].includes(st)) alerts.push(["hourglass", "amber", `${waiting} نسخة في قائمة الانتظار`, "أدخل فاتورة النواقص وشغّل التوزيع، أو رحّلهم للمرحلة التالية.", "/a/alloc"]);
   if (notPaidDown) alerts.push(["hand-coins", "amber", `${notPaidDown} موظف لم يسدد المقدم`, "لن يُسلَّم قبل سداد المقدم.", "/a/collect"]);
-  const openPO = d.poSnapshots.filter(p => p.Line_Status === "Open").reduce((s, p) => s + n(p.Outstanding_Qty), 0);
+  const openPO = d.poSnapshots.filter(p => p.Phase_ID === APP.phaseId && p.Line_Status === "Open").reduce((s, p) => s + n(p.Outstanding_Qty), 0);
   if (openPO) alerts.push(["truck", "blue", `المكتبة مدينة بـ ${openPO} نسخة`, "نواقص لم تُورَّد بعد من طلبات التوريد.", "/a/po"]);
   const refunds = d.empInvoices.filter(i => n(i.Credit_Balance) > 0).length;
   if (refunds) alerts.push(["undo-2", "blue", `${refunds} موظف لهم أرصدة مستحقة الرد`, "سجّل رد الرصيد من صفحة التحصيل.", "/a/collect"]);
@@ -293,8 +305,14 @@ Router.add("/a/dash", view => {
       <span class="mt-2 text-[10.5px] sm:text-xs font-semibold leading-tight ${i <= cur ? "text-white" : "text-brand-200/75"}">${s[1]}</span></a></li>`).join("")}</ol>
   </section>
 
-  ${dashQuickActions()}
-  ${todayStrip()}${typeof cancelReqBox === "function" ? cancelReqBox() : ""}${typeof retReqBox === "function" ? retReqBox() : ""}${readinessBox()}${pricingPriority()}
+  ${dashQuickActions(st)}
+  ${readinessBox()}
+  ${alerts.length ? `<div class="mt-4" data-dashboard-alerts>
+    ${UI.section(`${ic("triangle-alert", "text-amber-500")} يحتاج إجراء`, `${alerts.length ? fmt(alerts.length) + " تنبيهات نشطة" : "الوضع مستقر"}`, alerts.length ? `<ul class="grid gap-2 sm:grid-cols-2">${alerts.map(a => `<li><a href="#${a[4]}" class="flex items-start gap-3 rounded-2xl p-3 ring-1 ring-slate-100 hover:bg-slate-50 hover:ring-brand-200 transition">
+      <span class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${{ amber: "bg-amber-50 text-amber-600", red: "bg-rose-50 text-rose-600", blue: "bg-sky-50 text-sky-600" }[a[1]]}">${ic(a[0])}</span>
+      <span class="flex-1"><span class="block font-semibold text-[13.5px] text-slate-800">${esc(a[2])}</span><span class="block text-[12px] text-slate-500 mt-0.5">${esc(a[3])}</span></span>${ic("chevron-left", "text-slate-300 mt-2")}</a></li>`).join("")}</ul>` : `<div class="rounded-2xl bg-emerald-50 text-emerald-700 p-4 flex items-center gap-3 font-semibold text-sm">${ic("circle-check", "text-xl")} كل شيء على ما يرام</div>`)}
+  </div>` : ""}
+  ${todayStrip()}${typeof cancelReqBox === "function" ? cancelReqBox() : ""}${typeof retReqBox === "function" ? retReqBox() : ""}${pricingPriority()}
 
   <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-5">
     ${UI.kpi("الموظفون الحاجزون", fmt(people), { icon: "users", tone: "brand", href: "/a/res", foot: `من ${fmt(d.employees.length)} موظف مسجل` })}
@@ -307,14 +325,15 @@ Router.add("/a/dash", view => {
     ${UI.kpi("أقساط متأخرة", money(overdue), { icon: "triangle-alert", tone: overdue ? "red" : "green", href: "/a/collect", foot: "إجمالي كل المراحل" })}
   </div>
 
-  <div class="grid gap-4 sm:gap-5 lg:grid-cols-3 mt-4 sm:mt-5">
+  <details class="mt-4">
+    <summary class="cursor-pointer font-bold text-brand-800">موقف التحصيل والكتب الأكثر طلباً</summary>
+  <div class="grid gap-4 sm:gap-5 lg:grid-cols-2 mt-4 sm:mt-5">
     ${UI.section(`${ic("chart-pie", "text-brand-600")} موقف التحصيل`, "صافي فواتير المرحلة", billed ? UI.ring([{ label: "محصَّل", value: paid, color: "#059669" }, { label: "متبقٍ غير متأخر", value: Math.max(0, rem - overdue), color: "#c4b0e3" }, { label: "متأخر", value: Math.min(overdue, rem), color: "#e11d48" }], `<div class="text-xl font-bold num text-slate-900">${billed ? Math.round(paid / billed * 100) : 0}%</div><div class="text-[11px] text-slate-500">محصَّل</div>`) : UI.empty("receipt", "لم تصدر فواتير بعد", "تصدر بعد التوزيع."))}
-    ${UI.section(`${ic("triangle-alert", "text-amber-500")} يحتاج إجراء`, `${alerts.length ? fmt(alerts.length) + " تنبيهات نشطة" : "الوضع مستقر"}`, alerts.length ? `<ul class="space-y-2">${alerts.map(a => `<li><a href="#${a[4]}" class="flex items-start gap-3 rounded-2xl p-3 ring-1 ring-slate-100 hover:bg-slate-50 hover:ring-brand-200 transition">
-      <span class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${{ amber: "bg-amber-50 text-amber-600", red: "bg-rose-50 text-rose-600", blue: "bg-sky-50 text-sky-600" }[a[1]]}">${ic(a[0])}</span>
-      <span class="flex-1"><span class="block font-semibold text-[13.5px] text-slate-800">${esc(a[2])}</span><span class="block text-[12px] text-slate-500 mt-0.5">${esc(a[3])}</span></span>${ic("chevron-left", "text-slate-300 mt-2")}</a></li>`).join("")}</ul>` : `<div class="rounded-2xl bg-emerald-50 text-emerald-700 p-4 flex items-center gap-3 font-semibold text-sm">${ic("circle-check", "text-xl")} كل شيء على ما يرام</div>`)}
+
     ${UI.section(`${ic("trending-up", "text-brand-600")} الأكثر طلباً`, "بعدد النسخ المحجوزة", top.length ? UI.bars(top) : UI.empty("book-open", "لا حجوزات بعد"))}
   </div>
 
+  </details>
   <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
     <div class="adm-tabs" role="tablist" aria-label="أقسام لوحة القيادة">
       <button type="button" class="adm-tab" role="tab" aria-selected="${DASH_TAB === "analytics"}" data-act="dashTab" data-id="analytics">${ic("chart-column", "!w-4 !h-4")} التحليلات والتوزيع</button>
@@ -1116,8 +1135,6 @@ Router.add("/a/books", view => {
   view.innerHTML = UI.pageHead("الكتب والأسعار", `${d.books.length} كتاب · خصم الموظف ${fmt(d.settingsMap.UNIFIED_EMP_DISCOUNT_PCT)}%`,
     lockedBtn("SAVE_BOOK", `<button class="btn btn-primary btn-sm" data-act="bookForm">${ic("plus")} كتاب / سلسلة</button>`)
     + lockedBtn("BULK_PRICE_BOOKS", `<button class="btn btn-gold btn-sm" data-act="bulkPrice">${ic("badge-percent")} تسعير جماعي</button>`)
-    + pxToggleBtn(false)
-    + lockedBtn("RESET_TERM_PRICES", `<button class="btn btn-outline btn-sm text-rose-700" data-act="resetTermPrices">${ic("history")} تصفير أسعار تيرم</button>`)
     + lockedBtn("SAVE_BOOK", `<button class="btn btn-outline btn-sm" data-act="catalogMgr">${ic("book-open")} القوائم</button>`)
     + moreMenu)
     + `<div class="flex items-center gap-1.5 overflow-x-auto bg-white rounded-2xl p-1.5 ring-1 ring-slate-200/80 mb-3.5 shadow-xs">
@@ -1125,6 +1142,10 @@ Router.add("/a/books", view => {
         ${tabBtn("pricing", "calendar", "قوائم الأسعار والتاريخ", plCount ? fmt(plCount) : "")}
         ${tabBtn("tracks", "graduation-cap", "المراحل والصفوف والشُّعب", trkCount ? fmt(trkCount) : "")}
       </div>`
+    + ((can("RESET_TERM_PRICES") || (APP.phaseId && can("SET_PHASE_PRICE_VISIBILITY"))) ? `<details class="card mb-3">
+      <summary class="p-3 cursor-pointer font-bold text-sm text-rose-700">${ic("triangle-alert","inline")} إدارة ظهور الأسعار والتصفير</summary>
+      <div class="px-4 pb-4 flex flex-wrap gap-2">${pxToggleBtn(false)
+    + lockedBtn("RESET_TERM_PRICES", `<button class="btn btn-outline btn-sm text-rose-700" data-act="resetTermPrices">${ic("history")} تصفير أسعار تيرم</button>`)}</div></details>` : "")
     + bodyHtml;
 });
 on("bkTab", t => { BK_UI.tab = t || "catalog"; Router.render(); });
@@ -3075,32 +3096,63 @@ on("reserveFor", () => ACTIONS.resNew());
 
 // ============================================================ الإعدادات
 const CATALOG_SETTING_TABS = { BOOK_PUBLISHERS: "publishers", BOOK_SUBJECTS: "subjects", BOOK_PARTS: "parts", BOOK_GRADES: "grades" };
+function settingGroup(key) {
+  if (CATALOG_SETTING_TABS[key] || /^(BOOK_|GRADE_)/.test(key)) return "الكتالوج والصفوف";
+  if (/DELIVERY|PICKUP|RETURN/.test(key)) return "الاستلام والمرتجعات";
+  if (/INSTALLMENT|PAYMENT|CREDIT_LIMIT|DISCOUNT|ROUNDING|DEFICIT|^CASH_|^PAY_/.test(key)) return "التسعير والسداد";
+  if (/RELATIVE|MAX_QTY|BOOKING/.test(key)) return "قواعد الحجز";
+  if (/CONTACT|TITLE|ORG_NAME|PLATFORM|CREDIT_LINE/.test(key)) return "بيانات المبادرة والتواصل";
+  return "إعدادات أخرى";
+}
+function settingRow(s, d) {
+  const catTab = CATALOG_SETTING_TABS[s.Setting_Key];
+  const cleanDesc = String(s.Description || s.Setting_Key).replace(/\s*\(مفصولة بفاصلة\)/g, "");
+  if (catTab) {
+    const items = s.Setting_Key === "BOOK_GRADES"
+      ? ((d.catalog || {}).grades || []).map(g => g.label)
+      : String(s.Setting_Value || "").split(/[,،]/).map(x => x.trim()).filter(Boolean);
+    return `<div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3.5">
+      <div class="flex-1 min-w-[12rem]"><div class="font-semibold text-slate-800 text-[14px]">${esc(cleanDesc)}</div></div>
+      <div class="flex flex-wrap items-center gap-1 max-w-xl">${items.slice(0, 8).map(it => `<span class="pill pill-gray !text-xs">${esc(it)}</span>`).join("")}${items.length > 8 ? `<span class="pill pill-brand !text-xs num">+${items.length - 8} أخرى</span>` : ""}</div>
+      ${(can("SAVE_SETTING") || can("SAVE_BOOK")) ? `<button class="btn btn-outline btn-xs" data-act="catalogMgr" data-id="${catTab}">${ic("sliders-horizontal")} إدارة القائمة (${items.length})</button>` : ""}</div>`;
+  }
+  return `<div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3.5">
+    <div class="flex-1 min-w-[12rem]"><div class="font-semibold text-slate-800 text-[14px]">${esc(cleanDesc)}</div></div>
+    <div class="font-bold text-brand-800 num text-[15px] min-w-0 max-w-full [overflow-wrap:anywhere]">${esc(String(s.Setting_Value).replace(/،/g, "، "))}</div>
+    ${can("SAVE_SETTING") ? `<button class="act-ic act-ic-edit" data-act="editSetting" data-id="${esc(s.Setting_Key)}" title="تعديل الإعداد" aria-label="تعديل الإعداد">${ic("pencil")}</button>` : ""}</div>`;
+}
+function settingsList(d) {
+  const groups = new Map();
+  const words = normArSearch(Q.settingsQuery || "").split(/\s+/).filter(Boolean);
+  for (const s of d.settings) {
+    if (s.Setting_Key === "ROLE_PERMISSIONS") continue;
+    const group = settingGroup(s.Setting_Key);
+    const text = normArSearch([group, s.Description, s.Setting_Key, s.Setting_Value].join(" "));
+    if (!words.every(w => text.includes(w))) continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(s);
+  }
+  return [...groups].map(([group, rows]) => `<details class="card mb-3 overflow-hidden" ${words.length ? "open" : ""}>
+    <summary class="cursor-pointer font-bold text-brand-800 p-4">${group} <span class="pill pill-gray">${rows.length}</span></summary>
+    <div class="divide-y divide-slate-100">${rows.map(s => settingRow(s, d)).join("")}</div></details>`).join("")
+    || '<p role="status" class="text-sm p-4">لا توجد إعدادات مطابقة. جرّب كلمة أخرى.</p>';
+}
+on("settingsQuery", v => {
+  Q.settingsQuery = v;
+  const list = $("#settingGroups");
+  if (list) list.innerHTML = settingsList(A());
+});
 Router.add("/a/settings", view => {
   const d = A();
   view.innerHTML = UI.pageHead("الإعدادات", APP.user.role === "Admin" ? "قواعد المبادرة العامة" : "للاطلاع فقط — التعديل للمدير",
     can("SAVE_BOOK") ? `<button class="btn btn-outline btn-sm" data-act="catalogMgr">${ic("sliders-horizontal")} إدارة قوائم الكتالوج</button>` : "")
-    + `<section class="card divide-y divide-slate-100">${d.settings.filter(s => s.Setting_Key !== "ROLE_PERMISSIONS").map(s => {
-      const catTab = CATALOG_SETTING_TABS[s.Setting_Key];
-      const cleanDesc = String(s.Description || s.Setting_Key).replace(/\s*\(مفصولة بفاصلة\)/g, "");
-      if (catTab) {
-        const items = s.Setting_Key === "BOOK_GRADES"
-          ? ((d.catalog || {}).grades || []).map(g => g.label)
-          : String(s.Setting_Value || "").split(/[,،]/).map(x => x.trim()).filter(Boolean);
-        return `<div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3.5">
-          <div class="flex-1 min-w-[12rem]"><div class="font-semibold text-slate-800 text-[14px]">${esc(cleanDesc)}</div><code class="text-[11px] text-slate-400" dir="ltr">${esc(s.Setting_Key)}</code></div>
-          <div class="flex flex-wrap items-center gap-1 max-w-xl">${items.slice(0, 8).map(it => `<span class="pill pill-gray !text-xs">${esc(it)}</span>`).join("")}${items.length > 8 ? `<span class="pill pill-brand !text-xs num">+${items.length - 8} أخرى</span>` : ""}</div>
-          ${(can("SAVE_SETTING") || can("SAVE_BOOK")) ? `<button class="btn btn-outline btn-xs" data-act="catalogMgr" data-id="${catTab}">${ic("sliders-horizontal")} إدارة القائمة (${items.length})</button>` : ""}</div>`;
-      }
-      return `<div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3.5">
-        <div class="flex-1 min-w-[12rem]"><div class="font-semibold text-slate-800 text-[14px]">${esc(cleanDesc)}</div><code class="text-[11px] text-slate-400" dir="ltr">${esc(s.Setting_Key)}</code></div>
-        <div class="font-bold text-brand-800 num text-[15px] min-w-0 max-w-full [overflow-wrap:anywhere]">${esc(String(s.Setting_Value).replace(/،/g, "، "))}</div>
-        ${can("SAVE_SETTING") ? `<button class="act-ic act-ic-edit" data-act="editSetting" data-id="${esc(s.Setting_Key)}" title="تعديل الإعداد" aria-label="تعديل الإعداد">${ic("pencil")}</button>` : ""}</div>`;
-    }).join("")}</section>`
+    + `<div class="mb-4">${searchBox("settingsQuery", Q.settingsQuery, "ابحث في قواعد المبادرة بالاسم أو القيمة")}</div>
+       <div id="settingGroups">${settingsList(d)}</div>`
     + permsSection()
-    + (APP.user.role === "Admin" && APP.user.userId === "USR-01" ? `<section class="card card-pad mt-6 border border-rose-200 bg-rose-50/40">
+    + (APP.user.role === "Admin" && APP.user.userId === "USR-01" ? `<details class="card card-pad mt-6 border border-rose-200 bg-rose-50/40"><summary class="cursor-pointer font-bold text-rose-700">إجراءات حساسة</summary>
       <h3 class="font-bold text-rose-700 flex items-center gap-2">${ic("triangle-alert")} منطقة الخطر · تصفير بيانات التشغيل</h3>
       <p class="text-[13px] text-slate-600 mt-1.5 leading-relaxed">يحذف نهائيًا: المراحل، الحجوزات، التوريدات، فواتير المكتبة والموظفين، الأقساط، الإيصالات والمدفوعات، المخزون، المصروفات، سجل التدقيق وإغلاقات الخزينة، ويُصفّر الترقيم. <b>يبقى:</b> الموظفون والكتب والأسعار والمكتبات والإعدادات والحسابات.</p>
-      <button class="btn btn-danger btn-sm mt-3" data-act="resetOps">${ic("trash-2")} تصفير بيانات التشغيل</button></section>` : "");
+      <button class="btn btn-danger btn-sm mt-3" data-act="resetOps">${ic("trash-2")} تصفير بيانات التشغيل</button></details>` : "");
 });
 on("resetOps", async () => {
   if (!await UI.confirm({ title: "تصفير بيانات التشغيل", message: "سيتم حذف كل المراحل والحجوزات والتوريدات والفواتير والمدفوعات وسجل التدقيق نهائيًا، وتصفير الترقيم. الموظفون والكتب والأسعار والمكتبات لن تُمس.\n\nمتأكد؟ (الخطوة التالية للتأكيد النهائي)", ok: "متابعة", tone: "danger", icon: "triangle-alert" })) return;
@@ -3125,7 +3177,7 @@ function permsSection() {
   const hasOtherRoles = (d.users || []).some(u => u.Role && u.Role !== "Admin" && isTrue(u.Is_Active !== "" ? u.Is_Active : true));
   if (!Q.perm) Q.perm = JSON.parse(JSON.stringify(acl));
   const P = Q.perm;
-  return `<details class="card mt-4 overflow-hidden" ${hasOtherRoles ? "open" : ""}>
+  return `<details class="card mt-4 overflow-hidden">
     <summary class="px-4 sm:px-5 py-3.5 cursor-pointer flex items-center justify-between gap-3 select-none list-none">
       <div><h2 class="card-title">${ic("shield-check", "text-brand-600")} صلاحيات الأدوار الأخرى</h2><p class="card-sub">${hasOtherRoles ? "حدّد ما يستطيع كل دور فعله — المدير له كل الصلاحيات دائماً." : "النظام يعمل حالياً بحساب المدير فقط (كل الصلاحيات مفعّلة للمدير). افتح فقط عند إضافة أدوار أخرى."}</p></div>
       <span class="text-xs font-semibold text-brand-700 shrink-0">${hasOtherRoles ? "عرض / طي" : "عرض المصفوفة"}</span>
@@ -3803,10 +3855,10 @@ Router.add("/a/dday", view => {
   const cashToday = d.empPayments.filter(p => !isTrue(p.Is_Voided) && day(p.Payment_Date) === today && String(p.Emp_Inv_ID || "").indexOf("-" + APP.phaseId + "-") > 0).reduce((s, p) => s + n(p.Amount), 0);
   const delToday = new Set(d.deliveryReturns.filter(x => x.Doc_Type === "EMP_DELIVERY" && x.Phase_ID === APP.phaseId && day(x.Trans_Date) === today).map(x => x.Party_ID)).size;
   view.innerHTML = UI.pageHead("يوم التسليم", "ابحث برقم الموظف ← حصّل ما عليه ← سلّم كتبه")
-    + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("استلموا كتبهم", `${fmt(done)} / ${fmt(emps.length)}`, { icon: "users", tone: "brand", pct: emps.length ? done / emps.length * 100 : 0 })}${UI.kpi("النسخ المسلّمة", `${fmt(deliv)} / ${fmt(alloc)}`, { icon: "package-check", tone: "green", pct: alloc ? deliv / alloc * 100 : 0 })}${UI.kpi("سُلِّموا اليوم", fmt(delToday), { icon: "calendar-check", tone: "amber" })}${UI.kpi("محصّل اليوم", money(cashToday), { icon: "banknote", tone: "green" })}</div>
-    <div class="max-w-2xl mx-auto grid gap-3">
+    + `<div class="max-w-2xl mx-auto grid gap-3">
       <div class="input-icon">${ic("search")}<input id="ddq" class="input !h-14 !text-lg" inputmode="search" placeholder="رقم الموظف أو اسمه" value="${esc(Q.ddq || "")}" data-input="ddq" autocomplete="off"></div>
-      <div id="ddRes">${Q.ddId ? ddCard(Q.ddId) : ddMatches()}</div></div><div class="h-5"></div>`;
+      <div id="ddRes">${Q.ddId ? ddCard(Q.ddId) : ddMatches()}</div></div><div class="h-5"></div>
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("استلموا كتبهم", `${fmt(done)} / ${fmt(emps.length)}`, { icon: "users", tone: "brand", pct: emps.length ? done / emps.length * 100 : 0 })}${UI.kpi("النسخ المسلّمة", `${fmt(deliv)} / ${fmt(alloc)}`, { icon: "package-check", tone: "green", pct: alloc ? deliv / alloc * 100 : 0 })}${UI.kpi("سُلِّموا اليوم", fmt(delToday), { icon: "calendar-check", tone: "amber" })}${UI.kpi("محصّل اليوم", money(cashToday), { icon: "banknote", tone: "green" })}</div>`;
   if (!Q.ddId) setTimeout(() => { const i = $("#ddq"); if (i && matchMedia("(min-width:768px)").matches) i.focus(); }, 50);
 });
 on("ddq", v => { Q.ddq = v; Q.ddId = ""; const { e } = maps(), t = v.trim(); if (e[t] && phaseItems().some(i => i.Emp_ID === t)) Q.ddId = t; const r = $("#ddRes"); if (r) r.innerHTML = Q.ddId ? ddCard(Q.ddId) : ddMatches(); });

@@ -422,7 +422,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     const c = store.get("cache");
     if (c && c.t === (s.user.userType === "ADMIN" ? "ADMIN" : "EMP")) {
       if (c.t === "ADMIN") { APP.adm = c.d; APP.phaseId = c.p || null; if (!APP.phaseId && c.d.phases.length) APP.phaseId = c.d.phases[c.d.phases.length - 1].Phase_ID; }
-      else { APP.emp = c.d; if (c.d.activePhase) APP.phaseId = c.d.activePhase.Phase_ID; Emp.resetCart(); }
+      else { normalizePortalCatalog(c.d); APP.emp = c.d; if (c.d.activePhase) APP.phaseId = c.d.activePhase.Phase_ID; Emp.resetCart(); }
     }
     Router.render(); reloadData(); setTimeout(() => Notif.badge(), 300);
   }

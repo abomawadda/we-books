@@ -287,7 +287,7 @@ async function proxyStart(empId) {
   EmpProxy.saved = { user: APP.user, adm: APP.adm, phaseId: APP.phaseId, hash: location.hash };
   Object.assign(EmpProxy, { on: true, empId, name: emp.Full_Name || empId });
   APP.user = Object.assign({}, APP.user, { userType: "EMPLOYEE", empId, fullName: emp.Full_Name || empId, department: emp.Department || "", mobile: emp.Mobile || "", installmentAllowed: !!(r.employee && r.employee.installmentAllowed), _proxy: true });
-  APP.emp = r; APP.phasePicked = false; if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
+  normalizePortalCatalog(r); APP.emp = r; APP.phasePicked = false; if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
   Emp.dirty = false; Emp.resetCart();
   try { localStorage.removeItem("wb_wz_" + empId); } catch (_) {}
   proxyBar();
@@ -344,7 +344,14 @@ _wrapA("/a/dash", view => {
     <ul class="divide-y divide-slate-100">${cs.map(c => `<li class="flex items-center gap-3 px-4 py-2.5"><span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${c.ok ? "bg-emerald-50 text-emerald-600" : c.soft ? "bg-amber-50 text-amber-600" : "bg-rose-50 text-rose-600"}">${ic(c.ok ? "circle-check" : c.soft ? "clock" : "triangle-alert", "!w-4 !h-4")}</span><div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold ${c.ok ? "text-slate-500" : "text-slate-900"}">${esc(c.t)}</div>${c.tip && !c.ok ? `<div class="text-[11.5px] text-slate-500">${esc(c.tip)}</div>` : ""}</div>
       ${c.ok ? "" : c.act ? `<button class="btn btn-dark btn-xs" data-act="${c.act}">نفّذ</button>` : `<a class="btn btn-outline btn-xs" href="#${c.go}">كمّل ${ic("chevron-left")}</a>`}</li>`).join("")}</ul>
     <div class="flex flex-wrap gap-2 p-3 bg-slate-50/70 border-t border-slate-100"><button class="btn btn-success btn-sm" data-act="launchMsg">${ic("message-circle")} رسالة الإطلاق</button><a class="btn btn-primary btn-sm" href="#/a/live">${ic("activity")} غرفة المتابعة</a>${all ? `<button class="btn btn-ghost btn-sm" data-act="launchHide">إخفاء</button>` : ""}</div></section>`;
-  const h = view.firstElementChild; if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html);
+  const ph = APP.phaseId && phaseObj();
+  const early = !ph || ["Draft", "Scheduled"].includes(ph.Effective_Status || ph.Phase_Status);
+  if (early) {
+    const h = view.firstElementChild;
+    if (h) h.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("afterbegin", html);
+  } else {
+    view.insertAdjacentHTML("beforeend", `<details class="mt-4"><summary class="cursor-pointer font-bold text-brand-800">جاهزية الإطلاق (${done}/${cs.length})</summary>${html}</details>`);
+  }
 });
 on("launchHide", () => { try { localStorage.setItem("wb_launch_hide", "1"); } catch (_) {} Shell.rerender(); });
 on("lockReset", () => act("SAVE_SETTING", { key: "RESET_LOCKED", value: true }, { title: "قفل التصفير", message: "بعد القفل مش هينفع تصفير بيانات التشغيل إلا لو رجّعت الإعداد RESET_LOCKED لـ false من الإعدادات. تقفل دلوقتي؟", ok: "اقفل" }));
@@ -860,7 +867,7 @@ Router.add("/a/suppliers", view => {
 // لوحة القيادة على الموبايل: شريط تنقّل سريع بين أقسامها (الصفحة طويلة جداً على الموبايل)
 _wrapA("/a/dash", view => {
   if (innerWidth >= 1024) return;
-  const secs = [...view.querySelectorAll("section")].filter(s => !s.parentElement.closest("section")).map(s => { const h = s.querySelector("h2,h3,.card-title"); return h && h.textContent.trim() ? [s, h.textContent.trim().replace(/\s+/g, " ").slice(0, 28)] : null; }).filter(Boolean);
+  const secs = [...view.querySelectorAll("section")].filter(s => !s.parentElement.closest("section, details")).map(s => { const h = s.querySelector("h2,h3,.card-title"); return h && h.textContent.trim() ? [s, h.textContent.trim().replace(/\s+/g, " ").slice(0, 28)] : null; }).filter(Boolean);
   if (secs.length < 5) return;
   secs.forEach(([s], i) => { s.id = s.id || "dsec" + i; s.style.scrollMarginTop = "8.5rem"; });
   const nav = document.createElement("nav");

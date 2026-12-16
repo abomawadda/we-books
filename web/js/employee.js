@@ -18,6 +18,7 @@ const Emp = {
     const r = await call("GET_EMPLOYEE_PORTAL_DATA", { phaseId: APP.phasePicked ? APP.phaseId : "" });
     if (!r.success) { toast(r.message, "danger"); return; }
     const samePhase = APP.emp && r.activePhase && APP.phaseId === r.activePhase.Phase_ID;
+    normalizePortalCatalog(r);
     APP.emp = r; store.set("cache", { t: "EMP", d: r });
     if (r.brand) Brand.set(r.brand);
     if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
@@ -227,7 +228,7 @@ Router.add("/e/home", view => {
   const name = fullName3(u.fullName);
   if (!ph) { view.innerHTML = Art.empty("calendar", "لا يوجد حجز مفتوح حالياً", "تابع إشعارات الإدارة لمعرفة موعد الحجز الجديد 🔔", `<button data-act="contact" class="btn btn-soft btn-sm mt-4">${ic("headset")} تواصل مع المسؤول</button>`); return; }
   const items = Emp.activeItems(), inv = Emp.invoice(), inst = Emp.installments(), acc = empNetAccount();
-  const reqQty = sum(items, "Requested_Qty"), alloc = sum(items, "Allocated_Qty"), deliv = sum(items, "Delivered_Qty");
+  const reqQty = sum(items, "Requested_Qty"), deliv = sum(items, "Delivered_Qty");
   const paidPct = inv && n(inv.Net_Final_Invoice_Amount) ? n(inv.Total_Paid_Amount) / n(inv.Net_Final_Invoice_Amount) * 100 : 0;
   const left = Emp.daysLeft(), next = inst.find(i => n(i.Remaining_Inst_Amount) > 0), t = Emp.totals();
   const steps = items.map(i => itemStage(i).step).filter(x => x >= 0), step = steps.length ? Math.min(...steps) : -1;
@@ -249,7 +250,7 @@ Router.add("/e/home", view => {
   const anns = (r.announcements || []).slice(0, 4);
   const netNextDue = next ? Math.max(0, Math.round((n(next.Remaining_Inst_Amount) - acc.lah) * 100) / 100) : 0;
   view.innerHTML = `
-  ${anns.length ? `<div data-ann-wrap class="mb-3"><div class="flex items-center gap-2 mb-2 text-[13px] font-bold text-slate-700">${ic("megaphone", "text-brand-600")} إشعارات الإدارة</div>${anns.map(a => `<div class="mb-2.5 last:mb-0 rounded-2xl p-3.5 flex gap-3 ${a.tone === "warning" ? "bg-amber-50 ring-1 ring-amber-200 text-amber-900" : a.tone === "success" ? "bg-emerald-50 ring-1 ring-emerald-200 text-emerald-900" : "bg-brand-50 ring-1 ring-brand-100 text-brand-900"}"><span class="text-xl mt-0.5">${ic("megaphone")}</span><div class="flex-1 min-w-0"><b class="block text-[14.5px]">${esc(a.title)}</b>${a.body ? `<p class="text-[13px] mt-0.5 whitespace-pre-line opacity-90">${esc(a.body)}</p>` : ""}<div class="text-[11px] opacity-60 mt-1 num">${esc(String(a.at || "").slice(0, 10))}</div></div></div>`).join("")}</div>` : ""}
+
   <div class="grid gap-4 lg:gap-6 lg:grid-cols-3">
     <section class="hero text-white rounded-4xl p-5 sm:p-7 relative overflow-hidden lg:col-span-3 shadow-lift">
       <div class="absolute -left-16 -top-16 w-56 h-56 rounded-full bg-white/5"></div><div class="absolute left-10 -bottom-20 w-40 h-40 rounded-full bg-gold-400/10"></div>
@@ -275,6 +276,7 @@ Router.add("/e/home", view => {
 
   </div>
 
+  ${anns.length ? `<details data-ann-wrap class="card card-pad my-3" ${anns.some(a => a.tone === "warning") ? "open" : ""}><summary class="cursor-pointer font-bold text-sm text-brand-800">${ic("megaphone", "text-brand-600")} إشعارات الإدارة (${fmt(anns.length)})</summary><div class="mt-3">${anns.map(a => `<div class="mb-2.5 last:mb-0 rounded-2xl p-3.5 flex gap-3 ${a.tone === "warning" ? "bg-amber-50 ring-1 ring-amber-200 text-amber-900" : a.tone === "success" ? "bg-emerald-50 ring-1 ring-emerald-200 text-emerald-900" : "bg-brand-50 ring-1 ring-brand-100 text-brand-900"}"><span class="text-xl mt-0.5">${ic("megaphone")}</span><div class="flex-1 min-w-0"><b class="block text-[14.5px]">${esc(a.title)}</b>${a.body ? `<p class="text-[13px] mt-0.5 whitespace-pre-line opacity-90">${esc(a.body)}</p>` : ""}<div class="text-[11px] opacity-60 mt-1 num">${esc(String(a.at || "").slice(0, 10))}</div></div></div>`).join("")}</div></details>` : ""}
   ${!items.length ? kidsHomeCard() : ""}
   ${countdownHTML(nextMilestone(ph))}
   ${items.length ? `<section class="card card-pad mt-4 lg:mt-6"><div class="flex items-center justify-between mb-4"><h2 class="card-title">${ic("truck", "text-brand-600")} تتبّع طلبك</h2><a href="#/e/orders" class="text-[12.5px] font-semibold text-brand-700">التفاصيل ←</a></div>
@@ -290,20 +292,21 @@ Router.add("/e/home", view => {
 
   ${reqQty || inv || acc.alayh > 0 || acc.lah > 0 || Emp.dirty ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4 lg:mt-6">
     ${UI.kpi("كتب محجوزة", fmt(reqQty), { icon: "book-open", tone: "brand", foot: Emp.dirty ? "عندك تعديلات لم تُحفظ" : rels.length ? `منها لـ ${rels.length} من الأقارب` : "" })}
-    ${UI.kpi("جاهز للتسليم", fmt(alloc) + (reqQty ? ` <span class="text-sm text-slate-400">/ ${fmt(reqQty)}</span>` : ""), { icon: "package-check", tone: "green", pct: reqQty ? alloc / reqQty * 100 : 0, foot: deliv ? `استلمت ${fmt(deliv)}` : "" })}
+    ${UI.kpi("جاهز للتسليم", fmt(ready), { icon: "package-check", tone: ready ? "green" : "gray", href: "/e/orders", foot: `استلمت ${fmt(deliv)} من ${fmt(reqQty)}` })}
     ${UI.kpi("وفّرت", inv ? money(inv.Total_Savings) : money(t.cover - t.net), { icon: "piggy-bank", tone: "green", foot: "مقارنة بالسعر قبل الخصم" })}
     ${acc.netCredit > 0
       ? UI.kpi("صافي رصيدك (لك)", money(acc.netCredit), { icon: "wallet", tone: "green", foot: acc.alayh > 0 ? `لك ${fmt(acc.lah)} − عليك ${fmt(acc.alayh)}` : "رصيد محفوظ لك" })
       : UI.kpi("صافي المتبقي عليك", money(acc.netDue), { icon: "hand-coins", tone: acc.netDue > 0 ? "amber" : "green", foot: acc.lah > 0 && acc.alayh > 0 ? `فاتورة ${fmt(acc.alayh)} − رصيد لك ${fmt(acc.lah)}` : acc.netDue === 0 && acc.alayh === 0 ? "حسابك متزن" : "" })}
   </div>` : ""}
 
-  <section class="card card-pad mt-4 lg:mt-6">
-    <div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("smartphone", "text-brand-600")} تدفع إزاي؟</h2><button data-act="contact" class="btn btn-soft btn-xs">${ic("headset")} تواصل مع المسؤول</button></div>
+  <details class="card card-pad mt-4 lg:mt-6">
+    <summary class="cursor-pointer font-bold text-brand-800">${ic("smartphone", "inline")} طرق الدفع والتواصل مع المسؤول</summary>
     <ul class="mt-3 space-y-2 text-[13.5px] text-slate-600">
       <li class="flex gap-2.5">${ic("banknote", "text-emerald-600 mt-1 shrink-0")}<span>نقداً لأمين الصندوق وتاخد إيصال</span></li>
       <li class="flex items-start gap-2.5">${ic("smartphone", "text-sky-600 mt-1 shrink-0")}<span class="flex-1">محفظة أو إنستاباي باسم <b class="text-slate-800">${esc(String(r.settings.CASH_ACCOUNT_HOLDER || "").replace(/\s*\d{10,12}\s*/g, " ").trim())}</b>${(() => { const m = String(r.settings.PAY_WALLET || r.settings.PAY_INSTAPAY || r.settings.CASH_ACCOUNT_HOLDER || "").match(/01\d{9}/); return m ? ` <button type="button" data-act="copyNum" data-id="${m[0]}" class="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-brand-50 text-brand-800 px-2 py-0.5 text-[12.5px] font-bold num align-middle">${m[0]} ${ic("copy", "!w-3 !h-3")}</button>` : ""; })()} وابعت رقم التحويل</span></li>
     </ul>
-  </section>`;
+    <button data-act="contact" class="btn btn-soft btn-xs mt-3">${ic("headset")} تواصل مع المسؤول</button>
+  </details>`;
   startCountdown();
 });
 on("copyNum", v => { try { navigator.clipboard.writeText(v); toast("تم نسخ الرقم: " + v, "success"); } catch (_) {} });
@@ -472,6 +475,28 @@ const gradeShort = g => { const m = String(g || "").match(/^(\d)\s*(.+)$/); retu
 const SUBJ_RANK = ["عربي", "نحو", "نحو وصرف", "بلاغة", "إنجليزي", "رياضيات", "ماث", "علوم", "ساينس", "علوم متكاملة", "دراسات", "تاريخ", "جغرافيا", "فيزياء", "كيمياء", "أحياء", "رياضيات بحتة", "رياضيات تطبيقية", "رياضيات أدبي", "إحصاء", "فرنساوي", "ألماني", "دين", "فقه شافعي", "توحيد", "تفسير", "حديث", "أصول دين", "فلسفة ومنطق", "علم نفس", "حاسب آلي", "أي سي تي", "تكنولوجيا", "ديسكفري", "مهارات"];
 const subjRank = s => { const i = SUBJ_RANK.indexOf(s); return i < 0 ? 99 : i; };
 const SCHOOL_TONE = { حكومي: "bg-sky-50 text-sky-700 ring-sky-200", لغات: "bg-emerald-50 text-emerald-700 ring-emerald-200", أزهر: "bg-amber-50 text-amber-800 ring-amber-200" };
+// طابق التسميات القديمة مع القوائم الحالية في نسخة العرض فقط.
+function normalizePortalCatalog(portal) {
+  const catalog = portal.catalog || {};
+  const key = value => catalogText(value).trim().replace(/\s+/g, " ");
+  const grades = new Map(), types = new Map();
+  for (const { label } of catalog.grades || []) {
+    for (const alias of [gradeTitle(label), gradeShort(label)]) grades.set(key(alias), label);
+  }
+  for (const { label } of catalog.grades || []) grades.set(key(label), label);
+  for (const type of catalog.schoolTypes || []) types.set(key(type), type);
+  const grade = g => grades.get(key(g)) || g;
+  const school = t => types.get(key(t)) || t;
+  for (const b of portal.books || []) {
+    b.Grade = grade(b.Grade);
+    b.School_Types = String(b.School_Types || "").split(/[,،+]/).map(t => t.trim()).filter(Boolean).map(school).join("،");
+  }
+  for (const kid of portal.employee?.kids || []) {
+    kid.grade = grade(kid.grade);
+    kid.type = school(kid.type);
+  }
+}
+const unknownSchool = '<span class="text-xs text-amber-700">نوع المدرسة غير محدد، راجع النسخة قبل الحجز</span>';
 const schoolBadges = t => String(t || "").split(/[،,]/).map(x => x.trim()).filter(Boolean).map(x => `<span class="inline-flex items-center rounded-md px-1.5 h-5 text-[10.5px] font-bold ring-1 ${SCHOOL_TONE[x] || "bg-slate-50 text-slate-600 ring-slate-200"}">${esc(x)}</span>`).join("");
 /** شهرة الناشر = عدد عناوينه في الكتالوج (الناشرون الكبار أولاً) */
 function pubRank() { if (Emp._pr && Emp._pr.n === APP.emp.books.length) return Emp._pr.m; const m = {}; APP.emp.books.forEach(b => m[b.Publisher] = (m[b.Publisher] || 0) + 1); Emp._pr = { n: APP.emp.books.length, m }; return m; }
@@ -491,7 +516,7 @@ function popInfo(b) {
 }
 // نوع المدرسة + الشعبة (علمي/أدبي/بكالوريا…): كتاب بلا شعبة = مشترك لكل الشعب، وابن بلا شعبة يرى كل كتب صفه
 const trackOk = (b, tr) => !tr || !String(b.Tracks || "").trim() || String(b.Tracks).split(/[،,]/).map(x => x.trim()).includes(tr);
-const typeOk = (b, t, tr) => (!t || String(b.School_Types || "").split(/[،,]/).map(x => x.trim()).includes(t)) && trackOk(b, tr === undefined ? Emp.filter.track : tr);
+const typeOk = (b, t, tr) => (!t || !b.School_Types || String(b.School_Types || "").split(/[،,]/).map(x => x.trim()).includes(t)) && trackOk(b, tr === undefined ? Emp.filter.track : tr);
 const gradeTracks = g => (((APP.emp && APP.emp.settings) || {}).GRADE_TRACKS || {})[g] || [];
 // ============================================================ أبنائي (محفوظون في حساب الموظف على الخادم)
 const NON_BOOK_STAGES = ["جامعي", "خريج", "لم يلتحق"];
@@ -935,7 +960,7 @@ function bookCard(b) {
       <div class="flex-1 min-w-0 flex flex-col gap-1">
         <div class="flex items-start gap-2"><h3 class="flex-1 font-bold text-slate-900 leading-snug text-[15px] line-clamp-2">${esc(title)}</h3>${q ? `<span class="shrink-0 w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-[13px]">${ic("check")}</span>` : ""}</div>
         ${(() => { const p = popInfo(b); return p ? `<div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold ${p.top ? "text-orange-600" : "text-slate-500"}">${p.top ? `<span class="inline-flex items-center gap-1 rounded-full bg-orange-50 ring-1 ring-orange-200 px-2 py-0.5 whitespace-nowrap shrink-0">🔥 الأكثر حجزاً</span>` : ""}<span class="font-semibold whitespace-nowrap">اختيار ${p.pct}% من الزملاء</span></div>` : ""; })()}
-        <div class="flex flex-wrap items-center gap-1">${b.Book_Part ? `<span class="inline-flex items-center rounded-md px-1.5 h-5 text-[10.5px] font-bold bg-brand-50 text-brand-700 ring-1 ring-brand-100 whitespace-nowrap">${esc(b.Book_Part)}</span>` : ""}${schoolBadges(b.School_Types)}${elsewhere ? pill("", `${elsewhere} لمستفيد آخر`, "blue") : ""}${b.Book_Status === "Not_Yet_Printed" ? pill("Not_Yet_Printed") : ""}</div>
+        <div class="flex flex-wrap items-center gap-1">${b.Book_Part ? `<span class="inline-flex items-center rounded-md px-1.5 h-5 text-[10.5px] font-bold bg-brand-50 text-brand-700 ring-1 ring-brand-100 whitespace-nowrap">${esc(b.Book_Part)}</span>` : ""}${schoolBadges(b.School_Types) || unknownSchool}${elsewhere ? pill("", `${elsewhere} لمستفيد آخر`, "blue") : ""}${b.Book_Status === "Not_Yet_Printed" ? pill("Not_Yet_Printed") : ""}</div>
       </div>
     </div>
     <div class="mt-auto pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -1261,13 +1286,43 @@ on("previewBundle", pub => {
 });
 /** فاصل السلة بعد قائمة الكتب (أُزيل لتفادي تكرار السلة مع الشريط السفلي والعمود الجانبي) */
 function cartDivider() { return ""; }
+function catalogText(value) {
+  return String(value || "").toLowerCase().replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+}
+function showBookResults(el, list) {
+  if (!list.length) {
+    el.innerHTML = Art.empty("books", "لا توجد كتب مطابقة", "جرّب اسم المادة أو الناشر أو امسح البحث.");
+    return;
+  }
+  el.innerHTML = `<div class="grid gap-3 sm:grid-cols-2"></div>
+    <div class="text-center mt-4"><p role="status" class="text-sm text-slate-600 mb-2"></p>
+    <button type="button" class="btn btn-outline">عرض المزيد من الكتب</button></div>`;
+  const grid = el.firstElementChild, more = el.lastElementChild.lastElementChild;
+  let shown = 0;
+  function appendBatch() {
+    const batch = list.slice(shown, shown + 24);
+    grid.insertAdjacentHTML("beforeend", batch.map(bookCard).join(""));
+    shown += batch.length;
+    more.previousElementSibling.textContent = `عرض ${fmt(shown)} من ${fmt(list.length)}`;
+    if (shown === list.length) more.remove();
+  }
+  more.onclick = appendBatch;
+  appendBatch();
+}
 function renderBookGrid() {
   const r = APP.emp, f = Emp.filter, el = $("#bookGrid"); if (!el) return;
   let count = 0;
+  const jumps = $("#subjectJumps");
+  if (jumps) jumps.style.display = f.q ? "none" : "";
   if (f.q) {
-    const q = f.q.toLowerCase(), list = sortBooks(r.books.filter(b => typeOk(b, f.type) && (!f.grade || b.Grade === f.grade) && (b.Book_Name + " " + b.Subject + " " + b.Publisher + " " + b.Book_ID + " " + b.Grade + " " + gradeTitle(b.Grade)).toLowerCase().includes(q)));
+    const words = catalogText(f.q).trim().split(/\s+/);
+    const list = sortBooks((f.grade ? gradeList().list : r.books.filter(b => typeOk(b, f.type))).filter(b => {
+      const text = catalogText([b.Book_Name, b.Subject, b.Publisher, b.Book_ID, b.Grade, gradeTitle(b.Grade)].join(" "));
+      return words.every(word => text.includes(word));
+    }));
     count = list.length;
-    el.innerHTML = list.length ? `<div class="grid gap-3 sm:grid-cols-2">${list.slice(0, 120).map(bookCard).join("")}</div>` : Art.empty("books", "لا توجد كتب مطابقة", "جرّب كلمة أخرى أو امسح البحث.");
+    showBookResults(el, list);
   } else if (!f.grade) {
     el.innerHTML = gradePicker();
   } else {
@@ -1295,7 +1350,7 @@ Router.add("/e/books", view => {
   if (!r.activePhase) { view.innerHTML = Art.empty("calendar", "لا توجد مرحلة حجز", "سيظهر الكتالوج عند فتح مرحلة حجز جديدة."); return; }
   if (!Emp.open() && !f.grade && !f.q) { view.innerHTML = betweenView(); return; }
   const types = (r.catalog || {}).schoolTypes || [];
-  const subs = f.grade && !f.q ? uniq(sortBooks(gradeList().list).map(b => b.Subject)) : [];
+  const subs = f.grade ? uniq(sortBooks(gradeList().list).map(b => b.Subject)) : [];
   const [c1, c2] = toneOf(f.grade || "x");
   view.innerHTML = `
   <div class="lg:grid lg:grid-cols-[1fr_380px] lg:gap-6 items-start">
@@ -1313,7 +1368,7 @@ Router.add("/e/books", view => {
         ${Emp.open() ? "" : `<div class="text-[12px] text-slate-500 mb-1">${ic("info", "inline -mt-0.5 !w-3.5 !h-3.5")} تصفّح للعلم بس — الأسعار ممكن تتغير والحجز هيتفتح مع المرحلة الجديدة</div>`}
         <div class="input-icon ${Emp.open() ? "" : "hidden"}">${ic("search")}<input class="input !rounded-2xl shadow-soft !ring-slate-200/80" style="height:2.5rem" placeholder="${f.grade ? "ابحث في كتب " + esc(gradeShort(f.grade)) : "ابحث باسم الكتاب أو الناشر أو المادة"}" value="${esc(f.q)}" data-input="bookSearch" type="search"></div>
         ${relOn() && Emp.open() && Emp.ben && !myKids().some(k => kidBen(k) === Emp.ben) ? `<div class="mt-1.5 rounded-xl bg-sky-50 ring-1 ring-sky-200 text-sky-800 text-[12px] px-3 py-1.5 flex items-center gap-2">${ic("users")} تحجز الآن لـ <b>${esc(Emp.ben)}</b><button class="mr-auto text-sky-700 underline" data-act="pickBen" data-id="">رجوع لأبنائي</button></div>` : ""}
-        ${subs.length > 1 ? `<div class="scroll-x mt-1.5">${subs.map(x => `<button class="chip !h-8 !text-xs" data-act="jumpSubj" data-id="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+        ${subs.length > 1 ? `<div id="subjectJumps" class="scroll-x mt-1.5">${subs.map(x => `<button class="chip !h-8 !text-xs" data-act="jumpSubj" data-id="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
         ${!f.grade && types.length && !Emp.open() ? `<div class="scroll-x mt-1.5"><span class="text-[12px] font-semibold text-slate-500 shrink-0 self-center">نوع المدرسة:</span>${[["", "الكل"], ...types.map(t => [t, t])].map(t => `<button class="chip !h-8 !text-xs" data-act="fType" data-id="${esc(t[0])}" aria-pressed="${f.type === t[0]}">${esc(t[1])}</button>`).join("")}</div>` : ""}
       </div>
       <div class="flex items-center justify-between mb-2"><span id="bookCount" class="text-sm text-slate-500"></span>${Emp.open() ? `<span class="text-xs text-slate-400">أقصى ${fmt(r.settings.MAX_QTY_PER_BOOK || 3)} من نفس الكتاب</span>` : ""}</div>
@@ -1802,6 +1857,7 @@ function wzGuidedHTML(m) {
       const on = !!r.sel[o.Book_ID], q = r.sel[o.Book_ID] || 0, lg = pubLogo(o.Publisher), pop = popInfo(o), isPref = g.prefPub && o.Publisher === g.prefPub, wasSaved = saved.has(o.Book_ID);
       const pxHtml = priceMasked() ? PRICE_HIDDEN_HTML : o.Book_Status === "Pricing" ? `<span class="inline-flex items-center rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-200 px-2 py-0.5 text-[10.5px] font-bold">يتسعّر مع الشحنة</span>` : `<b class="block num text-brand-800 text-[15px]">${fmt(o.Emp_Selling_Price)} <span class="text-[10.5px] font-normal">ج.م</span></b><span class="block text-[10.5px] text-slate-400 line-through num">${fmt(o.Cover_Price)}</span>`;
       const badges = [
+        !o.School_Types ? unknownSchool : "",
         isPref ? `<span class="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 px-2 py-0.5 text-[10.5px] font-bold">✓ نفس سلسلتك</span>` : "",
         pop && pop.top ? `<span class="inline-flex items-center rounded-full bg-orange-50 text-orange-700 ring-1 ring-orange-200 px-2 py-0.5 text-[10.5px] font-bold">الأكثر اختياراً ${pop.pct}%</span>` : "",
         wasSaved ? `<span class="inline-flex items-center rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200 px-2 py-0.5 text-[10.5px] font-bold">✓ محجوز سابقاً</span>` : ""
@@ -2064,10 +2120,13 @@ on("wzMode", v => { WZ.mode[WZ.i] = v; wzSave(); if (v === "manual") { wzFocus(w
 on("wzModeReset", () => { delete WZ.mode[WZ.i]; delete WZ.pub[WZ.i]; BAG._for = ""; wzSave(); Shell.rerender(); });
 on("wzPub", p => { WZ.pub[WZ.i] = p; BAG._for = ""; wzSave(); Shell.rerender(); });
 const wzNextUnbooked = () => { const ms = wzMembers(); return ms.findIndex((_, idx) => idx !== WZ.i && !wzSt("done", idx) && !wzSt("later", idx) && !wzSt("noBooks", idx)); };
+function wzFinishMember() {
+  wzGo(wzMembers().length === 1 && cartLines().length ? "review" : "afterMember", WZ.i);
+}
 on("wzNext", () => {
   BAG.rows.forEach(bagApplyRow);
   wzSet("done", WZ.i, true); wzSet("later", WZ.i, false); wzSet("noBooks", WZ.i, false);
-  Emp.dirty = true; refreshCartViews(); BAG._for = ""; BAG.inline = false; wzGo("afterMember", WZ.i);
+  Emp.dirty = true; refreshCartViews(); BAG._for = ""; BAG.inline = false; wzFinishMember();
 });
 on("wzNextMember", idx => { const i = +idx; delete WZ.mode[i]; delete WZ.pub[i]; BAG._for = ""; wzGo("member", i); });
 on("wzDefer", () => {
@@ -2082,7 +2141,7 @@ on("wzNoBooks", () => {
   const nxt = wzNextUnbooked();
   if (nxt >= 0) wzGo("member", nxt); else wzGo("review");
 });
-on("wzBack", () => { Emp.wzManual = false; wzSet("done", WZ.i, true); wzSet("later", WZ.i, false); wzSet("noBooks", WZ.i, false); BAG._for = ""; wzGo("afterMember", WZ.i); });
+on("wzBack", () => { Emp.wzManual = false; wzSet("done", WZ.i, true); wzSet("later", WZ.i, false); wzSet("noBooks", WZ.i, false); BAG._for = ""; wzFinishMember(); });
 on("wzReview", () => wzGo("review"));
 on("wzBackReview", () => { Emp.wzManual = false; wzGo("review"); });
 on("wzPay", () => { Emp.cartStep = "pay"; wzGo("pay"); });
