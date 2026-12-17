@@ -888,15 +888,21 @@ _wrap("/e/books", view => afterHead(view, repeatCard(), 35));
 
 // ================================================================ ميزانيتان اختياريتان: للأسرة (ولادك) وللأقارب — تنبيه لكل واحدة في السلة
 const BUDGET_KEY = g => "wb_budget_" + (g === "rel" ? "rel_" : "") + ((APP.user && APP.user.empId) || "");
-const budgetGet = g => { try { return n(localStorage.getItem(BUDGET_KEY(g))); } catch (_) { return 0; } };
+const budgetGet = g => { if(APP.emp?.employee?.budget) return n(APP.emp.employee.budget[g]); try { return n(localStorage.getItem(BUDGET_KEY(g))); } catch (_) { return 0; } };
 /** صافي السلة لكل مجموعة: fam = كتب ولادك، rel = كتب الأقارب */
 const budgetSpent = () => { const bm = Emp.bookMap(), o = { fam: 0, rel: 0 }; Object.keys(APP.cart || {}).forEach(k => { const b = bn(k), isRel = b && !/ — (?:ابن|ابنة|بنت)$/.test(b); o[isRel ? "rel" : "fam"] += n(APP.cart[k]) * n((bm[bk(k)] || {}).Emp_Selling_Price); }); return o; };
 on("setBudget", async () => {
   const hasRel = relOn();
-  const v = await UI.form({ title: "ميزانية الكتب", intro: "حط أقصى مبلغ عايز تصرفه المرحلة دي — هننبهك لو السلة عدّته. محفوظة على موبايلك بس، وسيب الخانة فاضية عشان تشيلها.",
-    fields: [{ name: "fam", label: "ميزانية الأسرة — ولادك (ج.م)", type: "number", value: budgetGet("fam") || "", min: 0 }].concat(hasRel ? [{ name: "rel", label: "ميزانية الأقارب (ج.م)", type: "number", value: budgetGet("rel") || "", min: 0 }] : []), ok: "حفظ" });
+  const v = await UI.form({ title: "ميزانية الكتب", intro: "حط أقصى مبلغ عايز تصرفه المرحلة دي — هننبهك لو السلة عدّته. اختار مكان الحفظ وسيب الخانة فاضية عشان تشيلها.",
+    fields: [{name:"sync",type:"select",label:"مكان الحفظ",value:APP.emp.employee.budget?"account":"device",options:[["device","على الجهاز ده فقط"],["account","على حسابي لكل الأجهزة"]]}, { name: "fam", label: "ميزانية الأسرة — ولادك (ج.م)", type: "number", value: budgetGet("fam") || "", min: 0 }].concat(hasRel ? [{ name: "rel", label: "ميزانية الأقارب (ج.م)", type: "number", value: budgetGet("rel") || "", min: 0 }] : []), ok: "حفظ" });
   if (!v) return;
-  ["fam", "rel"].forEach(g => { if (g === "rel" && !hasRel) return; try { n(v[g]) > 0 ? localStorage.setItem(BUDGET_KEY(g), String(n(v[g]))) : localStorage.removeItem(BUDGET_KEY(g)); } catch (_) {} });
+  if(v.sync==="account" || APP.emp.employee.budget) {
+    const budget=v.sync==="account"?{fam:n(v.fam),rel:hasRel?n(v.rel):budgetGet("rel")}:null;
+    const response=await call("SAVE_CART_DRAFT",{budget},{block:true});
+    if(!response.success) return toast(response.message,"danger");
+    APP.emp.employee.budget=response.budget;
+  }
+  ["fam", "rel"].forEach(g => { if (g === "rel" && !hasRel) return; try { v.sync!=="account" && n(v[g]) > 0 ? localStorage.setItem(BUDGET_KEY(g), String(n(v[g]))) : localStorage.removeItem(BUDGET_KEY(g)); } catch (_) {} });
   toast(n(v.fam) > 0 || n(v.rel) > 0 ? "اتحفظت الميزانية" : "اتشالت الميزانية", "success"); refreshCartViews();
 });
 function budgetBar(g, label, icn, spent) {

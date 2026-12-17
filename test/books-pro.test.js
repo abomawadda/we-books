@@ -318,6 +318,13 @@ const famSave = ok(api('SAVE_EMPLOYEE_FAMILY', {
   ]
 }, coord), 'admin saves employee family');
 assert.strictEqual(famSave.kids.length, 2);
+ok(api('SAVE_CART_DRAFT',{budget:{fam:400,rel:70}},empTok),'opt in to budget sync');
+ok(api('SAVE_CART_DRAFT',{cart:null},empTok),'clear cart without clearing budget');
+ok(api('SAVE_WISHLIST',{wishlist:{}},empTok),'clear wishlist without clearing budget');
+assert.equal(ok(api('GET_EMPLOYEE_PORTAL_DATA',{},empTok),'read budget').employee.budget.fam,400);
+assert.equal(ok(api('GET_EMPLOYEE_PORTAL_DATA',{},emp2Tok),'other budget').employee.budget,null);
+fail(api('SAVE_CART_DRAFT',{budget:{fam:-1,rel:0}},empTok),'invalid budget');
+ok(api('SAVE_CART_DRAFT',{budget:null},empTok),'turn off sync');
 const empPortalFam = ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, empTok), 'employee portal receives synced family');
 assert.strictEqual(empPortalFam.employee.kids.length, 2, 'employee sees 2 synced family members');
 assert.strictEqual(empPortalFam.employee.kids[0].name, 'يوسف');

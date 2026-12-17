@@ -482,7 +482,7 @@ function openAdminCmd() {
     <div class="space-y-3">
       <div class="input-icon">
         ${ic("search")}
-        <input id="admCmdInp" type="search" class="input !h-12 !text-[14.5px]" placeholder="ابحث عن شاشة، موظف (بالاسم أو الرقم الوظيفي)، أو كتاب…" autocomplete="off">
+        <input id="admCmdInp" type="search" class="input !h-12 !text-[14.5px]" placeholder="ابحث عن شاشة، موظف (بالاسم أو الرقم الوظيفي)، كتاب، فاتورة أو إيصال…" autocomplete="off">
       </div>
       <div id="admCmdRes" class="adm-cmd-list space-y-1"></div>
       <div class="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">
@@ -497,6 +497,8 @@ function openAdminCmd() {
     m.close();
     if (it.kind === "page") Router.go(it.path);
     else if (it.kind === "emp" && ACTIONS.empProfile) ACTIONS.empProfile(it.id);
+    else if(it.kind==="inv") ACTIONS.printInvA(it.id);
+    else if(it.kind==="receipt") ACTIONS.printRcpt(it.id);
     else if (it.kind === "book" && ACTIONS.bookRes) ACTIONS.bookRes(it.id);
   };
   const draw = () => {
@@ -505,13 +507,17 @@ function openAdminCmd() {
     const matchP = q ? pages.filter(p => (p.title + " " + p.sub).toLowerCase().includes(q)) : pages.slice(0, 8);
     matchP.forEach(p => items.push(p));
     if (q.length >= 2) {
+      for(const [kind,rows,key] of [["inv",d.empInvoices,"Emp_Inv_ID"],["receipt",d.empPayments,"Receipt_No"]]) {
+        (rows||[]).filter(x=>!isTrue(x.Is_Voided) && String(x[key]).toLowerCase().includes(q)).slice(0,5)
+          .forEach(x=>items.push({kind,id:x[key],icon:"receipt",title:x[key],sub:"موظف "+x.Emp_ID+" · "+(x.Phase_ID||x.Emp_Inv_ID)}));
+      }
       (d.employees || []).filter(e => `${e.Full_Name || ""} ${e.Emp_ID || ""} ${e.Department || ""}`.toLowerCase().includes(q)).slice(0, 6)
         .forEach(e => items.push({ kind: "emp", id: e.Emp_ID, icon: "user", title: e.Full_Name || e.Emp_ID, sub: `${e.Emp_ID}${e.Department ? " · " + e.Department : ""}` }));
       (d.books || []).filter(b => `${b.Book_Name || ""} ${b.Publisher || ""} ${b.Subject || ""} ${b.Book_ID || ""}`.toLowerCase().includes(q)).slice(0, 6)
         .forEach(b => items.push({ kind: "book", id: b.Book_ID, icon: "book-open", title: b.Book_Name || b.Book_ID, sub: `${b.Book_ID}${b.Grade ? " · " + b.Grade : ""}` }));
     }
     if (idx >= items.length) idx = 0;
-    const tag = { page: ["شاشة", "bg-brand-50 text-brand-700"], emp: ["موظف", "bg-sky-50 text-sky-700"], book: ["كتاب", "bg-amber-50 text-amber-700"] };
+    const tag = { inv:["فاتورة","bg-brand-50 text-brand-700"],receipt:["إيصال","bg-emerald-50 text-emerald-700"], page: ["شاشة", "bg-brand-50 text-brand-700"], emp: ["موظف", "bg-sky-50 text-sky-700"], book: ["كتاب", "bg-amber-50 text-amber-700"] };
     listEl.innerHTML = items.length ? items.map((it, i) => `<button type="button" data-ci="${i}" class="adm-cmd-item ${i === idx ? "is-active" : ""}">
       <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tag[it.kind][1]}">${ic(it.icon)}</span>
       <span class="flex-1 min-w-0"><span class="block font-bold text-[13.5px] text-slate-900 truncate">${esc(it.title)}</span><span class="block text-[11.5px] text-slate-500 truncate">${esc(it.sub)}</span></span>
@@ -566,14 +572,14 @@ async function renderSupplierPortal(tok) {
   </div>`;
 }
 on("supEditItem", async arg => {
-  const [bookId, ord, st, av, sd, nt] = String(arg || "").split("|");
+  const [bookId, ord, st, av, sd, ...notes] = String(arg || "").split("|");
   const v = await UI.form({
     title: "تحديث توفر الكتاب", sub: bookId + " · المطلوب " + ord + " نسخة", ok: "حفظ التحديث", icon: "package-check",
     fields: [
       { name: "status", label: "حالة التوفر", type: "select", value: st === "Pending" ? "Available" : st, options: [["Available", "متوفر بالكامل"], ["Partial", "متوفر جزئياً"], ["Out_Of_Stock", "غير متوفر حالياً"]] },
       { name: "availQty", label: "الكمية المتوفرة للشحن", type: "number", value: av || ord, min: 0 },
       { name: "shipDate", label: "تاريخ الشحن المتوقع", type: "date", value: sd || "" },
-      { name: "note", label: "ملاحظة للإدارة (اختياري)", value: nt || "", placeholder: "مثال: الطبعة الجديدة تصل الثلاثاء" }
+      { name: "note", label: "سبب النقص أو ملاحظة للإدارة", value: notes.join("|"), placeholder: "مثال: الطبعة الجديدة تصل الثلاثاء" }
     ]
   });
   if (!v) return;

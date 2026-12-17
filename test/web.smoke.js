@@ -378,6 +378,16 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await click('[data-act="gapF"][data-id="short"]'); check(d.querySelector('#gapList'), 'gap filter');
   await go('/a/people'); check(/لم يحجزوا/.test(d.getElementById('view').textContent), 'people page');
   await click('[data-act="pplTab"][data-id="skip"]'); await settle(); await settle(); check(!d.querySelector('#pplBody .skeleton'), 'skipped tab loads');
+  const sample=w.eval('APP').adm.empInvoices[0];
+  if(sample) {
+    const verifyBooks=()=>w.eval("bookExceptions")(w.eval("APP").adm,sample.Phase_ID);
+    const baseline=verifyBooks();
+    console.log("reconciliation baseline",JSON.stringify(baseline.slice(0,3)));
+    const value=sample.Net_Final_Invoice_Amount;
+    sample.Net_Final_Invoice_Amount=Number(value)+1;
+    check(verifyBooks().length===baseline.length+1,"invoice drift detected");
+    sample.Net_Final_Invoice_Amount=value;
+  }
   const lines = w.eval('APP').adm.resItems;
   const delivered = lines.map(x=>x.Delivered_Qty);
   lines.forEach(x=>x.Delivered_Qty=0);

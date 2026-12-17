@@ -248,6 +248,10 @@ Router.add("/a/dash", view => {
 
   // تنبيهات قابلة للتنفيذ
   const alerts = [];
+  const differences=bookExceptions(A(),APP.phaseId).length;
+  if(differences) alerts.push(["triangle-alert","red",fmt(differences)+" فرق في المطابقة","راجع الفواتير والإيصالات وأذون المخزن.","/a/collect"]);
+  const shortages=supplierUpdates().filter(x=>x.status!=="Available").length;
+  if(shortages && can("CREATE_SUPPLIER_LINK")) alerts.push(["truck","amber",fmt(shortages)+" صنف أبلغت المكتبة بنقصه","راجع السبب وموعد الشحن المتوقع.","/a/suppliers"]);
   const notPaidDown = invs.filter(i => n(i.Total_Paid_Amount) < n(i.Down_Payment_Required)).length;
   const drift = poDrift(APP.phaseId);
   if (drift && (drift.rows.length || drift.changed.length)) alerts.unshift(["triangle-alert", "red", `تغيّرت الحجوزات بعد طلب التوريد`, `${fmt(drift.changed.length)} موظف عدّل${drift.more ? ` · زيادة ${fmt(drift.more)} نسخة تحتاج توريداً` : ""}${drift.less ? ` · نقص ${fmt(drift.less)}` : ""}`, "/a/po"]);
@@ -3979,6 +3983,7 @@ Router.add("/a/collect", view => {
   const billed = sum(invs, "Net_Final_Invoice_Amount"), paid = sum(invs, "Total_Paid_Amount");
   view.innerHTML = UI.pageHead("التحصيل والفواتير", "تحصيل المقدمات والأقساط وإصدار الإيصالات")
     + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", foot: invs.length + " فاتورة" })}${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", pct: billed ? paid / billed * 100 : 0 })}${UI.kpi("المتبقي", money(sum(invs, "Remaining_Balance")), { icon: "hourglass", tone: "amber" })}${UI.kpi("لم يسددوا المقدم", fmt(invs.filter(i => (n(i.Total_Paid_Amount) + empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total + 0.004) < n(i.Down_Payment_Required)).length), { icon: "circle-alert", tone: "red" })}</div>
+    ${reviewPanel()}
     <section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qFin", Q.fin, "بحث بالموظف")}
       <div class="scroll-x !mx-0 !px-0">${[["", "الكل"], ["down", "لم يسدد المقدم"], ["due", "عليه متبقٍ"], ["Overdue", "متأخر"], ["credit", "له رصيد"], ["Paid_In_Full", "مسدد بالكامل"]].map(f => `<button class="chip !h-9" data-act="finF" data-id="${f[0]}" aria-pressed="${(Q.finF || "") === f[0]}">${f[1]}</button>`).join("")}</div></div>
       <div id="finList">${finList()}</div></section>`;
@@ -4825,6 +4830,7 @@ _wrapAdm("/a/suppliers", view => {
   if (!sups.length) return;
   view.insertAdjacentHTML("beforeend", `<section class="card card-pad mt-4"><h3 class="card-title mb-1">${ic("link", "text-brand-600")} بوابة المكتبة — تحديث التوريد المباشر</h3>
     <p class="text-xs text-slate-500 mb-3">أنشئ رابطاً مؤمّناً للمكتبة لتحديث توفر كتب أمر التوريد وتواريخ الشحن للمرحلة الحالية بدون الحاجة لحساب إداري.</p>
+    ${supplyReview()}
     <div class="flex flex-wrap gap-2">${sups.map(s => `<button type="button" class="btn btn-outline btn-sm" data-act="supPortalLink" data-id="${esc(s.Supplier_ID)}">${ic("link")} رابط بوابة «${esc(s.Supplier_Name)}»</button>`).join("")}</div>
   </section>`);
 });
@@ -4843,3 +4849,65 @@ on("supPortalLink", async supplierId => {
   </div>`, { title: "🔗 رابط بوابة المكتبة", sub: r.supplierName });
 });
 
+// مراجعة للقراءة فقط. تفصل النسخ المحجوزة للتسليم عن الفروق الفعلية.
+function bookExceptions(d, phase) {
+  const issues = [], docs = new Map(), moves = new Map(), paid = new Map(), sums = new Map();
+  const add = (map,key,value) => map.set(key,(map.get(key)||0)+n(value));
+  const cents = val => Math.round((val + Math.sign(val)*Number.EPSILON)*100);
+  const check = (id,item,what,expected,actual,cash=false) => {
+    if (cash ? cents(expected)===cents(n(actual)) : expected===n(actual)) return;
+    issues.push([id,item,what,expected,n(actual)]);
+  };
+  const headers = by(d.resHeaders.filter(h=>h.Phase_ID===phase),"Res_ID");
+  const invoices = by(d.empInvoices.filter(i=>i.Phase_ID===phase),"Res_ID");
+  for(const p of d.empPayments) if(!isTrue(p.Is_Voided)) add(paid,p.Emp_Inv_ID,p.Amount);
+  const movement = {EMP_DELIVERY:"OUT_EMP_DELIVERY",EMP_RETURN:"IN_EMP_RETURN"};
+  for(const doc of d.deliveryReturns) if(doc.Phase_ID===phase && movement[doc.Doc_Type]) {
+    add(docs,doc.Res_Item_ID+"|"+doc.Doc_Type,doc.Qty);
+    add(moves,[doc.Printed_Receipt_No,doc.Book_ID,movement[doc.Doc_Type]].join("|"),n(doc.Qty)*(doc.Doc_Type==="EMP_DELIVERY"?-1:1));
+  }
+  for(const x of d.inventoryLedger) if(x.Phase_ID===phase && Object.values(movement).includes(x.Movement_Type))
+    add(moves,[x.Reference_Doc_ID,x.Book_ID,x.Movement_Type].join("|"),-n(x.Qty_Change));
+  for(const [key,diff] of moves) if(diff) issues.push([key.split("|")[0],key.split("|")[1],"فرق الإذن وحركة المخزن",0,diff]);
+  for(const i of d.resItems) if(i.Phase_ID===phase) {
+    const id=i.Res_ID, key=i.Res_Item_ID, dl=n(i.Delivered_Qty), ret=n(i.Returned_Qty);
+    const qty=Math.max(dl,n(i.Allocated_Qty))-ret, unit=n(i.Unit_Emp_Price);
+    check(id,key,"إذن تسليم",docs.get(key+"|EMP_DELIVERY")||0,dl);
+    check(id,key,"إذن مرتجع",docs.get(key+"|EMP_RETURN")||0,ret);
+    if(ret>dl) check(id,key,"مرتجع يتجاوز التسليم",dl,ret);
+    if(String(i.Allocation_Status).startsWith("Cancelled") || i.Allocation_Status==="Carried_Forward") continue;
+    check(id,key,"عدد النسخ المفوترة",qty,i.Net_Billable_Qty);
+    check(id,key,"قيمة البند",unit*qty,i.Total_Emp_Line_Amount,true);
+    add(sums,id,unit*qty);
+  }
+  for(const id of new Set([...sums.keys(),...Object.keys(invoices)])) {
+    const inv=invoices[id]||{}, code=inv.Emp_Inv_ID||id;
+    const net=Math.max(0,cents(sums.get(id)||0)+cents(n(headers[id]?.Invoice_Adjustment)))/100;
+    const received=cents(paid.get(code)||0)/100;
+    check(code,id,"صافي الفاتورة",net,inv.Net_Final_Invoice_Amount,true);
+    check(code,id,"صافي الإيصالات",received,inv.Total_Paid_Amount,true);
+    check(code,id,"المتبقي",Math.max(0,net-received),inv.Remaining_Balance,true);
+    check(code,id,"الرصيد الدائن",Math.max(0,received-net),inv.Credit_Balance,true);
+  }
+  return issues;
+}
+function reviewPanel() {
+  const rows=bookExceptions(A(),APP.phaseId);
+  const titles=["المرجع","البند أو الحجز","موضع الفرق","المتوقع","المسجّل"];
+  return `<details class="card card-pad mb-4"><summary class="font-bold cursor-pointer">${ic("list-checks")} مطابقة الفواتير وأذون المخزن · ${rows.length ? fmt(rows.length)+" فرق للمراجعة":"لا توجد فروق مسجّلة"}</summary>
+    <p class="text-xs my-3 text-slate-500">تشمل الفاتورة المخصّص حتى قبل التسليم، بعد خصم المرتجعات وإضافة التسويات. تُستبعد الإيصالات الملغاة.</p>
+    ${rows.length ? `<button class="btn btn-outline btn-sm" data-act="exportChecks">تصدير الفروق</button>`+UI.table(titles.map((t,i)=>({t,v:r=>esc(i<3?r[i]:fmt(r[i]))})),rows) : ""}</details>`;
+}
+on("exportChecks",()=>exportCSV("فروق-"+APP.phaseId,["المرجع","البند","الاختبار","المتوقع","المسجّل"],bookExceptions(A(),APP.phaseId)));
+function supplierUpdates() {
+  let data;
+  try { data=JSON.parse(A().settingsMap.SUPPLIER_PORTAL_TOKENS||"{}"); } catch { return []; }
+  return Object.values(data).filter(s=>s.phaseId===APP.phaseId).flatMap(s=>Object.entries(s.updates||{}).map(([id,x])=>({...x,id,supplier:s.supplierName})));
+}
+function supplyReview() {
+  const rows=supplierUpdates(), {b}=maps();
+  if(!rows.length) return "";
+  return UI.table([{t:"المكتبة",v:r=>esc(r.supplier)},{t:"الكتاب",v:r=>esc(b[r.id]?.Book_Name||r.id)},
+    {t:"التوفر",v:r=>r.status==="Available"?"كامل":r.status==="Partial"?"جزئي · "+fmt(r.availQty):"غير متاح"},
+    {t:"الشحن المتوقع",v:r=>esc(r.shipDate||"لم يحدد")},{t:"السبب أو الملاحظة",v:r=>esc(r.note||"—")}],rows);
+}

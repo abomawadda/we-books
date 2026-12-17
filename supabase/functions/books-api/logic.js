@@ -1323,6 +1323,7 @@ const OperationsEngine = {
           updatedAt: Util.str(emp.Updated_At)
         },
         gender: (() => { const s = Util.str(emp.National_ID_Last4).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).padStart(4, "0"); const d = /^\d{4}$/.test(s) ? parseInt(s.charAt(2), 10) : NaN; return isNaN(d) ? "" : (d % 2 === 0 ? "F" : "M"); })(),
+        budget: (() => { try { return JSON.parse(emp.Cart_Draft || "{}").budget || null; } catch (_) { return null; } })(),
         cartDraft: (() => { try { return JSON.parse(emp.Cart_Draft || "null"); } catch (e) { return null; } })(),
         wishlist: (() => { try { const o = JSON.parse(emp.Cart_Draft || "null"); return (o && o.wishlist && typeof o.wishlist === "object") ? o.wishlist : {}; } catch (e) { return {}; } })()
       },
@@ -3776,11 +3777,25 @@ const OperationsEngine = {
       const S = this.S(), empId = Util.str(session.empId);
       const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(e => Util.str(e.Emp_ID) === empId);
       let prev = null; try { prev = JSON.parse((emp && emp.Cart_Draft) || "null"); } catch (e) { prev = null; }
+      if (Object.prototype.hasOwnProperty.call(payload,"budget")) {
+        Util.require(emp,"الحساب غير موجود.");
+        const draft = prev || {};
+        if(payload.budget === null) delete draft.budget;
+        else {
+          const {fam,rel}=payload.budget;
+          Util.require([fam,rel].every(x=>Number.isFinite(x) && x>=0 && x<=10000000),"راجع قيم الميزانية.");
+          draft.budget={fam,rel};
+        }
+        const val=Object.keys(draft).length ? JSON.stringify(draft) : "";
+        Util.require(val.length<=25000,"المسودة كبيرة جداً.");
+        DB_Engine.updateRecordByPK(S.EMPLOYEES,"Emp_ID",empId,{Cart_Draft:val});
+        return {success:true,budget:draft.budget||null};
+      }
       const wl = prev && prev.wishlist && typeof prev.wishlist === "object" && Object.keys(prev.wishlist).length ? prev.wishlist : null;
       const cart = payload.cart && typeof payload.cart === "object" ? payload.cart : null;
       const clean = {}; let n = 0;
       if (cart) Object.keys(cart).slice(0, 200).forEach(k => { const q = parseInt(cart[k], 10) || 0; if (q > 0 && q <= 20 && String(k).length <= 120) { clean[k] = q; n++; } });
-      const obj = {};
+      const obj = prev && prev.budget ? {budget:prev.budget} : {};
       if (cart) { obj.phaseId = Util.str(payload.phaseId); obj.cart = clean; obj.at = Util.now(); }
       if (wl) { obj.wishlist = wl; obj.wishlistAt = prev.wishlistAt || Util.now(); }
       const val = Object.keys(obj).length ? JSON.stringify(obj) : "";
@@ -3802,7 +3817,7 @@ const OperationsEngine = {
         const q = parseInt(raw[k], 10) || 0;
         if (q > 0 && q <= 10 && String(k).length <= 120) { clean[k] = q; cnt += q; }
       });
-      const obj = {};
+      const obj = prev && prev.budget ? {budget:prev.budget} : {};
       if (prev && prev.cart && Object.keys(prev.cart).length) { obj.phaseId = prev.phaseId || ""; obj.cart = prev.cart; obj.at = prev.at || Util.now(); }
       if (Object.keys(clean).length) { obj.wishlist = clean; obj.wishlistAt = Util.now(); }
       const val = Object.keys(obj).length ? JSON.stringify(obj) : "";
@@ -4022,9 +4037,10 @@ const OperationsEngine = {
       const row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === "SUPPLIER_PORTAL_TOKENS");
       let map = {}; try { map = JSON.parse((row && row.Setting_Value) || "{}"); } catch (e) { map = {}; }
       const token = "SUP-" + supId + "-" + phaseId + "-" + Utilities.getUuid().replace(/-/g, "").slice(0, 16).toUpperCase();
+      let previousUpdates = {};
       // رابط واحد فعّال لكل مكتبة/مرحلة: إلغاء الروابط السابقة، وصلاحية 30 يوماً
-      Object.keys(map).forEach(k => { const m = map[k] || {}; if (m.supplierId === supId && m.phaseId === phaseId) delete map[k]; });
-      map[token] = { supplierId: supId, expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), supplierName: sup.Supplier_Name, phaseId: phaseId, createdAt: Util.now(), by: Util.actor(session), updates: {} };
+      Object.keys(map).forEach(k => { const m = map[k] || {}; if (m.supplierId === supId && m.phaseId === phaseId) { previousUpdates=m.updates||{}; delete map[k]; } });
+      map[token] = { supplierId: supId, expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), supplierName: sup.Supplier_Name, phaseId: phaseId, createdAt: Util.now(), by: Util.actor(session), updates: previousUpdates };
       const val = JSON.stringify(map);
       if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "SUPPLIER_PORTAL_TOKENS", { Setting_Value: val, Updated_At: Util.now() });
       else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "SUPPLIER_PORTAL_TOKENS", Setting_Value: val, Data_Type: "JSON", Description: "رموز بوابة المكتبات", Updated_At: Util.now() }]);
