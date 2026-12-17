@@ -45,7 +45,7 @@ export function createRuntime({ code, sha256, DateClass }) {
   const names = Object.keys(G).concat(['Date']);
   const body = code + `
 ;ensureDatabaseInitialized_ = function () {};
-return { callServerApi, DB_Engine, SYSTEM_CONFIG, Util, AuthEngine, TEXT_COLUMNS, getDatabaseSchemaDefinition_, seedInitialData_, dailyMaintenanceJob };`;
+return { callServerApi, DB_Engine, SYSTEM_CONFIG, Util, AuthEngine, TEXT_COLUMNS, getDatabaseSchemaDefinition_, seedInitialData_, dailyMaintenanceJob, processScheduledOpening: typeof processScheduledOpening_ === "function" ? processScheduledOpening_ : null };`;
   const E = new Function(...names, body)(...names.map(n => n === 'Date' ? D : G[n]));
   const S = E.SYSTEM_CONFIG.SHEETS;
   const TEXT = new Set(E.TEXT_COLUMNS);

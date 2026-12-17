@@ -53,7 +53,7 @@ async function runtime() {
 // باقي عمليات الكتابة: قفل حصري عام ← تسلسل كامل. القراءة: لقطة ثابتة بلا أقفال.
 const GLOBAL = 7001;
 const store = {
-  transact(fn: any, { readOnly = false, scope = null }: any = {}) {
+  transact(fn: any, { readOnly = false, scope = null, backupName = "" }: any = {}) {
     return sql.begin(readOnly ? 'isolation level repeatable read read only' : 'read write', async (tx: any) => {
       if (!readOnly) {
         if (scope) {
@@ -83,6 +83,13 @@ const store = {
           : await tx`select id, ord, data from books.records where tbl = ${tbl} order by ord`
         ).map((r: any) => ({ id: r.id, ord: Number(r.ord), data: r.data })),
         commit: async (writes: any[]) => {
+          // النسخ والحذف تحت القفل نفسه وفي معاملة واحدة. الاسم مولّد محلياً فقط.
+          if (backupName) {
+            if (!/^records_backup_reset_[a-f0-9]{32}$/.test(backupName)) throw new Error("Invalid snapshot name");
+            await tx.unsafe(`create table books.${backupName} as select now() as backed_up_at, r.* from books.records r`);
+            await tx.unsafe(`alter table books.${backupName} enable row level security`);
+            await tx.unsafe(`revoke all on books.${backupName} from public, anon, authenticated`);
+          }
           const ups = writes.filter(w => !w.del).map(w => ({ tbl: w.table, id: w.id, ord: w.ord, emp_id: w.data.Emp_ID ? String(w.data.Emp_ID) : null, data: w.data }));
           const dels = writes.filter(w => w.del).map(w => ({ tbl: w.table, id: w.id }));
           if (dels.length) await tx`delete from books.records r using jsonb_to_recordset(${tx.json(dels)}) as x(tbl text, id text) where r.tbl = x.tbl and r.id = x.id`;
@@ -189,6 +196,20 @@ const reply = (o: any, status = 200, gz = false) => {
   return new Response(body, { status, headers });
 };
 
+// المراحل المجدولة قد تبدأ قبل المهمة اليومية. نتحقق عند أول فتح للبوابة
+// ونراجع العلامة داخل القفل كي لا تتكرر عملية النقل بين نسخ الخادم.
+let nextPhaseCheck = 0;
+async function checkScheduledOpening(rt: any) {
+  if (Date.now() < nextPhaseCheck || !rt.E.processScheduledOpening) return;
+  const due = await sql`select 1 from books.records
+    where tbl = '06_Phases' and data->>'Phase_Status' = 'Open'
+      and (data->>'Carry_Opened') is distinct from data->>'Start_DateTime'
+      and to_char(now() at time zone 'Africa/Cairo','YYYY-MM-DD HH24:MI:SS')
+        between data->>'Start_DateTime' and data->>'End_DateTime' limit 1`;
+  if (due.length) await rt.run(store, 'OPEN_PHASE', (g:any)=>g.processScheduledOpening());
+  nextPhaseCheck = Date.now()+15000;
+}
+
 async function handle(action: string, payload: any, token: string, clientIp = '') {
   // مسار الحجز (funnel) وأخطاء الموظفين: كتابة مباشرة خفيفة بلا محرك ولا أقفال — مرة واحدة لكل موظف/خطوة/يوم
   if (action === 'TRACK') {
@@ -277,13 +298,9 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     if (!s) return EXPIRED;
     if (!(s.userType === 'ADMIN' && s.role === 'Admin' && String(s.userId) === 'USR-01')) return { success: false, message: 'هذه العملية لمدير المنظومة فقط.' };
     if (String(payload?.confirm || '') !== 'تصفير') return { success: false, message: 'اكتب كلمة «تصفير» للتأكيد.' };
-    const [lk] = await sql`select data->>'Setting_Value' as v from books.records where tbl = '01_Settings' and data->>'Setting_Key' = 'RESET_LOCKED' limit 1`;
-    if (lk && String(lk.v).toLowerCase() === 'true') return { success: false, message: 'التصفير مقفول بعد الإطلاق (إعداد RESET_LOCKED).' };
-    const name = 'records_backup_reset_' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-    await sql.unsafe(`create table books.${name} as select now() as backed_up_at, r.* from books.records r`);
-    await sql.unsafe(`alter table books.${name} enable row level security`);
-    await sql.unsafe(`revoke all on books.${name} from public, anon, authenticated`);
-    const res = await rt.run(store, action, rt.apiFn(action, payload, s));
+    const name = 'records_backup_reset_' + crypto.randomUUID().replaceAll('-', '');
+    const resetStore = { transact: (fn: any, opts: any) => store.transact(fn, { ...opts, backupName: name }) };
+    const res = await rt.run(resetStore, action, rt.apiFn(action, payload, s));
     if (res && res.success) res.message = (res.message || '') + ' (نسخة احتياطية: ' + name + ')';
     return res;
   }
@@ -341,6 +358,7 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
   }
   let session = null;
   if (action !== 'GET_PUBLIC_INIT_DATA' && action !== 'GET_SUPPLIER_PORTAL' && action !== 'SUPPLIER_UPDATE_PO_ITEM') { session = await verify(token); if (!session) return EXPIRED; }
+  if (session && ["GET_ADMIN_DASHBOARD_DATA","GET_EMPLOYEE_PORTAL_DATA","SUBMIT_OR_UPDATE_RESERVATION"].includes(action)) await checkScheduledOpening(rt);
   // لوحة الإدارة: بصمة البيانات (عدد الصفوف + آخر تعديل + نسخة المنطق). لو زي اللي عند المتصفح ← بلا إعادة إرسال
   if (action === 'GET_ADMIN_DASHBOARD_DATA' && session && session.userType === 'ADMIN') {
     const [v] = await sql`select count(*)::text as c, coalesce(max(xmin::text::bigint), 0)::text as x from books.records`;
