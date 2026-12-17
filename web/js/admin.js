@@ -225,7 +225,7 @@ function dashQuickActions(status) {
     <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${a[2]}">${ic(a[1])}</span>
     <span class="min-w-0 flex-1"><span class="block font-bold text-[13px] text-slate-900 truncate">${a[3]}</span><span class="block text-[11px] text-slate-500 truncate">${a[4]}</span></span>
     <span class="text-slate-300 group-hover:text-brand-600 transition">${ic("chevron-left", "!w-4 !h-4")}</span>
-  </a>`).join("")}</div>`;
+  </a>`).join("")}</div>${APP.user.role==="Admin"?`<button class="btn btn-outline btn-sm mt-3" data-act="booksTraining">${ic("graduation-cap")} تدريب إدارة الكتب</button>`:""}`;
 }
 
 Router.add("/a/dash", view => {
@@ -4911,3 +4911,37 @@ function supplyReview() {
     {t:"التوفر",v:r=>r.status==="Available"?"كامل":r.status==="Partial"?"جزئي · "+fmt(r.availQty):"غير متاح"},
     {t:"الشحن المتوقع",v:r=>esc(r.shipDate||"لم يحدد")},{t:"السبب أو الملاحظة",v:r=>esc(r.note||"—")}],rows);
 }
+
+// التدريب يعرض نتائج خطوات مُحاكاة معزولة. لا يبدّل APP.adm أو المرحلة الحقيقية.
+on("booksTraining",()=>{
+  if(APP.user?.role!=="Admin") return;
+  const m=UI.open("",{title:"تدريب إدارة الكتب",sub:"بيانات وهمية مؤقتة · لا إرسال للأعضاء أو تغيير في المخزون"});
+  const body=$("[data-body]",m.root);
+  function start(){
+    body.innerHTML=`<h4 class="font-bold mb-2">اختَر تجربة التوريد</h4>
+      <p class="text-sm text-slate-500 mb-4">تابع حجز عضوين لأربع نسخ من الحصر حتى التسليم وفتح مرحلة جديدة.</p>
+      <button class="btn btn-primary w-full mb-2" data-scenario="partial">توريد جزئي وترحيل نسخة</button>
+      <button class="btn btn-outline w-full" data-scenario="full">توريد كامل وتسليم الكل</button>`;
+    for(const btn of body.querySelectorAll("[data-scenario]")) btn.onclick=async()=>{
+      body.innerHTML=UI.skeleton(2);
+      const r=await call("BOOKS_TRAINING",{shortage:btn.dataset.scenario==="partial"});
+      if(!m.root.isConnected) return;
+      if(!r.success){start();return toast(r.message,"danger");}
+      show(r.steps,0);
+    };
+  }
+  function show(steps,index){
+    const s=steps[index], end=index===steps.length-1;
+    body.innerHTML=`<div class="flex gap-1 mb-4">${steps.map((_,k)=>`<div class="flex-1 h-1.5 rounded-full ${k<=index?"bg-brand-600":"bg-slate-100"}"></div>`).join("")}</div>
+      <div class="text-xs font-bold text-brand-700 mb-2">الخطوة ${fmt(index+1)} من ${fmt(steps.length)}</div>
+      <h4 class="text-lg font-bold">${esc(s.title)}</h4><p class="text-sm text-slate-500 my-3">${esc(s.detail)}</p>
+      <div class="grid grid-cols-2 gap-2 mb-4">${[["المطلوب بالأولى",s.ordered],["المخصّص",s.allocated],["المسلّم",s.delivered],["المرحّل للثانية",s.next],["الفواتير بالجنيه",s.billed],["المحصّل بالجنيه",s.paid]].map(([k,v])=>UI.stat(k,fmt(v))).join("")}</div>
+      <div class="flex gap-2"><button class="btn btn-primary flex-1" data-next>${end?"تجربة أخرى":"التالي"}</button>
+      ${index?`<button class="btn btn-outline" data-prev>السابق</button>`:""}</div>
+      <button class="btn btn-ghost w-full mt-2" data-clear>إنهاء ومسح التدريب</button>`;
+    body.querySelector("[data-next]").onclick=()=>end?start():show(steps,index+1);
+    if(index) body.querySelector("[data-prev]").onclick=()=>show(steps,index-1);
+    body.querySelector("[data-clear]").onclick=()=>m.close();
+  }
+  start();
+});

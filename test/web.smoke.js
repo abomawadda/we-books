@@ -378,11 +378,17 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await click('[data-act="gapF"][data-id="short"]'); check(d.querySelector('#gapList'), 'gap filter');
   await go('/a/people'); check(/لم يحجزوا/.test(d.getElementById('view').textContent), 'people page');
   await click('[data-act="pplTab"][data-id="skip"]'); await settle(); await settle(); check(!d.querySelector('#pplBody .skeleton'), 'skipped tab loads');
+  await go('/a/dash');
+  await click('[data-act="booksTraining"]');
+  await click('[data-scenario="partial"]'); await settle();
+  for(let i=1;i<6;i++) await click('[data-next]');
+  check(dialog().textContent.includes('فتح المرحلة الثانية'),'training finishes with carry');
+  await click('[data-clear]'); await settle();
   const sample=w.eval('APP').adm.empInvoices[0];
   if(sample) {
     const verifyBooks=()=>w.eval("bookExceptions")(w.eval("APP").adm,sample.Phase_ID);
     const baseline=verifyBooks();
-    console.log("reconciliation baseline",JSON.stringify(baseline.slice(0,3)));
+    check(!baseline.length,"no false differences");
     const value=sample.Net_Final_Invoice_Amount;
     sample.Net_Final_Invoice_Amount=Number(value)+1;
     check(verifyBooks().length===baseline.length+1,"invoice drift detected");

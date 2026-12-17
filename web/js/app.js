@@ -195,11 +195,11 @@ const Shell = {
 
       <div class="flex-1 min-w-0 flex flex-col">
         <header class="no-print sticky top-0 z-30 bg-slate-50/85 backdrop-blur-xl border-b border-slate-200/70">
-          <div class="app-container flex items-center gap-2 sm:gap-3 h-16 px-4 sm:px-6 lg:px-8">
+          <div class="${admin?"books-admin-bar":""} app-container flex items-center gap-2 sm:gap-3 h-16 px-4 sm:px-6 lg:px-8">
             <button type="button" data-act="toggleSide" id="hdSideToggle" class="icon-btn hidden md:inline-flex !w-9 !h-9 ring-1 ring-slate-200 bg-white text-slate-600 hover:text-brand-700 shrink-0" title="${col ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية لتوسيع العرض"}" aria-label="طي أو توسيع القائمة الجانبية">${ic(col ? "panel-right-open" : "panel-right-close")}</button>
             ${Brand.logo("we", "md:hidden w-10 h-10")}
             <div class="min-w-0 flex-1"><div id="hdCrumb" class="adm-crumb hidden"></div><div id="hdTitle" class="font-display font-bold text-slate-900 text-[15px] sm:text-lg leading-tight line-clamp-2"></div><div id="hdSub" class="text-[11.5px] text-slate-500 truncate"></div></div>
-            ${admin ? `<button type="button" id="admCmdBtn" data-act="admCmd" class="adm-cmd-btn hidden lg:inline-flex shrink-0" title="بحث سريع في الشاشات والأعضاء والكتب (Ctrl+K)">${ic("search", "!w-4 !h-4 text-slate-400")}<span>بحث سريع…</span><kbd class="adm-kbd">Ctrl+K</kbd></button><button type="button" data-act="admCmd" class="icon-btn lg:hidden" aria-label="بحث سريع" title="بحث سريع">${ic("search")}</button>` : ""}
+            ${admin ? `<button type="button" id="admCmdBtn" data-act="admCmd" class="adm-cmd-btn hidden lg:inline-flex shrink-0" title="بحث في الشاشات والأعضاء والكتب والفواتير والإيصالات (Ctrl+K)">${ic("search", "!w-4 !h-4 text-slate-400")}<span>بحث سريع…</span><kbd class="adm-kbd">Ctrl+K</kbd></button><button type="button" data-act="admCmd" class="icon-btn lg:hidden" aria-label="بحث سريع" title="بحث سريع">${ic("search")}</button>` : ""}
             <div id="phaseBox" class="shrink-0 ${admin ? "" : "hidden sm:block"}"></div>
             ${admin ? "" : `<a id="hdCartBtn" href="#/e/cart" class="icon-btn relative" aria-label="السلة" title="السلة">${ic("shopping-cart")}<span id="cartBadge" class="hidden absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-brand-950 text-[10.5px] font-bold flex items-center justify-center num">0</span></a>`}
             <button data-act="refresh" class="icon-btn ${admin ? "" : "hidden sm:inline-flex"}" aria-label="تحديث البيانات" title="تحديث">${ic("refresh-cw")}</button>

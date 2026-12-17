@@ -14,6 +14,10 @@ function makeContext(clock) {
   const run = (key, fn, o) => rt.runSync(store, key, fn, o);
   const api = (a, p, t) => {
     const e = t && rt.cache.get(t);
+    if (a === 'BOOKS_TRAINING') {
+      if (!e || JSON.parse(e.v).role !== 'Admin') return {success:false};
+      return require('../supabase/functions/books-api/training.js').trainingRun(code,sha256,p.shortage);
+    }
     const scope = rt.scopeFor(a, p, e ? JSON.parse(e.v) : null);
     return run(a, g => g.callServerApi(a, p || {}, t), { scope });
   };

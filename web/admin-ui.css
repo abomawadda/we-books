@@ -520,3 +520,22 @@
 .adm-shell .btn:active:not(:disabled) {
   transform: scale(0.98);
 }
+
+/* لا تجمع اختصار لوحة المفاتيح مع زر البحث المختصر */
+@media (max-width:1023px) {
+  .books-admin-bar #admCmdBtn { display:none }
+}
+@media (min-width:1024px) {
+  .books-admin-bar .icon-btn[data-act="admCmd"] { display:none }
+}
+@media (max-width:639px) {
+  .books-admin-bar { gap:4px; padding-inline:10px }
+  .books-admin-bar #hdCrumb, .books-admin-bar #hdSub,
+  .books-admin-bar > :last-child { display:none }
+  .books-admin-bar #hdTitle { font-size:13px; line-height:1.5; overflow:hidden; max-height:39px }
+  .books-admin-bar #phaseBox button { max-width:28vw; padding-inline:6px; gap:4px }
+  .books-admin-bar .icon-btn { width:34px; flex-shrink:0 }
+}
+@media (max-width:375px) {
+  .books-admin-bar > :nth-child(2) { display:none }
+}

@@ -13,7 +13,7 @@ Notif.list = function () {
     out.unshift({ id: "priced-" + i.Book_ID + "-" + b.Emp_Selling_Price, icon: "badge-percent", tone: "green", title: `اتسعّر «${bookLbl(b, i.Book_ID)}» 🎉`, body: `سعره لك ${fmt(b.Emp_Selling_Price)} ج.م بدل ${fmt(b.Cover_Price)}${i.Beneficiary ? " — لـ " + i.Beneficiary : ""}`, href: "#/e/orders" });
   });
   const ready = items.reduce((s, i) => s + Math.max(0, n(i.Allocated_Qty) - n(i.Delivered_Qty)), 0);
-  if (ready) out.unshift({ id: "ready-" + ready, icon: "package-check", tone: "green", title: `كتبك جاهزة — ${booksWord(ready)} 📦`, body: "افتح «حجوزاتي» تشوف موعدك ورمز الاستلام", href: "#/e/orders" });
+  if (ready && !pickupInfo().isPacked) out.unshift({ id: "ready-" + APP.phaseId + "-" + ready, icon: "package-check", tone: "green", title: `اتخصّص لك ${booksWord(ready)} 📦`, body: "افتح «حجوزاتي» تشوف موعدك ورمز الاستلام", href: "#/e/orders" });
   return out;
 };
 
@@ -1145,6 +1145,15 @@ Notif.list = function () {
   const sc = typeof parseSched === "function" ? parseSched((r.settings || {}).PICKUP_SCHEDULE) : null;
   if (sc?.packed?.[APP.user.empId] && pickupInfo().ready>0) {
     out.unshift({ id: "packed-" + ph.Phase_ID + "-" + sc.packed[APP.user.empId], icon: "package-check", tone: "green", title: "طرد كتبك مغلّف وجاهز على الشباك", body: "يمكنك الحضور للاستلام مباشرة بدون انتظار", href: "#/e/orders" });
+  }
+  const pickup=pickupInfo();
+  if(pickup.ready && pickup.slot && pickup.bookedIdx>=0 && pickup.slot.date>=cairoToday()) {
+    out.unshift({id:["slot",ph.Phase_ID,pickup.slot.date,pickup.slot.from,pickup.slot.to,sc.place].join("-"),icon:"calendar-clock",tone:"brand",title:"موعد استلام كتبك",body:[slotTxt(pickup.slot),sc.place].filter(Boolean).join(" · "),href:"#/e/orders"});
+  }
+  const inv=(r.myInvoices||[]).find(i=>i.Phase_ID===ph.Phase_ID);
+  if(inv) {
+    const latest=(r.myPayments||[]).filter(p=>p.Emp_Inv_ID===inv.Emp_Inv_ID && !isTrue(p.Is_Voided) && n(p.Amount)!==0).sort((a,b)=>String(b.Payment_Date).localeCompare(String(a.Payment_Date)))[0];
+    if(latest) out.push({id:"receipt-"+latest.Receipt_No,icon:"receipt",tone:"green",title:n(latest.Amount)>0?"تم تسجيل دفعة لكتبك":"تم تسجيل رد رصيد",body:fmt(Math.abs(n(latest.Amount)))+" ج.م · إيصال "+latest.Receipt_No,href:"#/e/pay"});
   }
   // 3) قرار الإدارة على طلب تعديل بيانات ملف الموظف
   (r.myChangeRequests || []).filter(x => x.Status === "Approved" || x.Status === "Rejected").forEach(x => {

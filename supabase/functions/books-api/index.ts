@@ -1,5 +1,6 @@
 // خادم مبادرة الكتب على Supabase Edge Functions:
 // POST {action, payload, token} ← JSON. منطق العمل في logic.js ويشغّله engine.js.
+import { trainingRun } from './training.js';
 import postgres from 'npm:postgres@3.4.5';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
@@ -42,7 +43,7 @@ async function runtime() {
     const commit = (c && c.value) || CODE_COMMIT;
     if (commit !== rtCommit || !rtP) {
       rtCommit = commit;
-      rtP = loadLogic(commit).then(code => createRuntime({ code, sha256 })).catch(e => { rtP = null; rtCommit = ''; throw e; });
+      rtP = loadLogic(commit).then(code => ({...createRuntime({ code, sha256 }), train:(shortage:boolean)=>trainingRun(code,sha256,shortage)})).catch(e => { rtP = null; rtCommit = ''; throw e; });
     }
   }
   return rtP;
@@ -358,6 +359,10 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
   }
   let session = null;
   if (action !== 'GET_PUBLIC_INIT_DATA' && action !== 'GET_SUPPLIER_PORTAL' && action !== 'SUPPLIER_UPDATE_PO_ITEM') { session = await verify(token); if (!session) return EXPIRED; }
+  if (action === 'BOOKS_TRAINING') {
+    if (session?.userType !== 'ADMIN' || session.role !== 'Admin' || session.mustChangePassword) return {success:false,message:'التدريب متاح لمدير المنظومة فقط.'};
+    return rt.train(payload?.shortage !== false);
+  }
   if (session && ["GET_ADMIN_DASHBOARD_DATA","GET_EMPLOYEE_PORTAL_DATA","SUBMIT_OR_UPDATE_RESERVATION"].includes(action)) await checkScheduledOpening(rt);
   // لوحة الإدارة: بصمة البيانات (عدد الصفوف + آخر تعديل + نسخة المنطق). لو زي اللي عند المتصفح ← بلا إعادة إرسال
   if (action === 'GET_ADMIN_DASHBOARD_DATA' && session && session.userType === 'ADMIN') {
