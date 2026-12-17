@@ -194,7 +194,7 @@ fail(voidRes, 'finance cannot void', /صلاحية/);
 at(2027, 1, 21, 9);
 ok(api('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'المرحلة الثانية', startDate: '2027-01-21', endDate: '2027-01-31' }, coord), 'phase 2');
 ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-02', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'CASH' }, e2), 'e2 books phase2');
-const carry = ok(api('CARRY_WAITLIST_TO_PHASE', { fromPhaseId: 'PH-01', toPhaseId: 'PH-02' }, coord), 'carry');
+const carry = ok(api('CARRY_WAITLIST_TO_PHASE', { fromPhaseId: 'PH-01', toPhaseId: 'PH-02', includeUndecided: true, reason: 'اعتماد المنسق بعد مراجعة النواقص' }, coord), 'carry');
 const c3 = rows(S.RES_ITEMS).find(i => i.Emp_ID === '1003' && i.Phase_ID === 'PH-02');
 assert.ok(c3.Priority_Timestamp.startsWith('2026-11-06 09:00'), 'carried keeps old priority');
 at(2027, 2, 2, 9);

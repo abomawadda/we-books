@@ -139,7 +139,7 @@ function tracker(input) {
   const ready = active.reduce((s, i) => s + Math.max(0, n(i.Allocated_Qty) - n(i.Delivered_Qty)), 0);
   const remUnalloc = Math.max(0, req - alloc);
   const remTotal = Math.max(0, req - deliv);
-  const carried = all.filter(i => i.Allocation_Status === "Carried_Forward").reduce((s, i) => s + Math.max(0, n(i.Requested_Qty) - n(i.Allocated_Qty)), 0);
+  const carried = sum(((APP.emp || {}).myReservationItems || []).filter(i=>i.Carried_From_Item_ID && !String(i.Allocation_Status).startsWith("Cancelled") && all.some(x=>x.Res_Item_ID===i.Carried_From_Item_ID)), "Requested_Qty");
   const steps = active.map(i => itemStage(i).step).filter(x => x >= 0);
   const maxStep = steps.length ? Math.max(...steps) : 0;
   const fullDone = req > 0 && deliv >= req;
@@ -205,8 +205,8 @@ function carryNotice(ph) {
   if (!ph || ph.Booking_Open) return null;
   const st = ph.Effective_Status || ph.Phase_Status;
   // المُرحَّل فعلاً = اللي نسخته في المرحلة الجديدة لسه قائمة (لو اتلغت هناك ميتحسبش)
-  const all = APP.emp.myReservationItems || [], live = id => all.some(x => x.Carried_From_Item_ID === id && !String(x.Allocation_Status).startsWith("Cancelled"));
-  const carried = Emp.phaseItems().filter(i => i.Allocation_Status === "Carried_Forward" && (!all.some(x => x.Carried_From_Item_ID === i.Res_Item_ID) || live(i.Res_Item_ID))).reduce((s, i) => s + Math.max(0, n(i.Requested_Qty) - n(i.Allocated_Qty)), 0);
+  const sourceIds = new Set(Emp.phaseItems().map(i=>i.Res_Item_ID));
+  const carried = sum((APP.emp.myReservationItems || []).filter(i=>sourceIds.has(i.Carried_From_Item_ID) && !String(i.Allocation_Status).startsWith("Cancelled")), "Requested_Qty");
   const pending = allocRan(ph, Emp.activeItems()) ? Emp.activeItems().reduce((s, i) => s + Math.max(0, n(i.Requested_Qty) - n(i.Allocated_Qty)), 0) : 0;
   const chose = Emp.activeItems().filter(i => n(i.Requested_Qty) > n(i.Allocated_Qty)).every(i => i.Waitlist_Choice === "carry");
   if (pending > 0) return { qty: pending, text: chose ? `تنويه: متبقٍ لك ${booksWord(pending)} لم تتوفر بعد — وافقت على ترحيلها للمرحلة القادمة بأولوية الحجز.` : `تنويه: متبقٍ لك ${booksWord(pending)} لم تتوفر بعد — اختار من «حجوزاتي»: ترحيلها للمرحلة القادمة أو إنهاء حجزك على المتاح.` };

@@ -23,6 +23,8 @@ jobs:
           done
       - name: Run Full Scenario Tests
         run: set -o pipefail; node test/scenarios.test.js | tail -n 10
+      - name: Run Transfer and Reset Tests
+        run: node test/transfers.test.js
       - name: Run Price Visibility & Term Reset Tests
         run: node test/prices-hidden.test.js
       - name: Run Books-Pro & Enterprise Tests

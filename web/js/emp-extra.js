@@ -123,7 +123,7 @@ function waitBox() {
     <div class="flex items-center gap-2 font-bold text-[15.5px] text-sky-900">⏳ كتب لسه موصلتش</div>
     <p class="text-[12.5px] text-slate-600 mt-1">مش داخلة في فاتورتك ومش هتدفع تمنها دلوقتي.</p>
     <ul class="mt-2 text-[13.5px] divide-y divide-slate-100">${list}</ul>
-    ${decided ? `<div class="mt-3 rounded-xl bg-emerald-50 text-emerald-800 p-3 text-[13px] font-semibold">${ic("circle-check")} هتترحّل للمرحلة الجاية بوقت حجزك.</div>
+    ${decided ? `<div class="mt-3 rounded-xl bg-emerald-50 text-emerald-800 p-3 text-[13px] font-semibold">${ic("circle-check")} ${esc((w.find(i=>String(i.Unallocated_Reason).startsWith("تعذر الترحيل"))||{}).Unallocated_Reason || "سجّلنا طلبك. هنبلغك عند إتمام النقل.")}</div>
       <button class="btn btn-outline btn-sm w-full mt-2" data-act="printLeftoverE">${ic("printer")} اطبع طلب الحجز بالمتبقي</button>
       <button class="btn btn-ghost btn-sm w-full mt-2 !text-rose-600" data-act="waitDecide" data-id="cancel">لا، أنهي حجزي على اللي وصل بس</button>`
     : `<div class="grid gap-2 mt-3"><button class="btn btn-primary !h-12" data-act="waitDecide" data-id="carry">${ic("check")} رحّلها للمرحلة الجاية</button>
@@ -149,7 +149,7 @@ on("waitDecide", async v => {
     return;
   }
   await reloadData();
-  happyDialog("📦", "اتحجزت لك في الدفعة الجديدة!", "كتبك اللي لسه موصلتش محفوظة بوقت حجزك، وأول ما المرحلة الجديدة تتفتح هتلاقيها في حجزك وهنبلغك على طول 🔔");
+  happyDialog("📦", "طلب الترحيل", r.message);
 });
 /** نافذة مبهجة قصيرة */
 function happyDialog(emoji, title, body, cta) {
@@ -167,7 +167,7 @@ function phaseSummary(pid) {
     const carried = i.Allocation_Status === "Carried_Forward" || /رُحِّلت/.test(i.Unallocated_Reason || "");
     const kids = (APP.emp.myReservationItems || []).filter(x => x.Carried_From_Item_ID === i.Res_Item_ID), dead = kids.length && kids.every(x => String(x.Allocation_Status).startsWith("Cancelled"));
     s.req += rq; s.deliv += dl; s.ready += Math.max(0, al - dl); if (!carried) s.wait += Math.max(0, rq - Math.max(al, dl)); // المُرحَّل خرج من المرحلة دي
-    if (carried && !dead) s.carried += 1; });
+    if (carried && !dead) s.carried += sum(kids.filter(k=>!String(k.Allocation_Status).startsWith("Cancelled")), "Requested_Qty"); });
   return s;
 }
 /** بطاقة «مرحلة جديدة»: تظهر في الرئيسية عند فتح مرحلة والموظف له حجز في مرحلة سابقة */
@@ -314,38 +314,11 @@ on("retReq", async (id, kind0) => {
 /** الأيام الباقية على انتهاء مدة المرتجع (من تاريخ الاستلام) أو null لو غير معروف */
 function retDaysLeft(i) { const win = n(((APP.emp || {}).settings || {}).EMP_RETURN_WINDOW_DAYS) || 7, d = new Date(String(i.Delivered_At || "").replace(" ", "T")); if (!i.Delivered_At || isNaN(d)) return null; return Math.max(0, Math.ceil(win - (Date.now() - d) / 864e5)); }
 
-// ---------------------------------------------------------------- ترحيل تلقائي للكتب المعلّقة لما تتفتح مرحلة جديدة
-/** بنود في مرحلة قديمة اختار الموظف ترحيلها ولم تُنقل بعد (اختار قبل فتح المرحلة الجديدة) */
-function pendingCarry() {
-  const r = APP.emp || {}, open = (r.phases || []).find(p => p.Booking_Open);
-  if (!open) return null;
-  const its = (r.myReservationItems || []).filter(i => i.Phase_ID !== open.Phase_ID && i.Waitlist_Choice === "carry" && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward" && n(i.Requested_Qty) > Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)));
-  if (!its.length) return null;
-  return { open, from: [...new Set(its.map(i => i.Phase_ID))], qty: its.reduce((s, i) => s + n(i.Requested_Qty) - Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), 0) };
-}
-let _carrying = false;
-async function autoCarry() {
-  const pc = pendingCarry(); if (!pc || _carrying) return false;
-  _carrying = true;
-  try {
-    for (const pid of pc.from) await call("WAITLIST_DECISION", { choice: "carry", phaseId: pid });
-    APP.phaseId = pc.open.Phase_ID; APP.phasePicked = true; Emp.dirty = false;
-    await Emp.load();
-    toast(`🚚 ${booksWord(pc.qty)} من حجزك السابق اترحّلت لـ «${pc.open.Phase_Name}» بوقت حجزك`, "success");
-    return true;
-  } finally { _carrying = false; }
-}
-const _empLoadBase = Emp.load;
-Emp.load = async function () {
-  await _empLoadBase.apply(Emp, arguments);
-  if (pendingCarry()) await autoCarry();
-};
 /** «كمّل الحجز» من مرحلة مقفولة يفتح المرحلة المفتوحة بكتبه المرحّلة */
 const _wizStartBase = ACTIONS.wizStart;
 on("wizStart", async (...a) => {
   const r = APP.emp || {}, open = (r.phases || []).find(p => p.Booking_Open);
   if (open && open.Phase_ID !== APP.phaseId) {
-    await autoCarry();
     if (APP.phaseId !== open.Phase_ID) { APP.phaseId = open.Phase_ID; APP.phasePicked = true; Emp.dirty = false; await Emp.load(); }
     try { wzClear(); } catch (_) {}
   }

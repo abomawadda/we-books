@@ -3125,7 +3125,7 @@ function settingsList(d) {
   const groups = new Map();
   const words = normArSearch(Q.settingsQuery || "").split(/\s+/).filter(Boolean);
   for (const s of d.settings) {
-    if (s.Setting_Key === "ROLE_PERMISSIONS") continue;
+    if (["ROLE_PERMISSIONS","RESET_LOCKED"].includes(s.Setting_Key)) continue;
     const group = settingGroup(s.Setting_Key);
     const text = normArSearch([group, s.Description, s.Setting_Key, s.Setting_Value].join(" "));
     if (!words.every(w => text.includes(w))) continue;
@@ -3151,15 +3151,27 @@ Router.add("/a/settings", view => {
     + permsSection()
     + (APP.user.role === "Admin" && APP.user.userId === "USR-01" ? `<details class="card card-pad mt-6 border border-rose-200 bg-rose-50/40"><summary class="cursor-pointer font-bold text-rose-700">إجراءات حساسة</summary>
       <h3 class="font-bold text-rose-700 flex items-center gap-2">${ic("triangle-alert")} منطقة الخطر · تصفير بيانات التشغيل</h3>
-      <p class="text-[13px] text-slate-600 mt-1.5 leading-relaxed">يحذف نهائيًا: المراحل، الحجوزات، التوريدات، فواتير المكتبة والموظفين، الأقساط، الإيصالات والمدفوعات، المخزون، المصروفات، سجل التدقيق وإغلاقات الخزينة، ويُصفّر الترقيم. <b>يبقى:</b> الموظفون والكتب والأسعار والمكتبات والإعدادات والحسابات.</p>
-      <button class="btn btn-danger btn-sm mt-3" data-act="resetOps">${ic("trash-2")} تصفير بيانات التشغيل</button></details>` : "");
+      <p class="text-sm mt-3">تُحفظ نسخة احتياطية قبل الحذف. يبقى الموظفون وأبناؤهم وطلبات تعديل بياناتهم والحسابات والكتالوج وأسعاره الحالية والمكتبات وسجل التدقيق.</p>
+      <button class="btn btn-danger btn-sm mt-3" data-act="resetOps">${ic("trash-2")} مراجعة التصفير ${isTrue(d.settingsMap.RESET_LOCKED) ? "· مقفل" : ""}</button></details>` : "");
 });
 on("resetOps", async () => {
-  if (!await UI.confirm({ title: "تصفير بيانات التشغيل", message: "سيتم حذف كل المراحل والحجوزات والتوريدات والفواتير والمدفوعات وسجل التدقيق نهائيًا، وتصفير الترقيم. الموظفون والكتب والأسعار والمكتبات لن تُمس.\n\nمتأكد؟ (الخطوة التالية للتأكيد النهائي)", ok: "متابعة", tone: "danger", icon: "triangle-alert" })) return;
-  const v = await UI.form({ title: "تأكيد نهائي", fields: [{ name: "confirm", label: "اكتب كلمة «تصفير» للتأكيد", required: true }] });
+  const d = A(), locked = isTrue(d.settingsMap.RESET_LOCKED);
+  const counts = [d.phases,d.resHeaders,d.resItems,d.empPayments].map(xs=>xs.length);
+  const phrase = locked ? "تصفير بيانات التشغيل" : "تصفير";
+  if (!await UI.confirm({ title:"مراجعة بيانات التشغيل", message:
+    `سيُحذف ${counts[0]} مرحلة و${counts[1]} حجز و${counts[2]} بند و${counts[3]} حركة سداد. يشمل ذلك التوريدات والفواتير والأقساط والمخزون والمصروفات وإغلاقات الخزينة ومسودات السلال وقوائم أسعار الترم وإعلانات المراحل. يبدأ ترقيم المستندات من جديد.
+
+يبقى سجل التدقيق وبيانات الأعضاء والكتب وأسعار الكتالوج.`,
+    ok:"متابعة",tone:"danger",icon:"triangle-alert" })) return;
+  const v = await UI.form({title:locked ? "فتح القفل لمرة واحدة" : "تأكيد التصفير",intro:"التنفيذ للمدير الأساسي فقط. يعود القفل تلقائيًا بعد العملية.",
+    fields:[{name:"confirm",label:"اكتب «"+phrase+"» للتأكيد",required:true}],ok:"نسخ احتياطي وتصفير"});
   if (!v) return;
-  if (String(v.confirm).trim() !== "تصفير") return toast("الكلمة غير مطابقة — لم يُنفَّذ شيء", "warning");
-  await act("RESET_OPERATIONAL_DATA", { confirm: "تصفير" });
+  if (String(v.confirm).trim()!==phrase) return toast("الكلمة غير مطابقة. لم يُحذف شيء.","warning");
+  const result=await act("RESET_OPERATIONAL_DATA",{confirm:"تصفير",unlockOnce:locked ? phrase : "",review:counts.join("/")});
+  if (result && result.success) {
+    APP.phaseId=""; APP.phasePicked=false;
+    UI.open(`<p class="text-sm break-words">${esc(result.message)}</p><button class="btn btn-primary mt-4" data-close>تم</button>`,{title:"تم التصفير وإعادة القفل"});
+  }
 });
 // ---------------- مصفوفة الصلاحيات (المدير يحدد ما يفعله كل دور)
 // [الدور، الاسم، اختصار للموبايل، باقي الاسم للشاشات الأكبر]
@@ -3643,10 +3655,10 @@ function allocTable() {
 }
 Router.add("/a/alloc", view => {
   if (noPhase(view)) return;
-  const items = phaseItems(), others = A().phases.filter(p => p.Phase_ID !== APP.phaseId);
+  const items = phaseItems();
   const req = sum(items, "Requested_Qty"), al = sum(items, "Allocated_Qty");
   view.innerHTML = UI.pageHead("التوزيع حسب وقت الحجز", "كل نسخة تُخصَّص بوقت حجزها؛ الأقدم أولاً",
-    pxVisBtns() + lockedBtn("CARRY_WAITLIST_TO_PHASE", others.length ? `<button class="btn btn-outline btn-sm" data-act="carry">${ic("arrow-left-right")} ترحيل المنتظرين</button>` : "") + lockedBtn("RUN_ALLOCATION_ENGINE", `<button class="btn btn-success btn-sm" data-act="runAlloc">${ic("play")} تشغيل التوزيع</button>`))
+    pxVisBtns() + lockedBtn("CARRY_WAITLIST_TO_PHASE", `<button class="btn btn-outline btn-sm" data-act="carry">${ic("arrow-left-right")} مركز الترحيلات</button>`) + lockedBtn("RUN_ALLOCATION_ENGINE", `<button class="btn btn-success btn-sm" data-act="runAlloc">${ic("play")} تشغيل التوزيع</button>`))
     + `<div class="grid grid-cols-3 gap-3 sm:gap-4 mb-4">${UI.kpi("محجوز", fmt(req), { icon: "book-open", tone: "blue" })}${UI.kpi("مخصص", fmt(al), { icon: "list-checks", tone: "green", pct: req ? al / req * 100 : 0 })}${UI.kpi("منتظر", fmt(Math.max(0, req - al)), { icon: "hourglass", tone: req - al > 0 ? "amber" : "gray" })}</div>`
     + `<section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qAlloc", Q.alloc, "تصفية بالكتاب أو الموظف")}
       <div class="scroll-x !mx-0 !px-0">${[["", "الكل"], ["wait", "غير مكتمل"], ["Fully_Allocated", "مخصص بالكامل"], ["Waitlisted", "في الانتظار"]].map(f => `<button class="chip !h-9" data-act="allocF" data-id="${f[0]}" aria-pressed="${(Q.allocF || "") === f[0]}">${f[1]}</button>`).join("")}</div></div>
@@ -3689,10 +3701,55 @@ on("resetTermPrices", async () => {
   if (v) await act("RESET_TERM_PRICES", { academicYear: v.academicYear, term: v.term, resetCatalog: v.resetCatalog === "yes", confirm: String(v.confirm || "").trim() });
 });
 on("runAlloc", () => act("RUN_ALLOCATION_ENGINE", { phaseId: APP.phaseId }, { title: "تشغيل التوزيع", message: "سيُوزَّع المخزون الحر على الحجوزات حسب وقت حجز كل نسخة، وتصدر/تُحدَّث فواتير الموظفين.", ok: "تشغيل" }));
-on("carry", async () => {
-  const v = await UI.form({ title: "ترحيل المنتظرين", intro: "يُنقل كل ما لم يُخصَّص إلى المرحلة المختارة مع الاحتفاظ بوقت حجزه الأصلي.",
-    fields: [{ name: "to", label: "إلى مرحلة", type: "select", options: A().phases.filter(p => p.Phase_ID !== APP.phaseId).map(p => [p.Phase_ID, p.Phase_Name]) }], ok: "ترحيل", icon: "arrow-left-right" });
-  if (v) await act("CARRY_WAITLIST_TO_PHASE", { fromPhaseId: APP.phaseId, toPhaseId: v.to });
+function carryRows() {
+  const d=A(), byId=by(d.resItems,"Res_Item_ID"), phases=by(d.phases,"Phase_ID");
+  const rows=[];
+  for (const i of d.resItems) {
+    if (String(i.Allocation_Status).startsWith("Cancelled")) continue;
+    const src=byId[i.Carried_From_Item_ID], phase=phases[i.Phase_ID];
+    if (!phase) continue;
+    if(src && phases[src.Phase_ID] && n(i.Requested_Qty)>0) rows.push({item:i, from:phases[src.Phase_ID], to:phase, qty:n(i.Requested_Qty), state:"تم النقل"});
+    const qty=n(i.Requested_Qty)-Math.max(n(i.Delivered_Qty),n(i.Allocated_Qty));
+    if(qty>0 && !phase.Booking_Open && !["Scheduled","Draft"].includes(phase.Effective_Status) && i.Allocation_Status!=="Carried_Forward")
+      rows.push({item:i,from:phase,qty,state:i.Waitlist_Choice==="carry"?"طلب ترحيل":"بلا قرار"});
+  }
+  return rows;
+}
+on("carry", () => {
+  const {e,b}=maps(), rows=carryRows(), pending=rows.filter(r=>!r.to);
+  const badges=["طلب ترحيل","بلا قرار","تم النقل"].map((state,k)=>
+    `<div class="rounded-xl bg-slate-50 p-2 text-center"><b class="block text-lg text-brand-800">${fmt(sum(rows.filter(r=>r.state===state),"qty"))}</b>${state}</div>`).join("");
+  const choices=[...new Set(pending.map(r=>r.from))].map(from=>{
+    const dest=A().phases.find(x=>x.Booking_Open && x.Phase_Status==="Open" && x.Start_DateTime>from.Start_DateTime);
+    const src=pending.filter(r=>r.from===from), approved=sum(src.filter(r=>r.item.Waitlist_Choice==="carry"),"qty");
+    return `<div class="rounded-xl border p-3 mb-2"><b>${esc(from.Phase_Name)} ← ${dest?esc(dest.Phase_Name):"بانتظار فتح مرحلة لاحقة"}</b>
+      <p class="text-xs mt-1">طلبات الترحيل ${approved} · بلا قرار ${sum(src,"qty")-approved}</p>
+      ${dest?`<button class="btn btn-outline btn-sm mt-2" data-act="carryReview" data-id="${esc(from.Phase_ID)}">مراجعة النقل</button>`:""}</div>`;
+  }).join("");
+  const table=UI.table([
+    {t:"العضو",v:r=>esc(empName(e,r.item.Emp_ID))+" · "+esc(r.item.Emp_ID)},
+    {t:"الكتاب",v:r=>esc(bookName(b,r.item.Book_ID))+" "+esc(r.item.Beneficiary||"")},
+    {t:"النسخ",v:r=>fmt(r.qty)},
+    {t:"المصدر",v:r=>esc(r.from.Phase_Name)},
+    {t:"الحالة",v:r=>`<b class="text-brand-800">${r.state}</b><div class="text-xs">${esc(r.to?r.to.Phase_Name:r.item.Unallocated_Reason||"")}</div>`},
+    {t:"الأولوية",v:r=>esc(dt(r.item.Priority_Timestamp))}
+  ],rows,{maxH:400,empty:"لا توجد طلبات ترحيل أو نواقص"});
+  Q.carryModal = UI.open(`<div class="text-sm">كل المراحل · الأعداد بالنسخ</div><div class="grid grid-cols-3 gap-2 my-3 text-xs">${badges}</div>${choices}${table}`,{title:"مركز الترحيلات",wide:true});
+});
+on("carryReview",async fromId=>{
+  const from=A().phases.find(p=>p.Phase_ID===fromId);
+  const dest=A().phases.find(p=>p.Booking_Open && p.Phase_Status==="Open" && p.Start_DateTime>from.Start_DateTime);
+  if(!dest) return toast("حدّث اللوحة وراجع المرحلة المفتوحة","warning");
+  const rows=carryRows().filter(r=>!r.to && r.from===from);
+  const qty=sum(rows.filter(r=>r.state==="طلب ترحيل"),"qty");
+  const opts=[];
+  if(qty) opts.push(["approved","الموافق عليها فقط · "+qty]);
+  if(sum(rows,"qty")>qty) opts.push(["all","ضم من لم يسجّل قرارًا · الإجمالي "+sum(rows,"qty")]);
+  const v=await UI.form({title:"مراجعة النقل",intro:esc(from.Phase_Name)+" ← "+esc(dest.Phase_Name),
+    fields:[{name:"mode",label:"النطاق",type:"select",options:opts},{name:"reason",label:"سبب القرار عند ضم الطلبات بلا قرار"}],ok:"تأكيد النقل"});
+  if(!v)return;
+  const result=await act("CARRY_WAITLIST_TO_PHASE",{fromPhaseId:fromId,toPhaseId:dest.Phase_ID,includeUndecided:v.mode==="all",reason:v.reason});
+  if(result && result.success){Q.carryModal?.close(); ACTIONS.carry();}
 });
 on("override", async id => {
   const i = A().resItems.find(x => x.Res_Item_ID === id), { e, b } = maps();
@@ -4198,7 +4255,7 @@ function resRows() {
   const items = d.resItems.filter(i => i.Phase_ID === APP.phaseId);
   return d.resHeaders.filter(h => h.Phase_ID === APP.phaseId && (showCancelled ? h.Res_Status === "Cancelled" : h.Res_Status !== "Cancelled"))
     .map(h => { const its = items.filter(i => i.Res_ID === h.Res_ID && !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0);
-      return { h, emp: e[h.Emp_ID] || {}, copies: sum(its, "Requested_Qty"), books: new Set(its.map(i => i.Book_ID)).size, rel: [...new Set(its.map(i => i.Beneficiary).filter(Boolean))], delivered: sum(its, "Delivered_Qty") }; })
+      return { h, pendingPrice:its.some(i=>!n(i.Unit_Emp_Price)), estimate:sum(its,i=>n(i.Requested_Qty)*n(i.Unit_Emp_Price)), emp: e[h.Emp_ID] || {}, copies: sum(its, "Requested_Qty"), books: new Set(its.map(i => i.Book_ID)).size, rel: [...new Set(its.map(i => i.Beneficiary).filter(Boolean))], delivered: sum(its, "Delivered_Qty") }; })
     .filter(r => !q || (r.h.Emp_ID + (r.emp.Full_Name || "") + (r.emp.Department || "") + r.rel.join(" ")).toLowerCase().includes(q))
     .sort((a, b) => String(b.h.Last_Modified_At).localeCompare(String(a.h.Last_Modified_At)));
 }
@@ -4216,7 +4273,7 @@ function resTable() {
     { t: "الموظف", v: r => `<div class="flex items-center gap-2.5">${UI.avatar(r.emp.Full_Name || r.h.Emp_ID, "w-9 h-9 text-xs")}<div><div class="font-semibold text-slate-900">${empLink(r.h.Emp_ID, r.emp.Full_Name || r.h.Emp_ID)}</div><div class="text-[11.5px] text-slate-400"><span class="num">${esc(r.h.Emp_ID)}</span>${r.emp.Department ? " · " + esc(r.emp.Department) : ""}</div></div></div>` },
     { t: "الكتب", cardOnly: true, cardWide: true, v: r => resBooksMini(r.h) },
     { t: "الكتب / النسخ", cls: "num", v: r => `${fmt(r.books)} / <b>${fmt(r.copies)}</b>` + (r.delivered ? `<div class="text-[11px] text-emerald-600">سُلّم ${fmt(r.delivered)}</div>` : "") },
-    { t: "القيمة", cls: "num", v: r => `<b>${fmt(r.h.Total_Emp_Value)}</b>` },
+    { t: "قيمة الحجز", cls: "num", v: r => `<b>${r.estimate || !r.pendingPrice ? fmt(r.estimate) : "—"}</b>${r.pendingPrice ? '<div class="text-xs text-amber-700">بانتظار التسعير</div>' : ""}` },
     { t: "السداد", v: r => esc(ar(r.h.Payment_Method_Selected)) + (r.h.Payment_Method_Selected === "INSTALLMENT" && r.h.Payment_Channel ? " · " + esc(ar(r.h.Payment_Channel)) : "") + (n(r.h.Installment_Count) ? ` · ${r.h.Installment_Count} أقساط` : "") },
     { t: "للأقارب", v: r => r.rel.length ? r.rel.map(x => `<span class="pill pill-blue mb-0.5">${esc(x)}</span>`).join(" ") : `<span class="text-slate-300">—</span>` },
     { t: "آخر تعديل", v: r => `<div class="text-[12px] num">${esc(dt(r.h.Last_Modified_At))}</div>${r.h.Created_By ? `<div class="text-[11px] text-slate-400">أنشأته الإدارة: ${esc(r.h.Created_By)}</div>` : ""}` },

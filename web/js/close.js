@@ -354,7 +354,7 @@ _wrapA("/a/dash", view => {
   }
 });
 on("launchHide", () => { try { localStorage.setItem("wb_launch_hide", "1"); } catch (_) {} Shell.rerender(); });
-on("lockReset", () => act("SAVE_SETTING", { key: "RESET_LOCKED", value: true }, { title: "قفل التصفير", message: "بعد القفل مش هينفع تصفير بيانات التشغيل إلا لو رجّعت الإعداد RESET_LOCKED لـ false من الإعدادات. تقفل دلوقتي؟", ok: "اقفل" }));
+on("lockReset", () => act("SAVE_SETTING", { key: "RESET_LOCKED", value: true }, { title: "قفل التصفير", message: "بعد القفل سيحتاج المدير الأساسي إلى تأكيد إضافي لكل عملية تصفير. هل تريد تفعيل القفل؟", ok: "اقفل" }));
 
 // ================================================================ رسالة الإطلاق (واتساب)
 function launchText() {

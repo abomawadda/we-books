@@ -160,7 +160,7 @@ function getDatabaseSchemaDefinition_() {
     { name: S.EMPLOYEES, color: "#0f766e", headers: ["Emp_ID", "Full_Name", "National_ID", "National_ID_Last4", "Mobile", "Mobile2", "Email", "Address", "Department", "Job_Title", "Grade_Title", "Union_Org", "Member_State", "Hire_Date", "Retirement_Date", "Insurance_No", "Qualification", "Specialization", "Marital_Status", "Gender", "Birth_Date", "Monthly_Dues", "Employment_Status", "Installment_Allowed", "Edit_Permitted", "Max_Credit_Limit", "Notes", "Updated_At", "Kids_JSON", "Cart_Draft"] },
     { name: S.SUPPLIERS, color: "#0369a1", headers: ["Supplier_ID", "Supplier_Name", "Contact_Person", "Phone", "Volume_Discount_Pct", "Return_Policy_Days", "Payment_Terms", "Contract_Notes", "Is_Active"] },
     { name: S.BOOKS, color: "#1d4ed8", headers: ["Book_ID", "Book_Name", "Stage", "Grade", "Subject", "Publisher", "Supplier_ID", "Cover_Price", "Supplier_Discount_Pct", "Initial_Purchase_Price", "Volume_Discount_Share_Pct", "Standard_Net_Cost", "Emp_Discount_Pct", "Emp_Selling_Price", "Book_Status", "School_Types", "Book_Part", "Cover_URL", "Tracks"] },
-    { name: S.PHASES, color: "#4338ca", headers: ["Phase_ID", "Phase_Name", "Start_DateTime", "End_DateTime", "Order_Send_Date", "Expected_Supply_Date", "Delivery_Start_Date", "Allowed_Grades", "Phase_Status", "Manual_Override", "Academic_Year", "Term"] },
+    { name: S.PHASES, color: "#4338ca", headers: ["Phase_ID", "Phase_Name", "Start_DateTime", "End_DateTime", "Order_Send_Date", "Expected_Supply_Date", "Delivery_Start_Date", "Allowed_Grades", "Phase_Status", "Manual_Override", "Academic_Year", "Term", "Carry_Opened"] },
     { name: S.RES_HEADER, color: "#6d28d9", headers: ["Res_ID", "Phase_ID", "Emp_ID", "Created_At", "Last_Modified_At", "Payment_Method_Selected", "Down_Payment_Type", "Down_Payment_Input", "Calculated_Down_Payment", "Installment_Count", "Installment_Value", "Total_Cover_Value", "Total_Emp_Value", "Res_Status", "Invoice_Adjustment", "Adjustment_Reason", "Created_By", "Cancel_Request", "Feedback", "Payment_Channel", "Last_Op_ID"] },
     { name: S.RES_ITEMS, color: "#7e22ce", headers: ["Res_Item_ID", "Res_ID", "Phase_ID", "Emp_ID", "Book_ID", "Priority_Timestamp", "Requested_Qty", "Allocated_Qty", "Delivered_Qty", "Returned_Qty", "Net_Billable_Qty", "Unit_Cover_Price", "Unit_Emp_Price", "Total_Emp_Line_Amount", "Allocation_Status", "Unallocated_Reason", "Is_Manual_Exception", "Exception_By", "Exception_Reason", "Tranche_No", "Carried_From_Item_ID", "Beneficiary", "Waitlist_Choice", "Return_Request", "Delivered_At", "Academic_Year", "Term", "Track", "Price_ID"] },
     { name: S.RES_AUDIT, color: "#9333ea", headers: ["Log_ID", "Res_ID", "Emp_ID", "Book_ID", "Action_Type", "Old_Qty", "New_Qty", "Priority_Timestamp_Applied", "Action_Timestamp", "Rule_Applied"] },
@@ -1615,7 +1615,7 @@ const OperationsEngine = {
       const allBooks = Object.keys(Object.assign({}, byBook, wanted));
       allBooks.forEach(key => {
         const bId = bookOf(key), ben = benOf(key);
-        const tranches = (byBook[key] || []).slice().sort((a, b) => Util.num(a.Tranche_No) - Util.num(b.Tranche_No));
+        const tranches = (byBook[key] || []).slice().sort((a, b) => String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)) || Util.num(a.Tranche_No) - Util.num(b.Tranche_No));
         const oldTotal = tranches.reduce((s, t) => s + Util.num(t.Requested_Qty), 0);
         const newTotal = wanted[key] || 0;
         const book = booksMap[bId];
@@ -1783,10 +1783,12 @@ const OperationsEngine = {
         Academic_Year: Util.str(payload.academicYear) || (existing ? Util.str(existing.Academic_Year) : ""),
         Term: Util.str(payload.term) || (existing ? Util.str(existing.Term) : "")
       };
+      if (obj.Phase_Status !== "Open") obj.Manual_Override = false;
+      if (existing && obj.Phase_Status !== "Open" && obj.Phase_Status !== "Draft") this.guardCarry_(obj);
       if (existing) DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", pId, obj);
       else DB_Engine.insertRecordsBatch(S.PHASES, [obj]);
       DB_Engine.logAudit(session.userId, session.role, "Phases", "SAVE_PHASE", pId, existing, obj);
-      return { success: true, message: "تم حفظ المرحلة (" + pId + ")." };
+      return { success: true, message: "تم حفظ المرحلة (" + pId + ")." + this.processCarry_(session,obj) };
     });
   },
 
@@ -1815,6 +1817,7 @@ const OperationsEngine = {
       const phase = this.getPhase_(payload.phaseId);
       const st = Util.str(payload.status);
       Util.require(SYSTEM_CONFIG.PHASE_STATUSES.indexOf(st) !== -1, "حالة غير معروفة.");
+      if (st !== "Open" && st !== "Draft") this.guardCarry_(phase);
       if (st === "Completed") {
         const items = DB_Engine.getAllRecords(S.RES_ITEMS).filter(i => Util.str(i.Phase_ID) === Util.str(phase.Phase_ID) && !this.isCancelledItem_(i));
         const pendingDelivery = items.reduce((s, i) => s + Math.max(0, Util.num(i.Allocated_Qty) - Util.num(i.Delivered_Qty)), 0);
@@ -1825,7 +1828,7 @@ const OperationsEngine = {
       if (st !== "Open") upd.Manual_Override = false;
       DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", phase.Phase_ID, upd);
       DB_Engine.logAudit(session.userId, session.role, "Phases", "SET_STATUS", phase.Phase_ID, { Phase_Status: phase.Phase_Status }, upd);
-      return { success: true, message: "تم تغيير حالة المرحلة إلى " + st + "." };
+      return { success: true, message: "تم تغيير حالة المرحلة إلى " + st + "." + this.processCarry_(session,this.getPhase_(phase.Phase_ID)) };
     });
   },
 
@@ -1900,6 +1903,7 @@ const OperationsEngine = {
     return DB_Engine.executeWithLock(() => {
       const S = this.S();
       const key = Util.str(payload.key);
+      if (key === "RESET_LOCKED") Util.require(Util.bool(payload.value), "القفل يُفتح مرة واحدة من شاشة التصفير فقط.");
       let row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === key);
       // إعدادات أُضيفت بعد التشغيل: تُنشأ عند أول حفظ
       const LATE = { GRADE_TRACKS: ["JSON", "شُعب كل صف (علمي/أدبي/بكالوريا…) — قابلة للتعديل"], RESET_LOCKED: ["BOOLEAN", "قفل زر تصفير البيانات بعد الإطلاق"], PAY_INSTAPAY_LINK: ["STRING", "رابط الدفع من تطبيق إنستاباي (ipn.eg) يفتح التطبيق مباشرة"], PAY_INSTAPAY: ["STRING", "عنوان/رقم إنستاباي لتحويل الأقساط"], PAY_WALLET: ["STRING", "رقم المحفظة الإلكترونية لتحويل الأقساط"], PICKUP_SCHEDULE: ["STRING", "مواعيد الاستلام (JSON)"], BOOK_GRADES: ["JSON", "صفوف دراسية إضافية"] };
@@ -3260,22 +3264,25 @@ const OperationsEngine = {
 
   /**
    * تصفير بيانات التشغيل (للمدير فقط وبكلمة تأكيد): يحذف المراحل والحجوزات والتوريدات والفواتير والأقساط والمدفوعات
-   * والمخزون والمصروفات وسجل التدقيق وإغلاقات الخزينة ويصفّر الترقيم. يُبقي الإعدادات والحسابات والموظفين والمكتبات والكتب والأسعار.
-   * النسخة الاحتياطية اليومية (books.daily_snapshot) تسمح بالاسترجاع خلال 14 يومًا.
+   * والمخزون والمصروفات وإغلاقات الخزينة ويصفّر الترقيم. يحتفظ بسجل التدقيق وبيانات الأعضاء والحسابات والكتالوج وأسعاره.
+   * ينشئ خادم الكتب نسخة مقفلة داخل نفس معاملة التصفير.
    */
   resetOperationalData: function(session, payload) {
     Util.require(session && session.role === "Admin" && Util.str(session.userId) === "USR-01", "هذه العملية لمدير المنظومة فقط.");
-    Util.require(!Util.bool(getSettings_().RESET_LOCKED), "التصفير مقفول بعد الإطلاق (إعداد RESET_LOCKED).");
+    const locked = Util.bool(getSettings_().RESET_LOCKED);
+    Util.require(!locked || (payload && payload.unlockOnce === "تصفير بيانات التشغيل"), "التصفير مقفول. أكّد فتح القفل لهذه العملية فقط.");
     Util.require(Util.str(payload && payload.confirm) === "تصفير", "اكتب كلمة «تصفير» للتأكيد.");
     return DB_Engine.executeWithLock(() => {
       const S = this.S();
+      const current = [S.PHASES,S.RES_HEADER,S.RES_ITEMS,S.EMP_PAYMENTS].map(t => DB_Engine.getAllRecords(t).length).join("/");
+      Util.require(payload.review === current, "تغيّرت بيانات التشغيل أو لم تُراجع بعد. حدّث اللوحة وراجع الأعداد قبل التصفير.");
       const tables = [S.PHASES, S.RES_HEADER, S.RES_ITEMS, S.RES_AUDIT, S.PO_SNAPSHOT, S.SUP_INV_HEADER, S.SUP_INV_ITEMS, S.INVENTORY,
-        S.DELIVERY_RETURNS, S.EMP_INVOICES, S.INSTALLMENTS, S.EMP_PAYMENTS, S.SUP_LEDGER, S.EXPENSES, S.AUDIT_TRAIL, S.COUNTERS, S.CASH_CLOSINGS,
-        S.PRICE_LISTS, S.PRICE_ITEMS, S.EMP_CHANGE_REQUESTS];
+        S.DELIVERY_RETURNS, S.EMP_INVOICES, S.INSTALLMENTS, S.EMP_PAYMENTS, S.SUP_LEDGER, S.EXPENSES, S.COUNTERS, S.CASH_CLOSINGS,
+        S.PRICE_LISTS, S.PRICE_ITEMS];
       const counts = {};
       tables.forEach(n => { counts[n] = DB_Engine.getAllRecords(n).length; DB_Engine.overwriteTableData(n, []); });
       // تصفير الإعدادات التشغيلية المؤقتة (طابور التحويلات، مواعيد الاستلام، روابط المكتبات، تتبع التوريد)
-      const clearKeys = { PICKUP_SCHEDULE: "", PAYMENT_CLAIMS_QUEUE: "[]", SUPPLIER_PORTAL_TOKENS: "{}", PO_TRACKING: "{}" };
+      const clearKeys = { HIDE_PRICES_PHASES: "{}", ANNOUNCEMENTS: JSON.stringify(this.announcements_().filter(x=>!x.phaseId)), PICKUP_SCHEDULE: "", PAYMENT_CLAIMS_QUEUE: "[]", SUPPLIER_PORTAL_TOKENS: "{}", PO_TRACKING: "{}" };
       const stRows = DB_Engine.getAllRecords(S.SETTINGS);
       Object.keys(clearKeys).forEach(k => {
         if (stRows.some(r => r.Setting_Key === k)) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", k, { Setting_Value: clearKeys[k], Updated_At: Util.now() });
@@ -3286,6 +3293,7 @@ const OperationsEngine = {
         emps.forEach(e => { e.Cart_Draft = ""; });
         DB_Engine.overwriteTableData(S.EMPLOYEES, emps);
       }
+      this.upsertSettingRow_(session,"RESET_LOCKED",true,"BOOLEAN","قفل تصفير بيانات التشغيل");
       DB_Engine.logAudit(session.userId, session.role, "System", "RESET_OPERATIONAL_DATA", "ALL", counts, null);
       return { success: true, message: "تم تصفير كافة البيانات التجريبية والمراحل وقوائم الأسعار القديمة، وبقيت بيانات الموظفين والكتب وأسعارها الحالية كأساس للموسم الجديد.", counts: counts };
     });
@@ -3335,6 +3343,7 @@ const OperationsEngine = {
     return DB_Engine.executeWithLock(() => {
       const S = this.S();
       const phase = this.getPhase_(phaseId);
+      this.guardCarry_(phase);
       Util.require(!this.isBookingOpen_(phase), "أغلق الحجز لهذه المرحلة أولاً قبل تجميد الحصر.");
       const invs = DB_Engine.getAllRecords(S.SUP_INV_HEADER).filter(h => Util.str(h.Phase_ID) === Util.str(phaseId) && h.Status !== "Voided");
       Util.require(invs.length === 0, "تم استلام فواتير على هذه المرحلة، ولا يمكن إعادة تجميد الحصر.");
@@ -3921,6 +3930,7 @@ const OperationsEngine = {
       const ph = DB_Engine.getAllRecords(S.PHASES).find(p => Util.str(p.Phase_ID) === pid);
       Util.require(ph, "المرحلة غير موجودة.");
       Util.require(ph.Phase_Status === "Completed" || ph.Phase_Status === "Archived", "يمكن أرشفة المراحل المنتهية (Completed) فقط.");
+      if (ph.Phase_Status === "Completed") this.guardCarry_(ph);
       const next = ph.Phase_Status === "Archived" ? "Completed" : "Archived";
       DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", pid, { Phase_Status: next });
       DB_Engine.logAudit(session.userId, session.role, "Phases", "ARCHIVE_PHASE", pid, { Phase_Status: ph.Phase_Status }, { Phase_Status: next });
@@ -4151,19 +4161,20 @@ const OperationsEngine = {
         } else i.Unallocated_Reason = "وافق الموظف على الترحيل للمرحلة التالية بوقت حجزه";
       });
       DB_Engine.overwriteTableData(S.RES_ITEMS, all);
-      this.syncEmployeeInvoicesForPhase_(phase.Phase_ID);
+      if (choice === "cancel") this.refreshTotals_(new Set(mine.map(i=>i.Res_ID)), all);
       // ترحيل فوري لو فيه مرحلة حجز مفتوحة الآن: الكتب تدخل حجزه الجديد بوقت حجزها الأصلي (لكل ابن)
       let carriedTo = null;
       if (choice === "carry") {
-        const open = DB_Engine.getAllRecords(S.PHASES).find(p => Util.str(p.Phase_ID) !== Util.str(phase.Phase_ID) && this.isBookingOpen_(p));
+        const open = DB_Engine.getAllRecords(S.PHASES).find(p => this.carryDue_(phase,p) && p.Phase_Status==="Open" && this.isBookingOpen_(p));
         if (open) {
-          this.carryWaitlistToPhase({ userId: isEmp ? empId : session.userId, role: isEmp ? "Employee" : session.role }, { fromPhaseId: phase.Phase_ID, toPhaseId: open.Phase_ID, empId: empId });
-          carriedTo = { id: Util.str(open.Phase_ID), name: open.Phase_Name, end: open.End_DateTime };
+          const transfer = this.carryWaitlistToPhase({ userId: isEmp ? empId : session.userId, role: isEmp ? "Employee" : session.role }, { fromPhaseId: phase.Phase_ID, toPhaseId: open.Phase_ID, empId: empId });
+          if (transfer.blocked.length) return {success:true, count:transfer.moved, message:"تم نقل " + transfer.moved + " نسخة. ما زال طلب معلقًا • " + transfer.blocked[0].reason};
+          carriedTo = { count:transfer.moved, id: Util.str(open.Phase_ID), name: open.Phase_Name, end: open.End_DateTime };
         }
       }
       DB_Engine.logAudit(isEmp ? empId : session.userId, isEmp ? "Employee" : session.role, "Allocation", "WAITLIST_DECISION", empId, null, { choice: choice, items: mine.length, by: isEmp ? "employee" : "admin" });
       if (!isEmp) return { success: true, carriedTo: carriedTo, message: choice === "carry" ? (carriedTo ? "رُحِّلت كتب الموظف المنتظرة إلى «" + carriedTo.name + "» بوقت حجزها." : "سُجّل ترحيل الكتب المنتظرة للدفعة الجديدة (تُرحَّل عند فتح المرحلة).") : "أُلغيت الكتب المنتظرة لهذا الموظف وانتهى حجزه على المتاح." };
-      return { success: true, choice: choice, carriedTo: carriedTo, count: mine.length, message: choice === "carry" ? (carriedTo ? "كتبك اترحّلت لـ «" + carriedTo.name + "» 🎉" : "تمام — كتبك محجوزة للدفعة الجديدة بوقت حجزك 👍") : "تمام — أنهينا حجزك على الكتب اللي وصلت." };
+      return { success: true, choice: choice, carriedTo: carriedTo, count: carriedTo ? carriedTo.count : mine.length, message: choice === "carry" ? (carriedTo ? "كتبك اترحّلت لـ «" + carriedTo.name + "» 🎉" : "سجّلنا طلب الترحيل. سنبلغك داخل المنصة عند انتقال الكتب فعليًا.") : "تمام — أنهينا حجزك على الكتب اللي وصلت." };
     });
   },
 
@@ -4203,50 +4214,141 @@ const OperationsEngine = {
    * ترحيل المنتظرين من مرحلة إلى مرحلة لاحقة مع الاحتفاظ بوقت حجزهم الأصلي.
    * الكمية غير المخصصة تُغلق في المرحلة القديمة وتُنشأ شريحة في الجديدة.
    */
-  carryWaitlistToPhase: function(session, payload) {
+  carryDue_: function(from, to) {
+    return from && to && from.Phase_ID !== to.Phase_ID && from.Start_DateTime && to.Start_DateTime &&
+      from.Start_DateTime < to.Start_DateTime && !this.isBookingOpen_(from) && from.Phase_Status !== "Draft";
+  },
+
+  // يقرأ الخادم الموافقات لكل مرحلة مصدر، دون الاعتماد على دخول الموظف.
+  pendingSources_: function(to) {
+    const S = this.S(), pending = new Set(DB_Engine.getAllRecords(S.RES_ITEMS)
+      .filter(i => !this.isCancelledItem_(i) && i.Waitlist_Choice === "carry" &&
+        +i.Requested_Qty > Math.max(+i.Allocated_Qty || 0, +i.Delivered_Qty || 0)).map(i => i.Phase_ID));
+    return DB_Engine.getAllRecords(S.PHASES).filter(p => pending.has(p.Phase_ID) && this.carryDue_(p, to))
+      .sort((a,b) => a.Start_DateTime.localeCompare(b.Start_DateTime));
+  },
+
+  processCarry_: function(session, to) {
+    if (!this.isBookingOpen_(to) || to.Phase_Status !== "Open") return "";
+    DB_Engine.updateRecordByPK(this.S().PHASES,"Phase_ID",to.Phase_ID,{Carry_Opened:to.Start_DateTime});
+    let moved = 0, blocked = 0;
+    this.pendingSources_(to).forEach(from => {
+      const result = this.carryWaitlistToPhase(session, {fromPhaseId:from.Phase_ID, toPhaseId:to.Phase_ID}, true);
+      moved += result.moved;
+      blocked += result.blocked.length;
+    });
+    return (moved ? " تم ترحيل " + moved + " نسخة." : "") + (blocked ? " راجع مركز الترحيلات لوجود " + blocked + " تعارض." : "");
+  },
+
+  guardCarry_: function(to) {
+    Util.require(!this.pendingSources_(to).length, "توجد طلبات ترحيل معلقة من مراحل سابقة. راجع مركز الترحيلات وافتح الحجز لاستكمال النقل قبل الإغلاق أو التجميد.");
+  },
+
+  refreshTotals_: function(ids, items) {
+    const S = this.S(), totals = new Map();
+    ids.forEach(id => totals.set(id, {emp:0, cover:0}));
+    items.forEach(i => {
+      const t = totals.get(i.Res_ID);
+      if (!t || this.isCancelledItem_(i)) return;
+      t.emp += Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price);
+      t.cover += Util.num(i.Requested_Qty) * Util.num(i.Unit_Cover_Price);
+    });
+    DB_Engine.getAllRecords(S.RES_HEADER).forEach(h => {
+      const t = totals.get(h.Res_ID);
+      if (!t) return;
+      const emp = FinancialEngine.roundCurrency(t.emp), instal = h.Payment_Method_Selected === "INSTALLMENT";
+      const plan = instal && emp ? FinancialEngine.calculateInstallmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, h.Installment_Count || 1, Util.today()) : null;
+      DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, {
+        Total_Emp_Value: emp, Total_Cover_Value: FinancialEngine.roundCurrency(t.cover),
+        Calculated_Down_Payment: plan ? plan.downPaymentAmount : emp, Installment_Value: plan ? plan.averageInstallmentValue : 0,
+        Last_Modified_At: Util.nowPrecise(), Last_Op_ID: ""
+      });
+    });
+  },
+
+  carryWaitlistToPhase: function(session, payload, automatic) {
     return DB_Engine.executeWithLock(() => {
       const S = this.S();
       const fromId = Util.str(payload.fromPhaseId), toId = Util.str(payload.toPhaseId);
       Util.require(fromId && toId && fromId !== toId, "حدد مرحلة المصدر ومرحلة الوجهة.");
-      this.getPhase_(fromId);
-      const toPhase = this.getPhase_(toId);
+      const from = this.getPhase_(fromId), toPhase = this.getPhase_(toId);
+      Util.require(this.carryDue_(from,toPhase) && toPhase.Phase_Status === "Open" && this.isBookingOpen_(toPhase),
+        "اختر مرحلة لاحقة مفتوحة للحجز بعد إغلاق المصدر.");
+      const settings = getSettings_(), books = new Map(DB_Engine.getAllRecords(S.BOOKS).map(b => [b.Book_ID,b]));
+      const grades = Util.str(toPhase.Allowed_Grades).split(/[,،]/).map(g=>g.trim());
+      const blocked = [], touched = new Set();
+      const onlyApproved = payload.includeUndecided !== true || !!automatic;
+      if (!onlyApproved) Util.require(Util.str(payload.reason), "اكتب سبب ضم الطلبات التي لم يُسجّل أصحابها قرارًا.");
+
       const all = DB_Engine.getAllRecords(S.RES_ITEMS);
       const headers = DB_Engine.getAllRecords(S.RES_HEADER);
+      const headerById = new Map(headers.map(h=>[h.Res_ID,h]));
+      const destByEmp = new Map(headers.filter(h=>h.Phase_ID===toId).map(h=>[Util.str(h.Emp_ID),h]));
+      const qty = new Map(), tranche = new Map(), prices = new Map();
+      const group = i => JSON.stringify([Util.str(i.Emp_ID),i.Book_ID,Util.str(i.Beneficiary)]);
+      const series = i => JSON.stringify([Util.str(i.Emp_ID),i.Book_ID]);
+      for (const line of all) {
+        if (line.Phase_ID!==toId) continue;
+        tranche.set(series(line),Math.max(tranche.get(series(line))||0,Util.num(line.Tranche_No)));
+        if (!this.isCancelledItem_(line)) qty.set(group(line),(qty.get(group(line))||0)+Util.num(line.Requested_Qty));
+      }
       const newHeaders = [];
       let moved = 0, people = {};
       const added = [];
       const onlyEmp = Util.str(payload.empId);
-      all.filter(i => Util.str(i.Phase_ID) === fromId && !this.isCancelledItem_(i) && (!onlyEmp || Util.str(i.Emp_ID) === onlyEmp)).forEach(i => {
+      all.filter(i => Util.str(i.Phase_ID) === fromId && !this.isCancelledItem_(i) && (!onlyEmp || Util.str(i.Emp_ID) === onlyEmp) &&
+        (i.Waitlist_Choice === "carry" || (!onlyApproved && !i.Waitlist_Choice)))
+        .sort((a,b) => String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp))).forEach(i => {
         const unmet = Util.num(i.Requested_Qty) - Math.max(Util.num(i.Allocated_Qty), Util.num(i.Delivered_Qty));
         if (unmet <= 0) return;
         const empId = Util.str(i.Emp_ID);
-        let h = headers.concat(newHeaders).find(x => Util.str(x.Emp_ID) === empId && Util.str(x.Phase_ID) === toId);
+        let h = destByEmp.get(empId);
+        const book = books.get(i.Book_ID);
+        const count = qty.get(group(i)) || 0;
+        const clash = ["Term","Academic_Year"].some(k=>toPhase[k] && (from[k] || i[k]) && toPhase[k] !== (from[k] || i[k]));
+        const reason = !book || !(book.Book_Status==="Pricing" || SYSTEM_CONFIG.BOOKABLE_BOOK_STATUSES.includes(book.Book_Status)) ? "الكتاب غير متاح" :
+          clash ? "اختلاف الترم أو العام الدراسي" :
+          grades[0] && !grades.includes("ALL") && !grades.includes(Util.str(book.Grade)) ? "الصف غير مشمول" :
+          h && (h.Res_Status==="Cancelled" || h.Cancel_Request) ? "راجع إلغاء حجز الوجهة" :
+          count + unmet > (settings.MAX_QTY_PER_BOOK || 3) ? "تجاوز حد النسخ للمستفيد" : "";
+        if (reason) {
+          i.Unallocated_Reason = "تعذر الترحيل • " + reason;
+          blocked.push({id:i.Res_Item_ID, reason:reason});
+          return;
+        }
+        const key = JSON.stringify([i.Book_ID,i.Track]);
+        if (!prices.has(key)) prices.set(key,this.resolveBookPrice_(i.Book_ID, book, toPhase.Academic_Year, toPhase.Term, i.Track));
+        const price = prices.get(key);
         if (!h) {
-          const src = headers.find(x => Util.str(x.Res_ID) === Util.str(i.Res_ID)) || {};
+          const src = headerById.get(i.Res_ID) || {};
           h = Object.assign({}, src, { Res_ID: "RES-" + toId + "-" + empId, Phase_ID: toId, Created_At: Util.nowPrecise(), Last_Modified_At: Util.nowPrecise(), Res_Status: "Active", Invoice_Adjustment: 0, Adjustment_Reason: "", Cancel_Request: "", Feedback: "", Total_Cover_Value: 0, Total_Emp_Value: 0 });
           delete h._rowIndex;
-          newHeaders.push(h);
+          newHeaders.push(h); destByEmp.set(empId,h);
         }
-        const siblings = all.concat(added).filter(x => Util.str(x.Res_ID) === h.Res_ID && Util.str(x.Book_ID) === Util.str(i.Book_ID));
-        const no = siblings.reduce((m, x) => Math.max(m, Util.num(x.Tranche_No)), 0) + 1;
+        touched.add(i.Res_ID); touched.add(h.Res_ID);
+        const no = (tranche.get(series(i)) || 0) + 1;
+        tranche.set(series(i),no);
+        qty.set(group(i),count + unmet);
         added.push(Object.assign({}, i, {
           _rowIndex: undefined, Res_Item_ID: h.Res_ID + "-" + i.Book_ID + "-T" + no, Res_ID: h.Res_ID, Phase_ID: toId,
+          Unit_Cover_Price: price.coverPrice, Unit_Emp_Price: price.empPrice, Price_ID:price.priceId,
+          Academic_Year:price.academicYear, Term:price.term, Track:price.track, Delivered_At:"", Return_Request:"",
           Requested_Qty: unmet, Allocated_Qty: 0, Delivered_Qty: 0, Returned_Qty: 0, Net_Billable_Qty: 0, Total_Emp_Line_Amount: 0,
           Allocation_Status: "Pending", Unallocated_Reason: "مُرحَّل من " + fromId + " بوقت حجزه الأصلي", Is_Manual_Exception: false, Waitlist_Choice: "",
           Exception_By: "", Exception_Reason: "", Tranche_No: no, Carried_From_Item_ID: i.Res_Item_ID
         }));
         i.Requested_Qty = Math.max(Util.num(i.Allocated_Qty), Util.num(i.Delivered_Qty));
-        if (i.Requested_Qty === 0) i.Allocation_Status = "Carried_Forward";
+        i.Allocation_Status = i.Requested_Qty === 0 ? "Carried_Forward" : "Fully_Allocated";
         i.Unallocated_Reason = "رُحِّلت " + unmet + " نسخة إلى " + toId;
         moved += unmet; people[empId] = 1;
       });
-      Util.require(moved > 0, "لا توجد كميات منتظرة في " + fromId + ".");
+      Util.require(moved || blocked.length || automatic, "لا توجد طلبات موافق عليها للترحيل.");
       DB_Engine.overwriteTableData(S.RES_ITEMS, all.concat(added));
       if (newHeaders.length) DB_Engine.insertRecordsBatch(S.RES_HEADER, newHeaders);
-      this.syncEmployeeInvoicesForPhase_(fromId);
-      if (DB_Engine.getAllRecords(S.EMP_INVOICES).some(v => Util.str(v.Phase_ID) === toId)) this.syncEmployeeInvoicesForPhase_(toId);
-      DB_Engine.logAudit(session.userId, session.role, "Allocation", "CARRY_WAITLIST", fromId + "->" + toId, null, { moved: moved });
-      return { success: true, message: "تم ترحيل " + moved + " نسخة لعدد " + Object.keys(people).length + " موظف إلى " + toPhase.Phase_Name + " بوقت حجزهم الأصلي." };
+      this.refreshTotals_(touched, all.concat(added));
+      // الترحيل يمس النواقص فقط، فلا يُعاد بناء الفواتير أو الأقساط المسددة.
+      DB_Engine.logAudit(session.userId, session.role, "Allocation", "CARRY_WAITLIST", fromId + "->" + toId, null, { moved, blocked, reason:Util.str(payload.reason), items:added.map(x=>x.Res_Item_ID) });
+      return { success: true, moved, blocked, warnings: [...new Set(blocked.map(x=>x.reason))], message: "تم ترحيل " + moved + " نسخة لعدد " + Object.keys(people).length + " موظف إلى " + toPhase.Phase_Name + " بوقت حجزهم الأصلي." };
     });
   },
 
@@ -4960,6 +5062,14 @@ const OperationsEngine = {
 // القسم 3: المهمة اليومية
 // ============================================================================
 
+function processScheduledOpening_() {
+  DB_Engine.getAllRecords(SYSTEM_CONFIG.SHEETS.PHASES).forEach(p => {
+    if (p.Start_DateTime && p.Carry_Opened !== p.Start_DateTime)
+      OperationsEngine.processCarry_({userId:"SYSTEM",role:"System"},p);
+  });
+  return {success:true};
+}
+
 function dailyMaintenanceJob() {
   DB_Engine.executeWithLock(() => {
     const S = SYSTEM_CONFIG.SHEETS;
@@ -4969,6 +5079,7 @@ function dailyMaintenanceJob() {
         if (en && new Date() > en) DB_Engine.updateRecordByPK(S.PHASES, "Phase_ID", p.Phase_ID, { Phase_Status: "Closed" });
       }
     });
+    DB_Engine.getAllRecords(S.PHASES).forEach(p => OperationsEngine.processCarry_({userId:"SYSTEM",role:"System"},p));
     const phasesWithInv = {};
     DB_Engine.getAllRecords(S.EMP_INVOICES).forEach(i => phasesWithInv[Util.str(i.Phase_ID)] = 1);
     Object.keys(phasesWithInv).forEach(ph => OperationsEngine.syncEmployeeInvoicesForPhase_(ph));

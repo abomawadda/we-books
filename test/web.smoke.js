@@ -394,9 +394,19 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   const anyRc = w.eval('APP').adm.empPayments[0]; if (anyRc) await docOpen('printRcpt', anyRc.Receipt_No, /إيصال/, 'receipt');
   const anyRes = w.eval('APP').adm.resHeaders.find(h => h.Phase_ID === w.eval('APP').phaseId); if (anyRes) await docOpen('printResA', anyRes.Emp_ID, /طلب حجز كتب/, 'reservation request');
 
+  await go('/a/alloc'); await click('[data-act="carry"]');
+  check(dialog() && /مركز الترحيلات/.test(dialog().textContent), 'transfer centre'); await closeAll();
+
   // قوائم الجوال
   await click('[data-act="moreMenu"]'); check(/كل الأقسام/.test(dialog().textContent), 'more menu sheet'); await closeAll();
   await click('[data-act="pickPhase"]'); check(/اختر المرحلة/.test(dialog().textContent), 'phase picker'); await closeAll();
+
+  await go('/a/settings');
+  await w.eval('act')('SAVE_SETTING',{key:'RESET_LOCKED',value:true}); await settle();
+  await click('[data-act="resetOps"]'); await ok();
+  check(/لمرة واحدة/.test(dialog().textContent),'locked reset requires explicit approval');
+  fill('confirm','تصفير بيانات التشغيل'); await ok(); await settle(); await settle();
+  check(w.eval('APP').adm.phases.length===0 && w.eval('APP').adm.settingsMap.RESET_LOCKED,'reset clears phases and restores lock');
 
   console.log('\nlast toasts:\n' + toasts().slice(-6).join('\n'));
   if (errors.length) { console.error('JS ERRORS:', errors); process.exit(1); }

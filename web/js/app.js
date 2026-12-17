@@ -441,7 +441,11 @@ const Notif = {
     const out = [], add = (id, icon, tone, title, body, href) => out.push({ id, icon, tone, title, body, href });
     const today = cairoToday();
     if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) {
-      // إشعارات الموظف = ما تنشره الإدارة فقط (أخبار المرحلة والمواعيد)
+      for (const ph of APP.emp.phases || []) {
+        const moved = (APP.emp.myReservationItems || []).filter(i => i.Phase_ID === ph.Phase_ID && i.Carried_From_Item_ID && !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty)>0);
+        if (moved.length) add("carry-"+ph.Phase_ID+"-"+moved.map(i=>i.Res_Item_ID).sort().join(","), "arrow-left-right","green",
+          "تم ترحيل كتبك إلى «"+ph.Phase_Name+"»", "عدد النسخ "+sum(moved,"Requested_Qty")+" · احتفظت بأولوية الحجز الأصلية.", "#/e/orders");
+      }
       (APP.emp.announcements || []).forEach(a => add(a.id, "megaphone", a.tone === "warning" ? "amber" : a.tone === "success" ? "green" : "brand", a.title, (a.body ? a.body + "\n" : "") + "— الإدارة · " + String(a.at || "").slice(0, 10), ""));
     } else if (APP.adm) {
       const d = APP.adm;
