@@ -46,6 +46,7 @@ Router.add("/a/reports", view => {
       <div class="absolute -left-10 -bottom-12 w-40 h-40 rounded-full bg-gold-400/20 blur-2xl"></div>
       <div class="relative flex items-center gap-3"><span class="w-12 h-12 rounded-2xl bg-white/15 ring-1 ring-white/25 flex items-center justify-center text-[22px]">${ic("chart-column")}</span>
         <div class="flex-1 min-w-0"><h1 class="font-display font-bold text-[21px] leading-tight">التقارير والتصفية</h1><p class="text-[12.5px] text-white/75">${esc(phaseObj().Phase_Name || "")} · ${fmt(REPORTS.length)} تقرير جاهز للطباعة والتصدير</p></div></div>
+      <button class="relative btn btn-outline mt-3" data-act="phasePrint">${ic("printer")} كشف المستفيدين وطباعة الفواتير</button>
       <div class="relative flex flex-wrap gap-1.5 mt-3">${cats.map(c => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white/12 ring-1 ring-white/20 px-2.5 py-1 text-[11.5px]"><span class="w-2 h-2 rounded-full ${REP_TONE[c].dot}"></span>${REP_TONE[c].n} <b class="num">${REPORTS.filter(r => (REP_CAT[r[0]] || "ana") === c).length}</b></span>`).join("")}</div>
     </section>
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-[290px_1fr] items-start">
@@ -297,3 +298,100 @@ renderReport = async function () {
     <tbody>${rows.map((r, ri) => `<tr><td class="font-semibold">${r[0]}</td>${m.map((x, i) => `<td class="text-center num whitespace-nowrap text-[12.5px]">${r[1](x)}${keyOf[ri] ? delta(keyOf[ri], i) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <p class="text-[11.5px] text-slate-500 mt-2">▲▼ التغيّر مقارنة بالمرحلة اللي قبلها. ${esc(reportScopeLabel())}.</p>`;
 };
+
+// كشف المرحلة مبني على الحجز وتُعرض التسويات الفعلية في أعمدة مستقلة.
+const registerCols = [
+  ["id","الوظيفي"],["name","المستفيد"],["dept","جهة العمل"],["date","تاريخ الحجز"],
+  ["qty","محجوز"],["delivered","صافي التسليم"],["cover","قبل الخصم"],["discount","الخصم"],["requested","قيمة الحجز"],
+  ["method","السداد"],["count","الأقساط"],["down","المقدم"],["net","صافي الفاتورة"],["paid","المسدد"],["due","المتبقي"],["credit","دائن"]
+];
+function phaseRegister(d,phaseId){
+  const people=by(d.employees,"Emp_ID"), bills=by(d.empInvoices.filter(i=>i.Phase_ID===phaseId),"Res_ID");
+  const lines=groupBy(d.resItems.filter(i=>i.Phase_ID===phaseId && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status!=="Carried_Forward" && n(i.Requested_Qty)>0),"Res_ID");
+  return d.resHeaders.filter(h=>h.Phase_ID===phaseId && h.Res_Status!=="Cancelled" && (lines[h.Res_ID]||bills[h.Res_ID])).map(h=>{
+    const emp=people[h.Emp_ID]||{}, inv=bills[h.Res_ID], items=lines[h.Res_ID]||[];
+    const amount=field=>r2(items.reduce((s,x)=>s+n(x.Requested_Qty)*n(x[field]),0));
+    const pending=items.some(x=>!n(x.Unit_Emp_Price)||!n(x.Unit_Cover_Price));
+    const cover=amount("Unit_Cover_Price"), value=amount("Unit_Emp_Price"), method=inv?.Payment_Plan_Type||h.Payment_Method_Selected;
+    return {id:h.Emp_ID,name:emp.Full_Name||h.Emp_ID,dept:emp.Department||"غير محدد",date:day(h.Created_At),
+      qty:sum(items,"Requested_Qty"),delivered:items.reduce((s,i)=>s+Math.max(0,n(i.Delivered_Qty)-n(i.Returned_Qty)),0),
+      cover:pending?null:cover,discount:pending?null:r2(cover-value),requested:pending?null:value,
+      method:Doc.methodAr(method),count:method==="INSTALLMENT"?n(inv?.Installments_Count??h.Installment_Count):0,
+      down:inv?n(inv.Down_Payment_Required):pending?null:n(h.Calculated_Down_Payment),
+      net:inv?n(inv.Net_Final_Invoice_Amount):null,paid:inv?n(inv.Total_Paid_Amount):null,due:inv?n(inv.Remaining_Balance):null,credit:inv?n(inv.Credit_Balance):null,
+      inv:inv?.Emp_Inv_ID||"",pending,status:inv?.Invoice_Status||"pending"};
+  }).sort((a,b)=>a.dept.localeCompare(b.dept,"ar")||a.name.localeCompare(b.name,"ar"));
+}
+function registerPages(rows,phase,filters){
+  const cell=(v)=>v==null?"—":typeof v==="number"?fmt(v):esc(v);
+  const cells=r=>registerCols.map(([k])=>`<td>${cell(r[k])}</td>`).join("");
+  const total={name:"إجمالي الكشف"};
+  for(const [k] of registerCols) if(!["id","name","dept","date","method","count"].includes(k)) total[k]=r2(sum(rows,k));
+  const pages=[];
+  for(let i=0;i<rows.length;i+=9){
+    const slice=rows.slice(i,i+9);
+    pages.push(Doc.page(`${Doc.head("كشف إجماليات المستفيدين",phase)}
+      <div style="font-size:9pt;margin:3mm 0">${esc(filters)} · ${fmt(rows.length)} مستفيد · ${fmt(rows.filter(x=>x.inv).length)} فاتورة · المبالغ بالجنيه</div>
+      <table class="register"><thead><tr>${registerCols.map(([,label])=>`<th>${label}</th>`).join("")}</tr></thead>
+      <tbody>${slice.map(r=>`<tr>${cells(r)}</tr>`).join("")}${i+9>=rows.length?`<tr class="grand">${cells(total)}</tr>`:""}</tbody></table>
+      <div style="font-size:8pt;margin-top:3mm">قيمة الحجز بعد الخصم للكميات المطلوبة. المستحق الفعلي حسب الفاتورة بعد التخصيص والمرتجعات والتسويات. الشرطة تعني عدم توفر القيمة ولا تدخل في الإجمالي.${rows.some(r=>r.pending)?" توجد حجوزات بانتظار التسعير.":""}</div>
+      ${Doc.foot(phase)}`));
+  }
+  return `<style>@page{size:A4 landscape}.page{width:297mm;min-height:209mm;padding:9mm}.register{table-layout:fixed;width:100%}.register td,.register th{font-size:8pt;padding:1.5mm .45mm;line-height:1.45;text-align:center;overflow-wrap:anywhere}.register th:nth-child(2){width:13%}.register th:nth-child(3){width:10%}.register th:nth-child(4){width:7%}.register th:nth-child(5),.register th:nth-child(6),.register th:nth-child(11){width:4%}.register .grand td{background:#eee8fa;font-weight:800}</style>`+pages.join("");
+}
+on("phasePrint",()=>{
+  const d=APP.__real||A(), current=APP.__realPhase||APP.phaseId;
+  if(!d.phases.length) return toast("أضف مرحلة أولاً","info");
+  const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+  const select=(key,title,options)=>`<label class="text-xs font-bold">${title}<select class="input mt-1" name="${key}">${options}</select></label>`;
+  const all=opt("","الكل");
+  const m=UI.open(`<form id="phasePrint" class="grid grid-cols-2 sm:grid-cols-3 gap-3" onsubmit="return false">
+    ${select("phase","المرحلة",d.phases.slice().reverse().map(p=>opt(p.Phase_ID,p.Phase_Name||p.Phase_ID)).join(""))}
+    ${select("dept","جهة العمل",all)}${select("method","نوع السداد",all)}
+    ${select("status","حالة الفاتورة",all+[["issued","كل الصادرة"],["pending","لم تصدر"],["due","عليها متبقٍ"],["Paid_In_Full","مسددة"],["Partially_Paid","سداد جزئي"],["Overdue","متأخرة"],["Unpaid","غير مسددة"],["Refund_Due","رصيد دائن"],["Zero_Allocation","دون تخصيص"]].map(x=>opt(...x)).join(""))}
+    <label class="text-xs font-bold">الحجز من<input class="input mt-1" type="date" name="start"></label>
+    <label class="text-xs font-bold">حتى<input class="input mt-1" type="date" name="end"></label>
+    <input class="input col-span-2" name="q" type="search" placeholder="الاسم أو الرقم الوظيفي أو الفاتورة">
+    <button type="button" class="btn btn-outline" data-reset>مسح التصفيات</button>
+  </form><div data-summary class="my-4"></div>
+  <div class="flex flex-wrap gap-2"><button class="btn btn-primary" data-list>طباعة الكشف</button><button class="btn btn-outline" data-bills>طباعة الفواتير</button><button class="btn btn-ghost" data-sheet>Excel</button></div>
+  <p class="text-xs text-slate-500 my-3">يشمل الكشف الحجوزات النشطة. تُطبع الفواتير الصادرة فقط، كل فاتورة في صفحة مستقلة.</p><div data-preview></div>`,
+  {title:"كشف المستفيدين وطباعة الفواتير",wide:true});
+  const el=s=>m.root.querySelector(s), form=el("form"), f=form.elements;
+  if(d.phases.some(p=>p.Phase_ID===current)) f.phase.value=current;
+  let source,rows,bills;
+  const phase=()=>f.phase.selectedOptions[0].textContent;
+  function render(){
+    const q=f.q.value.trim().toLowerCase(), st=f.status.value;
+    const invalid=f.start.value && f.end.value && f.start.value>f.end.value;
+    rows=source.filter(r=>!invalid && (!f.dept.value||f.dept.value===r.dept) && (!f.method.value||f.method.value===r.method)
+      && (!st||(st==="issued"?!!r.inv:st==="due"?r.due>0:r.status===st))
+      && (!f.start.value||r.date>=f.start.value) && (!f.end.value||r.date<=f.end.value)
+      && [r.id,r.name,r.inv].some(v=>String(v).toLowerCase().includes(q)));
+    bills=rows.filter(r=>r.inv);
+    el("[data-summary]").innerHTML=invalid?"راجع ترتيب تاريخي الحجز":`<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${UI.stat("المستفيدون",fmt(rows.length))}${UI.stat("الكتب",fmt(sum(rows,"qty")))}${UI.stat("صافي الفواتير",money(sum(rows,"net")))}${UI.stat("المتبقي",money(sum(rows,"due")))}</div>`;
+    el("[data-list]").disabled=el("[data-sheet]").disabled=!rows.length;
+    el("[data-bills]").disabled=!bills.length;
+    el("[data-bills]").textContent="طباعة الفواتير ("+fmt(bills.length)+")";
+    el("[data-preview]").innerHTML=rows.length?UI.table([{t:"المستفيد",v:r=>esc(r.name)},{t:"الكتب",v:r=>fmt(r.qty)},{t:"قيمة الحجز",v:r=>r.pending?"قيد التسعير":fmt(r.requested)},{t:"الفاتورة",v:r=>r.inv?fmt(r.net):"لم تصدر"}],rows.slice(0,10))+(rows.length>10?"معاينة أول ١٠ فقط. الطباعة تشمل كل النتائج.":""):"لا توجد نتائج مطابقة";
+  }
+  function reset(){
+    source=phaseRegister(d,f.phase.value);
+    for(const k of ["method","dept"]) f[k].innerHTML=all+[...new Set(source.map(r=>r[k]))].map(x=>opt(x,x)).join("");
+    for(const k of ["q","start","end","status"]) f[k].value="";
+    render();
+  }
+  form.oninput=e=>e.target===f.phase?reset():render();
+  el("[data-reset]").onclick=reset;
+  el("[data-list]").onclick=()=>{
+    const label=["dept","method","status"].filter(k=>f[k].value).map(k=>f[k].selectedOptions[0].textContent).concat([f.start.value&&"من "+f.start.value,f.end.value&&"حتى "+f.end.value,f.q.value]).filter(Boolean).join(" · ");
+    Doc.show("كشف المستفيدين · "+phase(),registerPages(rows,phase(),label||"كل الحجوزات"),{size:"A4",landscape:true});
+  };
+  el("[data-sheet]").onclick=()=>exportCSV("المستفيدون-"+phase(),registerCols.map(x=>x[1]).concat("رقم الفاتورة"),rows.map(r=>registerCols.map(([k])=>r[k]??"").concat(r.inv)));
+  el("[data-bills]").onclick=()=>{
+    const idx=invoiceIndex(d);
+    const html=bills.map(r=>Doc.invoice(invoiceData(r.inv,idx)).replaceAll('<section class="page','<section data-invoice="'+esc(r.inv)+'" class="page')).join("");
+    Doc.show("فواتير "+phase()+" · "+fmt(bills.length),html,{batch:true});
+  };
+  reset();
+});

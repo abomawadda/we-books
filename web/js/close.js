@@ -272,43 +272,57 @@ const _callProxy = call;
 call = function (action, payload, opts) {
   if (EmpProxy.on) {
     payload = Object.assign({}, payload || {});
-    if (action === "GET_EMPLOYEE_PORTAL_DATA") { action = "ADMIN_EMP_PORTAL"; payload.empId = EmpProxy.empId; }
+    if (action === "GET_EMPLOYEE_PORTAL_DATA") { action = "ADMIN_EMP_PORTAL"; payload.empId = EmpProxy.empId; payload.phaseId=EmpProxy.saved.phaseId; }
     else if (["SUBMIT_OR_UPDATE_RESERVATION", "SAVE_MY_KIDS", "WAITLIST_DECISION"].includes(action)) payload.empId = EmpProxy.empId;
     else if (action === "SAVE_CART_DRAFT" || action === "SAVE_WISHLIST") return Promise.resolve({ success: true });
     else if (/^(EMP_|LOGOUT$|CHANGE_PASSWORD$)/.test(action)) return Promise.resolve({ success: false, message: "العملية دي للموظف نفسه — اخرج من «الحجز نيابة عن موظف» الأول." });
   }
+  if(EmpProxy.on && action==="ADMIN_EMP_PORTAL") return _callProxy(action,payload,opts).then(r=>{
+    if(r.success && r.activePhase && !["Archived","Completed"].includes(r.activePhase.Phase_Status)) r.activePhase.Booking_Open=true;
+    return r;
+  });
   return _callProxy(action, payload, opts);
 };
 async function proxyStart(empId) {
-  const { e } = maps(), emp = e[empId] || {};
-  const r = await call("ADMIN_EMP_PORTAL", { empId, phaseId: APP.phaseId }, { block: true });
-  if (!r.success) return toast(r.message, "danger");
-  if (!r.activePhase || !r.activePhase.Booking_Open) { toast("الحجز مقفول في المرحلة دي — هيفتح محرر الإدارة المباشر", "info"); return ACTIONS.resEditQuick(empId); }
-  EmpProxy.saved = { user: APP.user, adm: APP.adm, phaseId: APP.phaseId, hash: location.hash };
-  Object.assign(EmpProxy, { on: true, empId, name: emp.Full_Name || empId });
+  if(EmpProxy.on || EmpProxy.loading) return;
+  if(!APP.phaseId) return toast("اختَر مرحلة أولاً","info");
+  const phaseId=APP.phaseId, owner=APP.user, emp=maps().e[empId]||{};
+  EmpProxy.loading=true;
+  let r;
+  try { r=await call("ADMIN_EMP_PORTAL",{empId,phaseId},{block:true}); }
+  finally { EmpProxy.loading=false; }
+  if(owner!==APP.user || phaseId!==APP.phaseId) return;
+  if(!r.success) return toast(r.message,"danger");
+  const ph=r.activePhase;
+  if(ph?.Phase_ID!==phaseId || ["Completed","Archived"].includes(ph.Phase_Status))
+    return toast("المرحلة منتهية أو غير متاحة للتعديل","warning");
+  const closed=!ph.Booking_Open;
+  ph.Booking_Open=true;
+  EmpProxy.saved={user:APP.user,adm:APP.adm,phaseId,hash:location.hash,picked:APP.phasePicked,filter:Emp.filter};
+  Object.assign(EmpProxy,{on:true,empId,name:emp.Full_Name||empId,closed,phase:ph.Phase_Name||phaseId});
   APP.user = Object.assign({}, APP.user, { userType: "EMPLOYEE", empId, fullName: emp.Full_Name || empId, department: emp.Department || "", mobile: emp.Mobile || "", installmentAllowed: !!(r.employee && r.employee.installmentAllowed), _proxy: true });
-  normalizePortalCatalog(r); APP.emp = r; APP.phasePicked = false; if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
-  Emp.dirty = false; Emp.resetCart();
-  try { localStorage.removeItem("wb_wz_" + empId); } catch (_) {}
-  proxyBar();
-  location.hash = "#/e/home"; setTimeout(() => ACTIONS.wizStart && ACTIONS.wizStart(), 300);
+  normalizePortalCatalog(r); APP.emp = r; APP.phasePicked=true;
+  Emp.filter={...Emp.filter,q:"",grade:"",type:"",track:"",subject:"",pub:""};
+  Emp.ben=""; Emp.resetCart(); wzClear(); WZ._loaded=true;
+  WZ.step=Emp.activeItems().length?"review":"family";
+  Router.go("/e/wiz");
 }
-function proxyBar() {
-  let el = document.getElementById("wb-proxy");
-  if (!EmpProxy.on) { if (el) el.remove(); return; }
-  if (!el) { el = document.createElement("div"); el.id = "wb-proxy"; document.body.appendChild(el); }
-  el.removeAttribute("style");
-  el.className = "fixed z-[55] left-2.5 right-2.5 bottom-[calc(76px+env(safe-area-inset-bottom))] max-w-[560px] mx-auto md:left-5 md:right-auto md:bottom-5 md:w-[390px] md:mx-0";
-  el.innerHTML = `<div class="flex items-center gap-2 rounded-2xl bg-amber-500 text-amber-950 shadow-lg ring-2 ring-amber-300 px-3 py-2"><span class="text-[20px]">🧑‍💼</span>
-    <div class="flex-1 min-w-0 text-[12.5px] leading-tight"><b class="block truncate">بتحجز نيابة عن: ${esc(EmpProxy.name)}</b><span class="num opacity-80">${esc(EmpProxy.empId)} · نفس شاشات الموظف بالظبط</span></div>
-    <button class="btn btn-dark btn-xs shrink-0" data-act="proxyExit">${ic("arrow-right")} رجوع للإدارة</button></div>`;
+function proxyBar(){
+  const view=$("#view");
+  if(!view || !EmpProxy.on || !APP.user?._proxy) return;
+  view.insertAdjacentHTML("afterbegin",`<div id="wb-proxy" class="flex items-center gap-2 rounded-2xl bg-amber-50 text-amber-950 ring-1 ring-amber-200 p-3 mb-4">
+    <div class="flex-1 min-w-0 text-xs"><b class="block text-sm">${esc(EmpProxy.name)} · ${esc(EmpProxy.empId)}</b>
+    ${esc(EmpProxy.phase)} · حجز بالنيابة${EmpProxy.closed?" · الحجز العام مغلق":""}</div>
+    </div>`);
 }
 on("proxyExit", async () => {
-  if (Emp.dirty && !(await UI.confirm({ title: "فيه تعديلات ما اتأكدتش", message: "الحجز ده لسه ما اتأكدش. تخرج من غير حفظ؟", ok: "اخرج", tone: "danger" }))) return;
-  const s = EmpProxy.saved; if (!s) return proxyBar(); Object.assign(EmpProxy, { on: false, empId: "", name: "", saved: null });
+  if (Emp.dirty && !(await UI.confirm({ title: "تعديلات غير محفوظة", message: "تخرج من غير حفظ؟", ok: "خروج", tone: "danger" }))) return;
+  const s=EmpProxy.saved; if(!s) return;
+  wzClear(); WZ._loaded=false; Emp.filter=s.filter; Emp.ben=""; Emp.bens=[]; APP.cart={}; APP.plan={}; APP.phasePicked=s.picked;
+  Object.assign(EmpProxy,{on:false,empId:"",name:"",saved:null});
   while (UI._stack.length) UI.close(UI._stack[UI._stack.length - 1], true);
   APP.user = s.user; APP.emp = null; APP.adm = s.adm; APP.phaseId = s.phaseId; Emp.dirty = false;
-  proxyBar(); location.hash = "#/a/res";
+  location.hash = s.hash || "#/a/res";
   await Admin.load(); Shell.rerender();
 });
 // «حجز لموظف» و«تعديل الحجز» من الإدارة ← وضع النيابة (المحرر السريع القديم متاح باسم resEditQuick)

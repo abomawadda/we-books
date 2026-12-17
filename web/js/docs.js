@@ -425,16 +425,21 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   async stamp(doc, ref) {
     if (!doc || !doc.body) return;
     const pages = [...doc.querySelectorAll("section.page")], N = pages.length;
-    let svg = "";
-    if (ref) { try { if (typeof qrLib === "function" && !window.qrcode) await Promise.race([qrLib(), new Promise(r => setTimeout(r, 1500))]);
-      const Q = window.qrcode; if (Q) { const q = Q(0, "M"); q.addData(Doc.verifyUrl(ref)); q.make(); svg = q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); } } catch (_) {} }
+    if (ref || pages.some(pg=>pg.dataset.invoice)) { try { if (typeof qrLib === "function" && !window.qrcode) await Promise.race([qrLib(), new Promise(r => setTimeout(r, 1500))]);
+    } catch (_) {} }
     const st = doc.createElement("style");
     st.textContent = `section.page{position:relative}.vstamp{position:absolute;left:5mm;bottom:4mm;display:flex;align-items:center;gap:1.6mm;font-size:6.5pt;color:#6b5f86;line-height:1.25;background:#fff;padding:.8mm;border-radius:1.5mm}.vstamp .q{width:13mm;height:13mm}.vstamp.in{position:static;padding:0;margin-right:auto;order:9}.vstamp.in .q{width:11mm;height:11mm}.ft.ftq{display:flex;align-items:center;gap:3mm;flex-wrap:nowrap}.vstamp .q svg{width:100%;height:100%}.vstamp b{color:#3b1d63;font-size:7pt}
       .insta-slot{display:flex;align-items:center;gap:3mm;border:1.2px dashed #8b6fc0;border-radius:2.5mm;padding:1mm 2mm;margin:1mm 0 0;font-size:6.8pt;line-height:1.3;color:#4c4466;break-inside:avoid}.insta-slot .iq{width:21mm;height:21mm;flex:none}.insta-slot .iq svg{width:100%;height:100%}.insta-slot b{color:#3b1d63;font-size:8pt}.pay-row{margin-top:auto;display:flex;gap:3mm;align-items:flex-end}.pay-row .sig{flex:1;margin-top:0}.pay-row .insta-slot{flex:0 0 48%;margin:2mm 0 0}.vstamp.in .q{width:10mm!important;height:10mm!important}.insta-slot small{color:#8d84a3;display:block}
       .pgno{position:absolute;right:0;left:0;bottom:2mm;text-align:center;font-size:7.5pt;color:#6b5f86}@media print{.vstamp,.pgno{color:#000!important}.vstamp b{color:#000!important}}`;
     doc.head.appendChild(st);
     pages.forEach((pg, i) => {
-      if (svg) { const ft = pg.querySelector(".ft"), h = `<div class="vstamp${ft ? " in" : ""}"><div class="q">${svg}</div><div><b>تحقق من المستند</b><br><span dir="ltr">${esc(ref)}</span></div></div>`;
+      const code=pg.dataset.invoice||ref;
+      let svg="";
+      if(code && window.qrcode) {
+        const q=window.qrcode(0,"M"); q.addData(Doc.verifyUrl(code)); q.make();
+        svg=q.createSvgTag({cellSize:2,margin:0,scalable:true});
+      }
+      if (svg) { const ft = pg.querySelector(".ft"), h = `<div class="vstamp${ft ? " in" : ""}"><div class="q">${svg}</div><div><b>تحقق من المستند</b><br><span dir="ltr">${esc(code)}</span></div></div>`;
         if (ft) { ft.classList.add("ftq"); ft.insertAdjacentHTML("beforeend", h); } else pg.insertAdjacentHTML("beforeend", h); }
     });
     // رمز الدفع بإنستاباي على الفاتورة (لو عليها متبقي)
@@ -460,8 +465,16 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
       <div class="flex-1 overflow-auto"><iframe title="${esc(title)}" class="w-full border-0 block" style="height:100%"></iframe></div>`;
     document.body.appendChild(root);
     const fr = root.querySelector("iframe");
-    const fit = () => { const doc = fr.contentDocument; if (!doc || !doc.body) return; const pw = size === "A4" ? 794 : 560; const z = Math.min(1, (fr.clientWidth - 12) / pw); doc.body.style.zoom = z; fr.style.height = Math.max(root.clientHeight - 60, doc.documentElement.scrollHeight * 1) + "px"; };
-    fr.onload = () => { Doc.stamp(fr.contentDocument, opts.ref).finally(() => setTimeout(fit, 150)); };
+    const fit = () => { const doc = fr.contentDocument; if (!doc || !doc.body) return; const pw = opts.landscape ? 1123 : size === "A4" ? 794 : 560; const z = Math.min(1, (fr.clientWidth - 12) / pw); doc.body.style.zoom = z; fr.style.height = Math.max(root.clientHeight - 60, doc.documentElement.scrollHeight * 1) + "px"; };
+    const printBtn=root.querySelector("[data-pdf]");
+    printBtn.disabled=true;
+    if(opts.batch || opts.landscape) root.querySelector("[data-png]").hidden=true;
+    fr.onload = async () => {
+      try {
+        await Doc.stamp(fr.contentDocument,opts.ref);
+        await fr.contentDocument.fonts?.ready;
+      } finally { printBtn.disabled=false; setTimeout(fit,150); }
+    };
     fr.srcdoc = html;
     const close = () => { root.remove(); window.removeEventListener("resize", fit); };
     window.addEventListener("resize", fit);

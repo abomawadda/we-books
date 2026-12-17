@@ -274,6 +274,7 @@ const Shell = {
     const ready = APP.user.userType === "ADMIN" ? APP.adm : APP.emp;
     if (!ready || !fn) { view.innerHTML = UI.skeleton(5); return; }
     try { fn(view); } catch (err) { console.error(err); view.innerHTML = UI.empty("circle-alert", "تعذر عرض الصفحة", String(err && err.message || err)); }
+    if(APP.user._proxy) proxyBar();
     if (Shell._lastKey !== key) { window.scrollTo(0, 0); Shell._lastKey = key; }
   },
   rerender() { if (APP.user) Shell.mount(Router.current, Router.routes[Router.current]); },
@@ -286,6 +287,7 @@ const Shell = {
   renderPhaseBox() {
     const box = $("#phaseBox"); if (!box) return;
     const d = APP.user.userType === "ADMIN" ? APP.adm : APP.emp;
+    if(APP.user._proxy){box.innerHTML='<button class="btn btn-outline btn-xs" data-act="proxyExit">رجوع للإدارة</button>';return;}
     const hc = $("#hdCartBtn");
     if (hc && APP.user.userType !== "ADMIN") {
       const open = !!(d && d.activePhase && d.activePhase.Booking_Open);

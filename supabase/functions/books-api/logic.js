@@ -940,6 +940,7 @@ const OperationsEngine = {
 
   /** هل الحجز مفتوح الآن؟ (الحالة Open وداخل نافذة التاريخ، أو تجاوز يدوي) */
   isBookingOpen_: function(phase) {
+    if (["Archived","Completed"].includes(phase.Phase_Status)) return false;
     if (Util.bool(phase.Manual_Override)) return true;
     if (phase.Phase_Status !== "Open") return false;
     const now = new Date();
@@ -1541,7 +1542,7 @@ const OperationsEngine = {
       const phase = this.getPhase_(phaseId);
       // الموظف يحجز أثناء فترة الحجز فقط؛ الإدارة تعدّل في أي وقت قبل إغلاق المرحلة نهائياً
       if (isEmpPortal && !this.isBookingOpen_(phase)) throw new Error("فترة الحجز لهذه المرحلة مغلقة.");
-      if (!isEmpPortal) Util.require(phase.Phase_Status !== "Completed", "المرحلة مغلقة نهائياً ولا تقبل تعديل الحجوزات.");
+      if (!isEmpPortal) Util.require(!["Completed","Archived"].includes(phase.Phase_Status), "المرحلة مغلقة نهائياً ولا تقبل تعديل الحجوزات.");
 
       // تجميع الطلب لكل كتاب
       // المفتاح = الكتاب + المستفيد ("" = العضو وأبناؤه، أو اسم القريب وصلته)

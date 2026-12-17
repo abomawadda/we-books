@@ -562,6 +562,7 @@ const Offline = {
 const _callNet = call;
 call = async function (action, payload, opts) {
   const isGet = /^GET_/.test(action);
+  if(APP.user?._proxy && Offline.QUEUE.includes(action)) return _callNet(action,payload,opts);
   if (!navigator.onLine && Offline.QUEUE.includes(action) && APP.token) { if (!Offline.push(action, payload)) return { success: false, message: Offline.FAIL }; return { success: true, queued: true, message: "اتحفظ على جهازك 📴 وهيتبعت لوحده أول ما النت يرجع" }; }
   const r = await _callNet(action, payload, opts);
   if (isGet && r && r.success && !r.notModified) Offline.save(action, payload, r);

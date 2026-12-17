@@ -6,14 +6,12 @@
 .pb-20{padding-bottom:5rem}
 .backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur);backdrop-filter:var(--tw-backdrop-blur)}
 .z-\[55\]{z-index:55}
-#wb-proxy{position:fixed;z-index:55;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
 @media (min-width:768px){
   .md\:pb-14{padding-bottom:3.5rem}
   .md\:left-5{left:1.25rem}
   .md\:right-auto{right:auto}
   .md\:bottom-5{bottom:1.25rem}
   .md\:mx-0{margin-left:0;margin-right:0}
-  #wb-proxy{left:20px;right:auto;bottom:20px;width:390px;max-width:calc(100vw - 40px);margin:0}
 }
 @media (min-width:1024px){
   .lg\:max-w-4xl{max-width:56rem}

@@ -198,9 +198,12 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   check(w.eval('APP').adm.resItems.some(i => i.Emp_ID === '1001' && i.Beneficiary === 'أحمد — ابن أخ'), 'relative reservation stored');
   await go('/a/res'); check(/أحمد — ابن أخ/.test(view()), 'reservations page shows relative');
   await click('[data-act="resEdit"][data-id="1001"]');
-  check(/تعديل حجز/.test(dialog().textContent), 'reservation editor opened');
-  w.eval('Ed.s.lines["BK-102|"] = 1');
-  await click('[data-act="edSave"]', dialog()); await settle();
+  await settle();
+  check(w.eval("APP.user._proxy && WZ.step==='review'") && d.querySelector('#wb-proxy'),'member review opens in proxy mode');
+  w.eval('APP.cart["BK-102|"]=1; Emp.dirty=true');
+  await w.eval("ACTIONS.submitRes()");await settle();
+  check(w.eval('Emp.activeItems().some(i=>i.Book_ID==="BK-102" && +i.Requested_Qty===1)'),"proxy saved member cart");
+  await closeAll();await click('[data-act="proxyExit"]');await settle();
   expectNoErrorToasts('admin edit reservation');
   check(w.eval('APP').adm.resItems.some(i => i.Emp_ID === '1001' && i.Book_ID === 'BK-102' && i.Requested_Qty === 1), 'admin edited reservation saved');
   // ملف الموظف
@@ -334,8 +337,10 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await go('/a/po'); await click('[data-act="freezePO"]'); await ok(); expectNoErrorToasts('freeze');
   // تعديل حجز بعد التجميد ← تنبيه بالفرق
   check(!/تغيّرت الحجوزات بعد/.test(view()), 'no drift right after freeze');
-  await click('[data-act="resEdit"]', null).catch(() => {}); await closeAll();
-  w.eval('ACTIONS.resEdit("1003")'); await settle(); w.eval('Ed.s.lines["BK-302|"] = (Ed.s.lines["BK-302|"] || 0) + 1');
+  await w.eval('ACTIONS.resEdit("1003")'); await settle();
+  check(w.eval('APP.user._proxy && Emp.open()'),"admin post-freeze member view");
+  await click('[data-act="proxyExit"]');await settle();
+  w.eval('ACTIONS.resEditQuick("1003")'); await settle(); w.eval('Ed.s.lines["BK-302|"] = (Ed.s.lines["BK-302|"] || 0) + 1');
   await click('[data-act="edSave"]', dialog()); await settle(); expectNoErrorToasts('edit after freeze');
   await go('/a/po'); check(/تغيّرت الحجوزات بعد تجميد طلب التوريد/.test(view()), 'PO page shows drift after late edit');
   await go('/a/dash'); check(/تغيّرت الحجوزات بعد طلب التوريد/.test(d.querySelector('[data-dashboard-alerts]').textContent), 'dashboard alert for late edit');
@@ -406,6 +411,22 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
     const a = d.getElementById('repArea');
     check(a && a.innerHTML.length > 60 && !a.querySelector('.skeleton'), 'report ' + r);
   }
+  await click('[data-act="phasePrint"]');
+  const printForm=d.getElementById('phasePrint');
+  const reg=w.eval("phaseRegister(APP.adm,APP.phaseId)");
+  const issued=reg.filter(x=>x.inv);
+  check(issued.length>0 && reg.every(r=>r.pending||Math.abs(r.requested+r.discount-r.cover)<.01),'register math');
+  const search=printForm.elements.q;
+  search.value=issued[0].inv; search.dispatchEvent(new w.Event("input",{bubbles:true}));
+  check(dialog().querySelector('[data-bills]').textContent.includes('(1)'),"filtered invoice");
+  await click('[data-bills]',dialog()); await settle();
+  let fr=[...d.querySelectorAll('iframe')].pop();
+  check(fr.srcdoc.includes(issued[0].inv) && (fr.srcdoc.match(/data-invoice=/g)||[]).length===1,"single matched invoice");
+  fr.closest('.fixed').remove();
+  await click('[data-reset]',dialog());await click('[data-list]',dialog());await settle();
+  fr=[...d.querySelectorAll('iframe')].pop();
+  check(fr.srcdoc.includes('إجمالي الكشف') && fr.srcdoc.includes('A4 landscape'),"printed register");
+  fr.closest('.fixed').remove();await closeAll();
   await click('[data-act="printRep"]'); await sleep(800);
   check(prints.length > 0, 'print opened');
   // المستندات الاحترافية

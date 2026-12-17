@@ -15,11 +15,13 @@ const Emp = {
   dirty: false,
 
   async load() {
+    const owner=APP.user;
     const r = await call("GET_EMPLOYEE_PORTAL_DATA", { phaseId: APP.phasePicked ? APP.phaseId : "" });
+    if (owner!==APP.user) return;
     if (!r.success) { toast(r.message, "danger"); return; }
     const samePhase = APP.emp && r.activePhase && APP.phaseId === r.activePhase.Phase_ID;
     normalizePortalCatalog(r);
-    APP.emp = r; store.set("cache", { t: "EMP", d: r });
+    APP.emp = r; if(!APP.user._proxy) store.set("cache", { t: "EMP", d: r });
     if (r.brand) Brand.set(r.brand);
     if (r.activePhase) APP.phaseId = r.activePhase.Phase_ID;
     if (!(samePhase && Emp.dirty)) Emp.resetCart();
@@ -1549,7 +1551,7 @@ on("submitRes", async () => {
 
 // ============================================================ معالج الحجز خطوة بخطوة
 // العائلة ← حجز كل فرد (الأشهر / سلسلة / بنفسي) ← المراجعة ← السداد ← الحفظ والمشاركة
-const WZ_KEY = () => "wb_wz_" + (APP.user && APP.user.empId);
+const WZ_KEY = () => (APP.user?._proxy ? "wb_proxy_wz_" + APP.phaseId + "_" : "wb_wz_") + (APP.user && APP.user.empId);
 const WZ = { step: "family", i: 0, sel: null, temp: [], mode: {}, pub: {}, later: {}, noBooks: {}, done: {}, guide: {}, guideStep: 0, forceGuide: false };
 const wzSave = () => { try { localStorage.setItem(WZ_KEY(), JSON.stringify({ step: WZ.step, i: WZ.i, sel: WZ.sel, temp: WZ.temp, mode: WZ.mode, pub: WZ.pub, later: WZ.later, noBooks: WZ.noBooks, done: WZ.done, guide: WZ.guide })); } catch (_) {} };
 const wzLoad = () => { try { const o = JSON.parse(localStorage.getItem(WZ_KEY())); if (o) Object.assign(WZ, o); return !!o; } catch (_) { return false; } };
