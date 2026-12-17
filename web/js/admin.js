@@ -3125,7 +3125,7 @@ function settingsList(d) {
   const groups = new Map();
   const words = normArSearch(Q.settingsQuery || "").split(/\s+/).filter(Boolean);
   for (const s of d.settings) {
-    if (["ROLE_PERMISSIONS","RESET_LOCKED"].includes(s.Setting_Key)) continue;
+    if (["ROLE_PERMISSIONS","RESET_LOCKED","PICKUP_SCHEDULE"].includes(s.Setting_Key)) continue;
     const group = settingGroup(s.Setting_Key);
     const text = normArSearch([group, s.Description, s.Setting_Key, s.Setting_Value].join(" "));
     if (!words.every(w => text.includes(w))) continue;

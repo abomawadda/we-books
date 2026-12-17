@@ -1297,7 +1297,7 @@ const OperationsEngine = {
         MIN_DOWN_PAYMENT_PCT: settings.MIN_DOWN_PAYMENT_PCT, DEFAULT_INSTALLMENT_COUNT: settings.DEFAULT_INSTALLMENT_COUNT,
         MAX_QTY_PER_BOOK: settings.MAX_QTY_PER_BOOK, CASH_ACCOUNT_HOLDER: settings.CASH_ACCOUNT_HOLDER,
         ALLOW_RELATIVE_BOOKING: settings.ALLOW_RELATIVE_BOOKING !== false && String(settings.ALLOW_RELATIVE_BOOKING) !== "false", MAX_RELATIVES: settings.MAX_RELATIVES || 5,
-        PICKUP_SCHEDULE: settings.PICKUP_SCHEDULE || "", GRADE_TRACKS: this.gradeTracks_(),
+        PICKUP_SCHEDULE: this.myPickup_(active,empId,resItems), GRADE_TRACKS: this.gradeTracks_(),
         EMP_RETURN_WINDOW_DAYS: settings.EMP_RETURN_WINDOW_DAYS || 7, PAY_INSTAPAY: settings.PAY_INSTAPAY || "", PAY_WALLET: settings.PAY_WALLET || "", PAY_INSTAPAY_LINK: settings.PAY_INSTAPAY_LINK || ""
       },
       pubLogos: this.publisherLogos_(), brand: this.brand_(settings), announcements: this.announcements_().filter(a => (!a.until || a.until >= Util.today()) && (!a.phaseId || (active && Util.str(active.Phase_ID) === a.phaseId))),
@@ -1484,7 +1484,7 @@ const OperationsEngine = {
       brand: this.brand_(), announcements: this.announcements_(),
       success: true,
       settings: DB_Engine.getAllRecords(S.SETTINGS),
-      settingsMap: getSettings_(), pubLogos: this.publisherLogos_(),
+      pickupSchedules: this.schedules_(), settingsMap: getSettings_(), pubLogos: this.publisherLogos_(),
       employees: DB_Engine.getAllRecords(S.EMPLOYEES),
       empChangeRequests: DB_Engine.getAllRecords(S.EMP_CHANGE_REQUESTS),
       paymentClaims: this.paymentClaimsRead_(),
@@ -1903,13 +1903,14 @@ const OperationsEngine = {
     return DB_Engine.executeWithLock(() => {
       const S = this.S();
       const key = Util.str(payload.key);
+      if (key === "PICKUP_SCHEDULE") return this.publishPickup_(session,payload);
       if (key === "RESET_LOCKED") Util.require(Util.bool(payload.value), "القفل يُفتح مرة واحدة من شاشة التصفير فقط.");
       let row = DB_Engine.getAllRecords(S.SETTINGS).find(r => r.Setting_Key === key);
       // إعدادات أُضيفت بعد التشغيل: تُنشأ عند أول حفظ
       const LATE = { GRADE_TRACKS: ["JSON", "شُعب كل صف (علمي/أدبي/بكالوريا…) — قابلة للتعديل"], RESET_LOCKED: ["BOOLEAN", "قفل زر تصفير البيانات بعد الإطلاق"], PAY_INSTAPAY_LINK: ["STRING", "رابط الدفع من تطبيق إنستاباي (ipn.eg) يفتح التطبيق مباشرة"], PAY_INSTAPAY: ["STRING", "عنوان/رقم إنستاباي لتحويل الأقساط"], PAY_WALLET: ["STRING", "رقم المحفظة الإلكترونية لتحويل الأقساط"], PICKUP_SCHEDULE: ["STRING", "مواعيد الاستلام (JSON)"], BOOK_GRADES: ["JSON", "صفوف دراسية إضافية"] };
       if (!row && LATE[key]) { row = { Setting_Key: key, Setting_Value: "", Data_Type: LATE[key][0], Description: LATE[key][1] }; DB_Engine.insertRecordsBatch(S.SETTINGS, [row]); }
       Util.require(row, "إعداد غير معروف: " + key);
-      if ((key === "PICKUP_SCHEDULE" || key === "BOOK_GRADES") && Util.str(payload.value)) { try { JSON.parse(payload.value); } catch (e) { Util.require(false, "صيغة البيانات غير صحيحة."); } }
+      if (key === "BOOK_GRADES" && Util.str(payload.value)) { try { JSON.parse(payload.value); } catch (e) { Util.require(false, "صيغة البيانات غير صحيحة."); } }
       DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", key, { Setting_Value: payload.value, Updated_At: Util.now(), Updated_By: Util.actor(session) });
       DB_Engine.logAudit(session.userId, session.role, "Settings", "SAVE_SETTING", key, { v: row.Setting_Value }, { v: payload.value });
       return { success: true, message: "تم حفظ الإعداد." };
@@ -3810,47 +3811,103 @@ const OperationsEngine = {
       return { success: true, count: cnt, wishlist: clean };
     });
   },
-  /** حجز موعد استلام شخصي للموظف مع التحقق من السعة القصوى للفترة */
-  bookPickupSlot: function(session, payload) {
-    return DB_Engine.executeWithLock(() => {
-      const S = this.S(), empId = Util.str(session.empId);
-      const slotIdx = parseInt(payload && payload.slotIdx, 10);
-      const rows = DB_Engine.getAllRecords(S.SETTINGS);
-      const row = rows.find(r => r.Setting_Key === "PICKUP_SCHEDULE");
-      let sc = null; try { sc = JSON.parse((row && row.Setting_Value) || "null"); } catch (e) { sc = null; }
-      Util.require(sc && Array.isArray(sc.slots) && sc.slots.length, "لم تُحدد مواعيد استلام حالياً.");
-      Util.require(!isNaN(slotIdx) && slotIdx >= 0 && slotIdx < sc.slots.length, "موعد الاستلام المختار غير صالح.");
-      sc.bookings = sc.bookings && typeof sc.bookings === "object" ? sc.bookings : {};
-      sc.packed = sc.packed && typeof sc.packed === "object" ? sc.packed : {};
-      const slot = sc.slots[slotIdx], cap = parseInt(slot.cap, 10) || 0;
-      if (cap > 0) {
-        const taken = Object.keys(sc.bookings).filter(k => k !== empId && Number(sc.bookings[k]) === slotIdx).length;
-        Util.require(taken < cap, "عذراً، هذا الموعد اكتمل بالكامل (" + cap + " موظف). اختر موعداً آخر متاحاً.");
-      }
-      sc.bookings[empId] = slotIdx;
-      const val = JSON.stringify(sc);
-      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Updated_At: Util.now() });
-      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Updated_At: Util.now() }]);
-      return { success: true, slotIdx: slotIdx, message: "تم تأكيد موعد استلامك بنجاح 🗓️" };
+  // الجدول مشترك بين مسؤولي المواعيد والمخزن، ولكل مرحلة سجل مستقل.
+  schedules_: function() {
+    const raw = getSettings_().PICKUP_SCHEDULE;
+    const doc = raw ? JSON.parse(raw) : {};
+    if (doc.version === 2) return doc;
+    const phases = DB_Engine.getAllRecords(this.S().PHASES);
+    const data = {version:2, phases:{}};
+    // لا ننسب موعداً قديماً لمرحلة عشوائية إذا تعذر تحديد مصدره.
+    if (Array.isArray(doc.slots)) {
+      if (phases.length === 1) data.phases[phases[0].Phase_ID] = doc;
+      else data.legacy = doc;
+    }
+    return data;
+  },
+
+  pickup_: function(id) {
+    const phase = this.getPhase_(Util.str(id));
+    const doc = this.schedules_(), key = phase.Phase_ID;
+    const sc = Object.assign({revision:0, slots:[], bookings:{}, packed:{}, packedBy:{}, depts:{}},
+      Object.prototype.hasOwnProperty.call(doc.phases,key) ? doc.phases[key] : {});
+    const save = session => {
+      Util.require(!["Archived","Completed"].includes(phase.Phase_Status),"هذه المرحلة منتهية.");
+      doc.phases[key] = sc;
+      this.upsertSettingRow_(session,"PICKUP_SCHEDULE",JSON.stringify(doc),"STRING","جدول الاستلام حسب المرحلة");
+    };
+    return {sc,save};
+  },
+
+  myPickup_: function(phase,empId,items) {
+    if (!phase) return "";
+    const {sc} = this.pickup_(phase.Phase_ID);
+    const ready = items.some(i=>i.Emp_ID===empId && i.Phase_ID===phase.Phase_ID && !this.isCancelledItem_(i) && +i.Allocated_Qty>+i.Delivered_Qty);
+    const own = map => map[empId]===undefined ? {} : {[empId]:map[empId]};
+    const taken = sc.slots.map((s,i)=>Object.values(sc.bookings).filter(k=>Number(k)===i).length);
+    return JSON.stringify({place:sc.place,note:sc.note,slots:sc.slots,depts:sc.depts,revision:sc.revision,
+      taken,bookings:own(sc.bookings),packed:ready ? own(sc.packed) : {}});
+  },
+
+  publishPickup_: function(session,payload) {
+    const {sc,save} = this.pickup_(payload.phaseId);
+    const edit = JSON.parse(payload.value);
+    Util.require(edit.revision===sc.revision,"عدّل مسؤول آخر الجدول. حدّث الصفحة وراجع المواعيد.");
+    const slotKey = x=>[x.date,x.from,x.to].join("|");
+    const slots = edit.slots.map(x=>{
+      Util.require(x.date && x.from && x.to && x.from<x.to && Number.isInteger(+x.cap) && +x.cap>=0,"راجع التاريخ والسعة ووقت نهاية الفترة.");
+      return {date:x.date,from:x.from,to:x.to,cap:+x.cap};
+    });
+    const keys = slots.map(slotKey);
+    Util.require(new Set(keys).size===slots.length,"يوجد موعد مكرر.");
+    const load = slots.map(()=>0);
+    for (const [id,index] of Object.entries(sc.bookings)) {
+      const k = sc.slots[index] ? keys.indexOf(slotKey(sc.slots[index])) : -1;
+      Util.require(k>=0,"لا يمكن حذف موعد محجوز أو تغيير توقيته. احتفظ بالفترة وأضف موعدًا جديدًا.");
+      load[k]++;
+      Util.require(!slots[k].cap || load[k]<=slots[k].cap,"السعة أقل من الحجوزات المؤكدة.");
+      sc.bookings[id] = k;
+    }
+    Object.assign(sc,{place:Util.str(edit.place),note:Util.str(edit.note),depts:edit.depts||{},slots,revision:sc.revision+1});
+    save(session);
+    DB_Engine.logAudit(session.userId,session.role,"Delivery","PUBLISH_SCHEDULE",payload.phaseId,null,{revision:sc.revision});
+    return {success:true,message:"تم نشر مواعيد المرحلة مع الاحتفاظ بالحجوزات والتجهيزات."};
+  },
+
+  readyParcel_: function(phaseId,empId) {
+    const line = DB_Engine.getAllRecords(this.S().RES_ITEMS).find(i=>i.Phase_ID===phaseId && i.Emp_ID===empId &&
+      !this.isCancelledItem_(i) && +i.Allocated_Qty>+i.Delivered_Qty);
+    Util.require(line,"لا توجد كتب متبقية للتسليم في هذه المرحلة.");
+    return line;
+  },
+
+  bookPickupSlot: function(session,payload) {
+    return DB_Engine.executeWithLock(()=>{
+      const empId = Util.str(session.empId), {sc,save} = this.pickup_(payload.phaseId);
+      this.readyParcel_(payload.phaseId,empId);
+      const idx = payload.slotIdx, slot = sc.slots[idx];
+      Util.require(slot && Number.isInteger(idx) && payload.revision===sc.revision,"تغيّر الجدول، حدّث مواعيد الاستلام.");
+      Util.require(slot.date>=Util.today(),"انتهى تاريخ الموعد المختار.");
+      const taken = Object.keys(sc.bookings).filter(k=>k!==empId && Number(sc.bookings[k])===idx).length;
+      Util.require(!+slot.cap || taken<+slot.cap,"اكتمل هذا الموعد. اختر فترة أخرى.");
+      sc.bookings[empId] = idx;
+      save(session);
+      return {success:true,slotIdx:idx,message:"تم تأكيد موعد الاستلام"};
     });
   },
-  /** تحديث حالة تجهيز طرد الموظف مسبقاً (Pre-Packing Queue) في يوم التسليم */
-  toggleParcelPacked: function(session, payload) {
-    return DB_Engine.executeWithLock(() => {
-      const S = this.S(), empId = Util.str(payload && payload.empId);
-      Util.require(empId, "حدد الموظف.");
-      const rows = DB_Engine.getAllRecords(S.SETTINGS);
-      const row = rows.find(r => r.Setting_Key === "PICKUP_SCHEDULE");
-      let sc = null; try { sc = JSON.parse((row && row.Setting_Value) || "null"); } catch (e) { sc = null; }
-      if (!sc || typeof sc !== "object") sc = { place: "", note: "", slots: [], depts: {}, bookings: {}, packed: {} };
-      sc.packed = sc.packed && typeof sc.packed === "object" ? sc.packed : {};
-      const next = payload && payload.packed !== undefined ? Util.bool(payload.packed) : !sc.packed[empId];
-      if (next) sc.packed[empId] = Util.now();
-      else delete sc.packed[empId];
-      const val = JSON.stringify(sc);
-      if (row) DB_Engine.updateRecordByPK(S.SETTINGS, "Setting_Key", "PICKUP_SCHEDULE", { Setting_Value: val, Updated_At: Util.now() });
-      else DB_Engine.insertRecordsBatch(S.SETTINGS, [{ Setting_Key: "PICKUP_SCHEDULE", Setting_Value: val, Data_Type: "JSON", Description: "مواعيد الاستلام", Updated_At: Util.now() }]);
-      return { success: true, empId: empId, packed: next, message: next ? "تم تسجيل تجهيز الطرد ✓" : "تم إلغاء علامة تجهيز الطرد" };
+
+  toggleParcelPacked: function(session,payload) {
+    return DB_Engine.executeWithLock(()=>{
+      const id=Util.str(payload.empId), {sc,save}=this.pickup_(payload.phaseId);
+      const line=this.readyParcel_(payload.phaseId,id);
+      Util.require(typeof payload.packed==="boolean","حدّد حالة التجهيز.");
+      if(payload.packed) {
+        sc.packed[id]=Util.nowPrecise();
+        sc.packedBy[id]=Util.actor(session);
+      } else { delete sc.packed[id]; delete sc.packedBy[id]; }
+      save(session);
+      DB_Engine.logAudit(session.userId,session.role,"Delivery","PACK",line.Res_ID,null,{packed:payload.packed});
+      return {success:true,packed:payload.packed,empId:id,message:payload.packed?"تم تجهيز الطرد":"تم إلغاء التجهيز"};
     });
   },
 
@@ -4512,6 +4569,10 @@ const OperationsEngine = {
       DB_Engine.insertRecordsBatch(S.DELIVERY_RETURNS, docs);
       this.syncEmployeeInvoicesForPhase_(phaseId);
       DB_Engine.logAudit(session.userId, session.role, "Delivery", force ? "DELIVER_FORCED" : "DELIVER", receiptNo, null, { empId: empId, lines: docs.length, force: force });
+      const {sc,save} = this.pickup_(phaseId);
+      if (sc.packed[empId]) {
+        delete sc.packed[empId]; delete sc.packedBy[empId]; save(session);
+      }
       const total = targets.reduce((s, t) => s + t.qty, 0);
       return { success: true, receiptNo: receiptNo, message: "تم تسليم " + total + " نسخة بإذن استلام رقم " + receiptNo + "." };
     });

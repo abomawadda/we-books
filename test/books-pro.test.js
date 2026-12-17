@@ -338,18 +338,28 @@ checks += 3;
 // الاختبار الرابع عشر: حجز موعد الاستلام (BOOK_PICKUP_SLOT) + طابور التجهيز المسبق (TOGGLE_PARCEL_PACKED)
 // ============================================================================
 ok(api('SAVE_SETTING', {
-  key: 'PICKUP_SCHEDULE',
-  value: JSON.stringify({ place: 'مقر النقابة', note: '', slots: [{ date: '2028-11-26', from: '10:00', to: '11:00', cap: 1 }, { date: '2028-11-26', from: '11:00', to: '12:00', cap: 5 }], depts: {}, bookings: {}, packed: {} })
+  key: 'PICKUP_SCHEDULE',phaseId:phT1,
+  value: JSON.stringify({ revision:0,place: 'مقر النقابة', note: '', slots: [{ date: '2028-11-26', from: '10:00', to: '11:00', cap: 1 }, { date: '2028-11-26', from: '11:00', to: '12:00', cap: 5 }], depts: {}, bookings: {}, packed: {} })
 }, A), 'admin publishes pickup schedule with capacity');
-const bkSlot = ok(api('BOOK_PICKUP_SLOT', { slotIdx: 0 }, empTok), 'employee books slot 0');
+const bkSlot = ok(api('BOOK_PICKUP_SLOT', { slotIdx: 0,phaseId:phT1,revision:1 }, empTok), 'employee books slot 0');
 assert.strictEqual(bkSlot.slotIdx, 0);
-const pkToggle = ok(api('TOGGLE_PARCEL_PACKED', { empId: '1001', packed: true }, coord), 'coordinator marks parcel packed');
+const pkToggle = ok(api('TOGGLE_PARCEL_PACKED', { empId: '1001',phaseId:phT1, packed: true }, coord), 'coordinator marks parcel packed');
 assert.strictEqual(pkToggle.packed, true);
 const schedRow = rows(S.SETTINGS).find(r => r.Setting_Key === 'PICKUP_SCHEDULE');
-const schedObj = JSON.parse(schedRow.Setting_Value);
+const schedObj = JSON.parse(schedRow.Setting_Value).phases[phT1];
 assert.strictEqual(schedObj.bookings['1001'], 0, 'slot booking persisted');
 assert.ok(schedObj.packed['1001'], 'parcel packed timestamp persisted');
 checks += 5;
+const republish = (slots,revision=1,phaseId=phT1) => api('SAVE_SETTING',{key:'PICKUP_SCHEDULE',phaseId,value:JSON.stringify({slots,revision,place:'مكان جديد',packed:{},bookings:{}})},A);
+fail(republish([]),'cannot remove occupied slot');
+ok(republish(schedObj.slots.slice().reverse()),'reorder after concurrent packing');
+fail(republish(schedObj.slots),'cannot overwrite newer revision');
+ok(republish([],0,phT2),'independent phase');
+const schedules = JSON.parse(rows(S.SETTINGS).find(r=>r.Setting_Key==='PICKUP_SCHEDULE').Setting_Value).phases;
+assert.strictEqual(schedules[phT1].bookings['1001'],1);
+assert.ok(schedules[phT1].packed['1001']);
+assert.ok(!schedules[phT2].packed['1001']);
+checks += 3;
 
 // ============================================================================
 // الاختبار الخامس عشر: طابور تأكيدات التحويل + النسخ الاحتياطي الكامل + بوابة المكتبات (v3.46.0)

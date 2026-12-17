@@ -4,12 +4,16 @@
 "use strict";
 // ---------------------------------------------------------------- في شاشة يوم التسليم
 let ddTimer = null;
+function currentSchedule() {
+  const data = A().pickupSchedules;
+  return data && data.phases[APP.phaseId] || null;
+}
 function ddLive() {
   const { e } = maps(), docs = A().deliveryReturns.filter(x => x.Doc_Type === "EMP_DELIVERY" && x.Phase_ID === APP.phaseId);
   const seen = new Set(), last = [];
   for (let i = docs.length - 1; i >= 0 && last.length < 6; i--) { const x = docs[i]; if (seen.has(x.Printed_Receipt_No)) continue; seen.add(x.Printed_Receipt_No); last.push(x); }
   const items = phaseItems().filter(i => n(i.Allocated_Qty) > 0), ids = [...new Set(items.map(i => i.Emp_ID))];
-  const sc = parseSched((A().settingsMap || {}).PICKUP_SCHEDULE) || { slots: [], depts: {}, bookings: {}, packed: {} };
+  const sc = currentSchedule() || { slots: [], depts: {}, bookings: {}, packed: {} };
   let ready = 0, needDown = 0, packedCnt = 0;
   const queue = [];
   ids.forEach(id => {
@@ -48,7 +52,7 @@ function ddLive() {
       last.length ? `<ul class="divide-y divide-slate-100">${last.map(x => `<li class="flex items-center gap-3 py-2">${UI.avatar(empName(e, x.Party_ID), "w-8 h-8 text-xs")}<div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] truncate">${esc(empName(e, x.Party_ID))}</div><div class="text-[11.5px] text-slate-400 num">${esc(x.Printed_Receipt_No)} · ${esc(dt(x.Trans_Date))}${x.Received_By ? " · " + esc(x.Received_By) : ""}</div></div></li>`).join("")}</ul>` : UI.empty("package-check", "لم يُسلَّم أحد بعد"))}</div>`;
 }
 on("packToggle", async empId => {
-  const r = await call("TOGGLE_PARCEL_PACKED", { empId }, { block: true });
+  const r = await call("TOGGLE_PARCEL_PACKED", { empId,phaseId:APP.phaseId,packed:!currentSchedule()?.packed?.[empId] }, { block: true });
   toast(r.message, r.success ? "success" : "danger");
   if (r.success) await Admin.load();
 });
@@ -77,7 +81,12 @@ on("ddScan", async () => {
   const obs = new MutationObserver(() => { if (!document.body.contains(v)) { stop(); obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
   while (live) {
     try { const r = await det.detect(v); const raw = r[0] && r[0].rawValue;
-      if (raw && raw.startsWith(QR_PREFIX)) { const id = raw.slice(QR_PREFIX.length).trim(); stop(); if (navigator.vibrate) navigator.vibrate(60); m.close(); Q.ddId = id; Q.ddq = id; Shell.rerender(); return; } } catch (_) {}
+      if (raw && raw.startsWith(QR_PREFIX)) { const code = raw.slice(QR_PREFIX.length).trim(); stop();
+        const h=A().resHeaders.find(x=>x.Phase_ID===APP.phaseId && x.Res_ID===code && x.Res_Status!=="Cancelled");
+        if(!h || !phaseItems().some(i=>i.Res_ID===code && n(i.Allocated_Qty)>n(i.Delivered_Qty))){
+          m.close(); return toast("الرمز لا يطابق حجزًا جاهزًا في المرحلة الحالية. راجع المرحلة أو ابحث برقم الموظف.","warning");
+        }
+        const id=h.Emp_ID; if (navigator.vibrate) navigator.vibrate(60); m.close(); Q.ddId = id; Q.ddq = id; Shell.rerender(); return; } } catch (_) {}
     await new Promise(r => setTimeout(r, 250));
   }
 });
@@ -107,9 +116,13 @@ function slBody() {
 }
 Router.add("/a/slots", view => {
   if (!APP.phaseId) { view.innerHTML = UI.empty("calendar-clock", "لا توجد مرحلة"); return; }
-  if (!SL.sc) SL.sc = parseSched((A().settingsMap || {}).PICKUP_SCHEDULE) || { place: "", note: "", slots: [], depts: {}, bookings: {}, packed: {} };
+  if (!SL.sc || SL.phaseId!==APP.phaseId) {
+    SL.phaseId=APP.phaseId;
+    SL.sc=Object.assign({revision:0,place:"",note:"",slots:[],depts:{},bookings:{},packed:{}},JSON.parse(JSON.stringify(currentSchedule())));
+  }
   view.innerHTML = UI.pageHead("مواعيد الاستلام", "وزّع جهات العمل أو حدّد سعة كل فترة ليحجز كل موظف موعده — وتابع التجهيز في «يوم التسليم»",
     `<button class="btn btn-outline btn-sm" data-act="slAuto">${ic("wand-sparkles")} توزيع تلقائي</button>${can("SAVE_SETTING") ? `<button class="btn btn-primary btn-sm" data-act="slSave">${ic("check")} حفظ ونشر</button>` : ""}`)
+    + (A().pickupSchedules?.legacy ? `<p class="card p-3 text-amber-800">محفوظ جدول سابق غير مرتبط بمرحلة محددة. راجع المواعيد القديمة قبل نشر جدول جديد.</p>` : "")
     + `<div id="slBody">${slBody()}</div>`;
 });
 const slRe = () => rerenderList("slBody", slBody);
@@ -130,7 +143,9 @@ on("slAuto", async () => {
 });
 on("slSave", async () => {
   if (SL.sc.slots.some(s => !s.date)) return toast("حدّد تاريخ كل موعد", "warning");
-  const live = (() => { try { return JSON.parse((A().settingsMap || {}).PICKUP_SCHEDULE || "{}") || {}; } catch (_) { return {}; } })(); const out = Object.assign({}, SL.sc, { bookings: Object.assign({}, live.bookings || {}, SL.sc.bookings || {}), packed: Object.assign({}, live.packed || {}, SL.sc.packed || {}) }); const r = await call("SAVE_SETTING", { key: "PICKUP_SCHEDULE", value: JSON.stringify(out) }, { block: true });
+  if (SL.phaseId!==APP.phaseId) return toast("راجع المرحلة المحددة","warning");
+  const {place,note,slots,depts,revision}=SL.sc;
+  const r=await call("SAVE_SETTING",{key:"PICKUP_SCHEDULE",phaseId:SL.phaseId,value:JSON.stringify({place,note,slots,depts,revision})},{block:true});
   toast(r.success ? "اتنشرت المواعيد — كل موظف هيشوف موعده ويقدر يحجز فترته" : r.message, r.success ? "success" : "danger");
   if (r.success) { SL.sc = null; await Admin.load(); }
 });

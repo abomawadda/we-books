@@ -46,7 +46,12 @@ function pickupCard() {
     </div>
   </section>`;
 }
-async function fillMiniQr() { const el = $("#qrMini"); if (!el || !APP.user) return; try { el.innerHTML = await qrSvg(QR_PREFIX + APP.user.empId, 4); } catch (_) { el.innerHTML = ic("scan-line"); } }
+function pickupCode() {
+  const reservation = (APP.emp.myReservations || []).find(h=>h.Phase_ID===APP.phaseId && h.Res_Status!=="Cancelled");
+  if(!reservation) throw new Error("حجز غير متاح");
+  return QR_PREFIX+reservation.Res_ID;
+}
+async function fillMiniQr() { const el = $("#qrMini"); if (!el || !APP.user) return; try { el.innerHTML = await qrSvg(pickupCode(), 4); } catch (_) { el.innerHTML = ic("scan-line"); } }
 on("myQr", async () => {
   const p = pickupInfo(), id = APP.user.empId;
   const m = UI.open(`<div class="text-center"><div id="qrBig" class="mx-auto w-64 h-64 max-w-full bg-white rounded-2xl p-2 ring-1 ring-slate-200">${UI.skeleton(1)}</div>
@@ -54,7 +59,7 @@ on("myQr", async () => {
     ${p.slot ? `<div class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-800 px-3 py-1 text-xs font-bold">${ic("calendar-clock", "!w-3.5 !h-3.5")} ${esc(slotTxt(p.slot))}</div>` : ""}
     <div class="grid grid-cols-2 gap-2 mt-4 text-right">${UI.stat("كتب جاهزة", fmt(p.ready))}${UI.stat("الصافي المطلوب الآن", p.down ? `<span class="text-rose-600">${fmt(p.down)} ج.م</span>` : "لا شيء")}</div>
     <p class="text-[12.5px] text-slate-500 mt-3 leading-relaxed">اعرض الرمز ده على الشباك يوم التسليم — بيفتح حجزك فوراً من غير ما تملي أي بيانات. ارفع إضاءة الشاشة لو المسح اتأخر.</p></div>`, { title: "رمز الاستلام" });
-  try { const el = m.root.querySelector("#qrBig"); el.innerHTML = await qrSvg(QR_PREFIX + id, 8); } catch (_) { toast("تعذر إنشاء الرمز — قول رقمك الوظيفي على الشباك", "warning"); }
+  try { const el = m.root.querySelector("#qrBig"); el.innerHTML = await qrSvg(pickupCode(), 8); } catch (_) { toast("تعذر إنشاء الرمز — قول رقمك الوظيفي على الشباك", "warning"); }
 });
 /** اختيار / تغيير موعد الاستلام الشخصي للموظف */
 on("pickMySlot", () => {
@@ -62,7 +67,7 @@ on("pickMySlot", () => {
   if (!sc || !sc.slots.length) return toast("لسه مفيش مواعيد استلام متحددة", "info");
   const bookings = sc.bookings || {};
   const cards = sc.slots.map((s, i) => {
-    const cap = n(s.cap), taken = Object.keys(bookings).filter(k => Number(bookings[k]) === i).length;
+    const cap = n(s.cap), taken = sc.taken?.[i] ?? Object.keys(bookings).filter(k => Number(bookings[k]) === i).length;
     const mine = p.bookedIdx === i, full = cap > 0 && taken >= cap && !mine;
     const remCap = cap > 0 ? Math.max(0, cap - taken) : null;
     return `<button type="button" class="w-full text-right rounded-2xl p-3.5 ring-1 transition flex items-center gap-3 ${mine ? "bg-brand-700 text-white ring-brand-700 shadow-glow" : full ? "bg-slate-50 text-slate-400 ring-slate-200 opacity-60" : "bg-white text-slate-900 ring-slate-200 hover:ring-brand-400"}" data-act="bookSlotPick" data-id="${i}" ${full ? "disabled" : ""}>
@@ -74,7 +79,7 @@ on("pickMySlot", () => {
   Emp._slotM = UI.open(`<div class="space-y-2.5"><p class="text-xs text-slate-500">اختار الفترة المناسبة ليك عشان نجهّز طرد كتبك مسبقاً قبل وصولك وتستلم من غير انتظار.</p>${cards}</div>`, { title: "اختار موعد استلامك", sub: sc.place || "" });
 });
 on("bookSlotPick", async idx => {
-  const r = await call("BOOK_PICKUP_SLOT", { slotIdx: Number(idx) }, { block: true });
+  const r = await call("BOOK_PICKUP_SLOT", { slotIdx: Number(idx), phaseId:APP.phaseId, revision:pickupInfo().sc?.revision }, { block: true });
   toast(r.message, r.success ? "success" : "danger");
   if (r.success) {
     if (Emp._slotM) { Emp._slotM.close(); Emp._slotM = null; }

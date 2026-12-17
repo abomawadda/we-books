@@ -186,7 +186,7 @@ on("pplCsv", () => {
 
 // ---------------------------------------------------------------- تقارير المدير الإضافية + التنبؤ بالطلب (R17)
 REPORTS.unshift(["R00", "presentation", "تقرير المجلس", "صفحة واحدة بالأرقام الرئيسية للطباعة"]);
-REPORTS.push(["R15", "building-2", "ربحية الناشرين", "إيراد وتكلفة وهامش كل ناشر"], ["R16", "wand-sparkles", "ماذا لو؟", "أثر تغيير خصم الموظفين على النقابة"], ["R18", "trending-up", "التنبؤ بالطلب", "توقع الكميات والميزانية من بيانات الأسرة وقوائم الرغبات"]);
+REPORTS.push(["R15", "building-2", "ربحية الناشرين", "صافي التسليم بعد المرتجعات بالتكلفة المعيارية"], ["R16", "wand-sparkles", "ماذا لو؟", "أثر تغيير خصم الموظفين على النقابة"], ["R18", "trending-up", "التنبؤ بالطلب", "توقع الكميات والميزانية من بيانات الأسرة وقوائم الرغبات"]);
 const WHATIF = { pct: null };
 /** حساب التنبؤ بالطلب للمرحلة القادمة من بيانات الأسرة (بعد الترقية التلقائية) + قوائم الرغبات + الحجوزات التاريخية */
 function demandForecast() {
@@ -223,11 +223,12 @@ function demandForecast() {
 }
 on("forecastCsv", () => exportCSV("التنبؤ-بالطلب-المرحلة-القادمة", ["الصف الدراسي", "الأبناء المسجلون", "قوائم الرغبات (نسخة)", "متوسط كتب الابن", "النسخ المتوقعة", "القيمة التقديرية (ج.م)", "الناشر الأكثر طلباً"], demandForecast().map(r => [r.grade, r.kids, r.wishQty, r.avgBooks, r.estQty, r.estVal, r.topPub])));
 /** مقاييس المرحلة: كل بند محجوز بسعر الكتاب الحالي (بنده إن ثُبِّت) */
-function phaseMoney() {
+function phaseMoney(actual = false) {
   const { b } = maps(); let cover = 0, emp = 0, cost = 0, qty = 0, unpriced = 0;
   const pub = {};
   phaseItems().forEach(i => {
-    const bk = b[i.Book_ID] || {}, billed = Math.max(n(i.Allocated_Qty), n(i.Delivered_Qty)), q = billed > 0 ? Math.max(0, billed - n(i.Returned_Qty)) : n(i.Requested_Qty), ep = n(i.Unit_Emp_Price) || n(bk.Emp_Selling_Price), cp = n(i.Unit_Cover_Price) || n(bk.Cover_Price), co = n(bk.Standard_Net_Cost);
+    const bk = b[i.Book_ID] || {}, q = actual ? Math.max(0,n(i.Delivered_Qty)-n(i.Returned_Qty)) : n(i.Requested_Qty), ep = n(i.Unit_Emp_Price) || n(bk.Emp_Selling_Price), cp = n(i.Unit_Cover_Price) || n(bk.Cover_Price), co = n(bk.Standard_Net_Cost);
+    if (!q) return;
     if (!ep) { unpriced += q; return; }
     qty += q; cover += q * cp; emp += q * ep; cost += q * co;
     const p = pub[bk.Publisher || "غير محدد"] = pub[bk.Publisher || "غير محدد"] || { q: 0, cover: 0, emp: 0, cost: 0, books: new Set() };
@@ -240,7 +241,7 @@ renderReport = async function () {
   const sel = Rep.sel, area = $("#repArea");
   if (!["R00", "R15", "R16", "R18"].includes(sel)) return _renderReport();
   if (!A() || !area) return;
-  const M = phaseMoney(), ph = phaseObj(), d = A(), { e, b } = maps();
+  const M = phaseMoney(sel === "R15"), ph = phaseObj(), d = A(), { e, b } = maps();
   let h = "";
   if (sel === "R18") {
     const rows = demandForecast();
@@ -265,24 +266,26 @@ renderReport = async function () {
         { t: "الناشر المفضل", v: r => `<span class="pill pill-gray">${esc(r.topPub)}</span>` }
       ], rows, { empty: "لا توجد بيانات أسر أو قوائم رغبات كافية للتنبؤ بعد", emptyIcon: "trending-up" });
   } else if (sel === "R00") {
-    const heads = d.resHeaders.filter(x => x.Phase_ID === APP.phaseId && x.Res_Status !== "Cancelled"), invs = d.empInvoices.filter(i => i.Phase_ID === APP.phaseId);
+    const activeIds = new Set(phaseItems().filter(i=>n(i.Requested_Qty)>0).map(i=>i.Res_ID));
+    const bookings = d.resHeaders.filter(x=>x.Phase_ID===APP.phaseId && x.Res_Status!=="Cancelled" && activeIds.has(x.Res_ID));
+    const heads = Array.from(new Map(bookings.map(h=>[h.Emp_ID,h])).values()), invs = d.empInvoices.filter(i => i.Phase_ID === APP.phaseId);
     const paid = sum(invs, "Total_Paid_Amount"), rem = sum(invs, "Remaining_Balance"), exp = d.expenses.filter(x => x.Phase_ID === APP.phaseId).reduce((s, x) => s + n(x.Amount), 0);
     const kids = {}; phaseItems().forEach(i => { const k = (b[i.Book_ID] || {}).Stage || "أخرى"; kids[k] = (kids[k] || 0) + n(i.Requested_Qty); });
-    const benef = new Set(phaseItems().map(i => i.Emp_ID + "|" + (i.Beneficiary || ""))).size;
+    const benef = new Set(phaseItems().filter(i=>i.Beneficiary && n(i.Requested_Qty)>0).map(i => i.Emp_ID + "|" + (i.Beneficiary || ""))).size;
     const dep = {}; heads.forEach(x => { const k = (e[x.Emp_ID] || {}).Department || "غير محدد"; dep[k] = (dep[k] || 0) + 1; });
     h = `<div class="text-center mb-4"><div class="text-[13px] text-slate-500">${esc(Brand.get().org || "")}</div><h3 class="text-xl font-bold text-slate-900">تقرير مبادرة الكتب المخفضة — ${esc(ph.Phase_Name || "")}</h3><div class="text-[12px] text-slate-500 num">حتى ${esc(dt(new Date().toISOString()))}</div></div>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        ${UI.kpi("موظفون مستفيدون", fmt(heads.length), { icon: "users", foot: `${Math.round(heads.length / (d.employees.length || 1) * 100)}% من ${fmt(d.employees.length)} عضو` })}
-        ${UI.kpi("أبناء وأقارب مستفيدون", fmt(benef), { icon: "graduation-cap", tone: "blue" })}
-        ${UI.kpi("نسخ محجوزة", fmt(M.qty + M.unpriced), { icon: "book-open", tone: "gray", foot: M.unpriced ? `${fmt(M.unpriced)} نسخة بانتظار السعر` : "" })}
-        ${UI.kpi("وفّرها الموظفون", money(M.savings), { icon: "piggy-bank", tone: "green", foot: M.cover ? `${Math.round(M.savings / M.cover * 100)}% من السعر قبل الخصم` : "" })}
+        ${UI.kpi("موظفون حجزوا", fmt(heads.length), { icon: "users", foot: `${fmt(bookings.length)} حجز · ${Math.round(heads.length / (d.employees.length || 1) * 100)}% من ${fmt(d.employees.length)} عضو` })}
+        ${UI.kpi("مستفيدون مسمّون", fmt(benef), { icon: "graduation-cap", tone: "blue" })}
+        ${UI.kpi("نسخ محجوزة", fmt(sum(phaseItems(),"Requested_Qty")), { icon: "book-open", tone: "gray", foot: M.unpriced ? `${fmt(M.unpriced)} نسخة بانتظار السعر` : "" })}
+        ${UI.kpi("توفير تقديري", money(M.savings), { icon: "piggy-bank", tone: "green", foot: M.cover ? `${Math.round(M.savings / M.cover * 100)}% من السعر قبل الخصم` : "" })}
       </div>
       ${kvTable([["قيمة الكتب قبل الخصم", money(M.cover)], ["قيمتها بسعر الموظف", money(M.emp)], ["تكلفتها على النقابة (بعد خصم المكتبة)", money(M.cost)], ["هامش النقابة من الكتب", `<b class="${M.margin < 0 ? "text-rose-600" : "text-emerald-600"}">${money(M.margin)}</b>`], ["المصروفات", money(exp)], ["الصافي التقديري", `<b>${money(M.margin - exp)}</b>`], ["المحصَّل من الموظفين", money(paid)], ["المتبقي على الموظفين", money(rem)]])}
       <div class="grid gap-4 md:grid-cols-2 mt-4">${UI.section("النسخ حسب المرحلة الدراسية", "", UI.bars(Object.keys(kids).map(k => ({ label: k, value: kids[k] }))))}
         ${UI.section("أكثر جهات العمل مشاركة", "", UI.bars(Object.keys(dep).sort((x, y) => dep[y] - dep[x]).slice(0, 8).map(k => ({ label: k, value: dep[k], tone: "bg-sky-500" }))))}</div>`;
   } else if (sel === "R15") {
     const rows = Object.keys(M.pub).map(k => Object.assign({ k, m: M.pub[k].emp - M.pub[k].cost }, M.pub[k])).sort((x, y) => y.emp - x.emp);
-    h = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">${UI.kpi("إيراد الكتب", money(M.emp), { icon: "receipt" })}${UI.kpi("التكلفة", money(M.cost), { icon: "landmark", tone: "gray" })}${UI.kpi("الهامش", money(M.margin), { icon: "trending-up", tone: M.margin < 0 ? "red" : "green" })}${UI.kpi("ناشرون بخسارة", fmt(rows.filter(r => r.m < 0).length), { icon: "triangle-alert", tone: rows.some(r => r.m < 0) ? "red" : "green" })}</div>`
+    h = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">${UI.kpi("قيمة المسلّم", money(M.emp), { icon: "receipt" })}${UI.kpi("التكلفة", money(M.cost), { icon: "landmark", tone: "gray" })}${UI.kpi("الهامش", money(M.margin), { icon: "trending-up", tone: M.margin < 0 ? "red" : "green" })}${UI.kpi("ناشرون بخسارة", fmt(rows.filter(r => r.m < 0).length), { icon: "triangle-alert", tone: rows.some(r => r.m < 0) ? "red" : "green" })}</div>`
       + UI.table([{ t: "الناشر", v: r => `<b>${esc(r.k)}</b><div class="text-[11px] text-slate-400">${fmt(r.books.size)} كتاب</div>` }, { t: "نسخ", cls: "num", v: r => fmt(r.q) }, { t: "قبل الخصم", cls: "num", v: r => fmt(Math.round(r.cover)) }, { t: "إيراد الموظفين", cls: "num", v: r => fmt(Math.round(r.emp)) }, { t: "التكلفة", cls: "num", v: r => fmt(Math.round(r.cost)) },
         { t: "الهامش", cls: "num", v: r => `<b class="${r.m < 0 ? "text-rose-600" : "text-emerald-600"}">${fmt(Math.round(r.m))}</b>` }, { t: "النسبة", cls: "num", v: r => r.emp ? Math.round(r.m / r.emp * 100) + "%" : "—" }], rows, { empty: "لا حجوزات مسعّرة بعد", emptyIcon: "building-2" });
   } else {

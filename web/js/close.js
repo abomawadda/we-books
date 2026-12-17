@@ -324,7 +324,7 @@ function launchChecks() {
   return [
     { ok: hasReadyPhase, t: d.phases.some(p => p.Booking_Open) ? "مرحلة حجز مفتوحة بمواعيدها" : hasReadyPhase ? "مرحلة حجز مجدولة بمواعيدها" : "لا توجد مرحلة حجز مفتوحة أو مجدولة", tip: "افتح المرحلة وحدد بداية ونهاية الحجز", go: "/a/phases" },
     { ok: !pricing, t: pricing ? `${fmt(pricing)} كتاب لسه من غير سعر` : "كل الكتب مسعّرة", tip: "التوزيع لا يخصص كتاباً بلا سعر", go: "/a/books", soft: true },
-    { ok: !!sm.PICKUP_SCHEDULE, t: "مواعيد ومكان الاستلام", tip: "تظهر للموظف في «حجوزاتي»", go: "/a/slots" },
+    { ok: !!currentSchedule()?.slots?.length, t: "مواعيد ومكان الاستلام", tip: "تظهر للموظف في «حجوزاتي»", go: "/a/slots" },
     { ok: !!sm.PAY_INSTAPAY_LINK, t: "رابط دفع إنستاباي", tip: "يفتح تطبيق إنستاباي مباشرة للموظف (اختياري)", go: "/a/settings", soft: true },
     { ok: !!(sup.Phone && sup.Contact_Person && sup.Contact_Person !== "-"), t: "بيانات المكتبة (المسؤول والتليفون)", tip: (sup.Supplier_Name || "المكتبة") + " — تظهر في أوامر التوريد", go: "/a/suppliers" },
     { ok: !defUsers.length, t: defUsers.length ? `${defUsers.length} حساب إدارة بكلمة سر مؤقتة` : "كلمات سر الإدارة متغيرة", tip: defUsers.map(u => u.Username).join("، ") || "", go: "/a/settings" },
@@ -613,7 +613,7 @@ const kpiBox = (l, v, sub, tone) => `<div class="card p-3.5"><div class="text-[1
 function impactData() {
   const d = A(), { e, b } = maps(), its = liveItems(), invs = d.empInvoices.filter(i => n(i.Net_Final_Invoice_Amount) > 0);
   const fams = new Set(its.map(i => i.Emp_ID)), kids = new Set(its.map(i => i.Emp_ID + "|" + (i.Beneficiary || (b[i.Book_ID] || {}).Grade || "")));
-  const copies = its.reduce((s, i) => s + Math.max(n(i.Delivered_Qty) - n(i.Returned_Qty), 0), 0) || its.reduce((s, i) => s + n(i.Requested_Qty), 0);
+  const copies = its.reduce((s, i) => s + Math.max(n(i.Delivered_Qty) - n(i.Returned_Qty), 0), 0);
   const net = invs.reduce((s, i) => s + n(i.Net_Final_Invoice_Amount), 0), cover = invs.reduce((s, i) => s + n(i.Total_Cover_Amount), 0);
   const saved = invs.reduce((s, i) => s + n(i.Total_Savings), 0) || Math.max(0, cover - net);
   const inst = invs.filter(i => i.Payment_Plan_Type === "INSTALLMENT").length, rels = new Set(its.filter(i => i.Beneficiary).map(i => i.Emp_ID + "|" + i.Beneficiary)).size;
@@ -732,12 +732,13 @@ function scopeOn() {
 on("repScope", m => { scopeOff(); RSC.mode = m; if (m === "pick" && !RSC.pick.length) RSC.pick = [APP.phaseId]; Router.render(); });
 on("repScopePh", id => { scopeOff(); const i = RSC.pick.indexOf(id); i < 0 ? RSC.pick.push(id) : RSC.pick.splice(i, 1); if (!RSC.pick.length) RSC.mode = "cur"; Router.render(); });
 { const base = Router.routes["/a/reports"]; if (base) Router.add("/a/reports", view => {
-  scopeOff(); const real = APP.adm, curName = (real.phases.find(p => p.Phase_ID === APP.phaseId) || {}).Phase_Name || ""; scopeOn();
+  scopeOff(); const real = APP.adm, curName = (real.phases.find(p => p.Phase_ID === APP.phaseId) || {}).Phase_Name || ""; if (!globalReport(Rep.sel) && Rep.sel !== "R17") scopeOn();
   base(view);
+  if (globalReport(Rep.sel)) return;
   const chip = (k, l) => `<button data-act="repScope" data-id="${k}" class="rounded-full px-3 h-8 text-[12.5px] font-bold ring-1 transition ${RSC.mode === k ? "bg-white text-brand-900 ring-white" : "bg-white/10 text-white ring-white/25"}">${l}</button>`;
   const phs = real.phases.slice().reverse().map(p => `<button data-act="repScopePh" data-id="${esc(p.Phase_ID)}" class="rounded-full px-2.5 h-7 text-[11.5px] font-semibold ring-1 ${RSC.pick.includes(p.Phase_ID) ? "bg-gold-400 text-brand-950 ring-gold-400" : "bg-white/10 text-white ring-white/25"}">${esc(p.Phase_Name)}</button>`).join("");
-  const bar = `<div class="relative mt-3 rounded-2xl bg-black/15 ring-1 ring-white/15 p-2.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[12px] text-white/80 ml-1">${ic("calendar-range", "inline -mt-0.5")} نطاق التقارير:</span>${chip("cur", "المرحلة الحالية" + (curName ? " · " + esc(curName) : ""))}${chip("all", "كل المراحل")}${chip("pick", "مراحل بعينها")}</div>
-    ${RSC.mode === "pick" ? `<div class="flex flex-wrap gap-1.5 mt-2">${phs}</div>` : ""}${RSC.mode !== "cur" ? `<div class="text-[11px] text-white/70 mt-1.5">${ic("info", "inline -mt-0.5")} الأرقام مجمّعة لكل المراحل المختارة — ولكل موظف يظهر كل حجوزاته وفواتيره فيها.</div>` : ""}</div>`;
+  const bar = `<div class="relative mt-3 rounded-2xl bg-black/15 ring-1 ring-white/15 p-2.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[12px] text-white/80 ml-1">${ic("calendar-range", "inline -mt-0.5")} نطاق التقارير:</span>${chip("cur", Rep.sel==="R17" ? "آخر ٤ مراحل" : "المرحلة الحالية" + (curName ? " · " + esc(curName) : ""))}${chip("all", "كل المراحل")}${chip("pick", "مراحل بعينها")}</div>
+    ${RSC.mode === "pick" ? `<div class="flex flex-wrap gap-1.5 mt-2">${phs}</div>` : ""}${RSC.mode !== "cur" ? `<div class="text-[11px] text-white/70 mt-1.5">${ic("info", "inline -mt-0.5")} ${Rep.sel === "R17" ? "كل مرحلة معروضة في عمود مستقل" : "الأرقام مجمّعة للمراحل المختارة، ويُحتسب كل موظف مرة واحدة في عدد المشاركين."}</div>` : ""}</div>`;
   const hero = view.querySelector("section.relative.overflow-hidden"); if (hero) hero.insertAdjacentHTML("beforeend", bar);
 }); }
 

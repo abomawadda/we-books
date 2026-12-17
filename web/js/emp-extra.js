@@ -1137,8 +1137,8 @@ Notif.list = function () {
   }
   // 2) إشعار جاهزية الطرد المغلّف على الشباك
   const sc = typeof parseSched === "function" ? parseSched((r.settings || {}).PICKUP_SCHEDULE) : null;
-  if (sc && sc.packed && sc.packed[APP.user.empId]) {
-    out.unshift({ id: "packed-" + sc.packed[APP.user.empId], icon: "package-check", tone: "green", title: "طرد كتبك مغلّف وجاهز على الشباك", body: "يمكنك الحضور للاستلام مباشرة بدون انتظار", href: "#/e/orders" });
+  if (sc?.packed?.[APP.user.empId] && pickupInfo().ready>0) {
+    out.unshift({ id: "packed-" + ph.Phase_ID + "-" + sc.packed[APP.user.empId], icon: "package-check", tone: "green", title: "طرد كتبك مغلّف وجاهز على الشباك", body: "يمكنك الحضور للاستلام مباشرة بدون انتظار", href: "#/e/orders" });
   }
   // 3) قرار الإدارة على طلب تعديل بيانات ملف الموظف
   (r.myChangeRequests || []).filter(x => x.Status === "Approved" || x.Status === "Rejected").forEach(x => {

@@ -18,6 +18,12 @@ const REPORTS = [
   ["R12", "boxes", "أرصدة المخزن", "الرصيد الحالي وقيمته"],
   ["R13", "trending-up", "هامش كل كتاب", "يكشف الكتب المباعة بخسارة"]
 ];
+const globalReport = id => ["R08","R09","R10","R11","R12","R14","R18"].includes(id);
+function reportScopeLabel() {
+  if (globalReport(Rep.sel)) return "كل المراحل";
+  if (Rep.sel !== "R17") return phaseObj().Phase_Name || "";
+  return RSC.mode==="cur" ? "آخر ٤ مراحل" : RSC.mode==="pick" ? "المراحل المختارة" : "كل المراحل";
+}
 const Rep = { sel: "R14" };
 
 // تصنيف التقارير بألوان: الحجز (بنفسجي) · المال (أخضر) · المكتبة والمخزن (أزرق) · تحليلات (ذهبي)
@@ -58,7 +64,7 @@ Router.add("/a/reports", view => {
       <div class="h-1.5 bg-gradient-to-l ${t.g}"></div>
       <div class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100">
         <div class="flex items-center gap-3 min-w-0"><span class="w-11 h-11 rounded-2xl bg-gradient-to-br ${t.g} text-white flex items-center justify-center text-lg shadow">${ic(cur[1])}</span>
-          <div class="min-w-0"><div class="flex items-center gap-2"><h2 class="font-bold text-slate-900 text-[16px]">${cur[2]}</h2><span class="rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ${t.soft}">${t.n}</span></div><p class="text-[12px] text-slate-500">${esc(cur[3])} · ${esc(Rep.sel === "R14" || ["R08", "R09", "R10", "R11", "R12", "R17"].includes(Rep.sel) ? "كل المراحل" : phaseObj().Phase_Name || "")}</p></div></div>
+          <div class="min-w-0"><div class="flex items-center gap-2"><h2 class="font-bold text-slate-900 text-[16px]">${cur[2]}</h2><span class="rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ${t.soft}">${t.n}</span></div><p class="text-[12px] text-slate-500">${esc(cur[3])} · ${esc(reportScopeLabel())}</p></div></div>
         <div id="repActions" class="flex gap-2 no-print"><button class="btn btn-outline btn-sm" data-act="exportRep">${ic("file-spreadsheet")} Excel</button><button class="btn btn-dark btn-sm" data-act="printRep">${ic("printer")} PDF</button></div>
       </div>
       <div id="repArea" class="rep-area rep-${REP_CAT[cur[0]] || "ana"} p-3 sm:p-5">${UI.skeleton(4)}</div>
@@ -93,7 +99,7 @@ function kvTable(rows, opts) {
 async function renderReport() {
   const d = A(), area = $("#repArea"); if (!d || !area) return;
   const { e, b, s } = maps(), ph = APP.phaseId, sel = Rep.sel;
-  const items = d.resItems.filter(i => i.Phase_ID === ph);
+  const items = d.resItems.filter(i => i.Phase_ID === ph && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status!=="Carried_Forward" && n(i.Requested_Qty)>0);
   let h = "";
   if (sel === "R14") {
     if (!APP.settlement) { const r = await call("GET_SETTLEMENT_REPORT"); if (!r.success) { area.innerHTML = UI.empty("circle-alert", "تعذر تحميل التصفية", r.message); return; } APP.settlement = r; }
@@ -276,7 +282,8 @@ const _renderReport0 = renderReport;
 renderReport = async function () {
   if (Rep.sel !== "R17") return _renderReport0();
   const d = A(), area = $("#repArea"); if (!area) return; const { b } = maps();
-  const ph = d.phases.slice(-4), live = i => !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0;
+  const ordered = d.phases.slice().sort((x,y)=>String(x.Start_DateTime).localeCompare(String(y.Start_DateTime)));
+  const ph = RSC.mode==="pick" ? ordered.filter(p=>RSC.pick.includes(p.Phase_ID)) : RSC.mode==="all" ? ordered : ordered.slice(-4), live = i => !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0;
   const m = ph.map(p => { const its = d.resItems.filter(i => i.Phase_ID === p.Phase_ID && live(i)), invs = d.empInvoices.filter(i => i.Phase_ID === p.Phase_ID), emps = new Set(its.map(i => i.Emp_ID)).size;
     const val = its.reduce((s, i) => s + n(i.Requested_Qty) * n(i.Unit_Emp_Price), 0), net = sum(invs, "Net_Final_Invoice_Amount"), paid = sum(invs, "Total_Paid_Amount");
     const top = {}; its.forEach(i => { top[i.Book_ID] = (top[i.Book_ID] || 0) + n(i.Requested_Qty); });
@@ -288,5 +295,5 @@ renderReport = async function () {
   const keyOf = ["emps", "copies", "val", "avg", "kin", "net", "paid", "pct", "deliv"];
   area.innerHTML = m.length < 2 ? UI.empty("arrow-left-right", "محتاج مرحلتين على الأقل للمقارنة") : `<div class="overflow-x-auto -mx-1"><table class="tbl tbl-grp w-full"><thead><tr><th class="w-full">البند</th>${m.map(x => `<th class="whitespace-nowrap text-center">${esc(x.p.Phase_Name || x.p.Phase_ID)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((r, ri) => `<tr><td class="font-semibold">${r[0]}</td>${m.map((x, i) => `<td class="text-center num whitespace-nowrap text-[12.5px]">${r[1](x)}${keyOf[ri] ? delta(keyOf[ri], i) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="text-[11.5px] text-slate-500 mt-2">▲▼ التغيّر مقارنة بالمرحلة اللي قبلها. آخر 4 مراحل.</p>`;
+    <p class="text-[11.5px] text-slate-500 mt-2">▲▼ التغيّر مقارنة بالمرحلة اللي قبلها. ${esc(reportScopeLabel())}.</p>`;
 };
