@@ -1217,7 +1217,7 @@ function compressImg(file) {
   });
 }
 on("submitPayClaim", async () => {
-  if (UI._stack && UI._stack.length) UI._stack[UI._stack.length - 1].close();
+  if (UI._stack && UI._stack.length) UI.close(UI._stack[UI._stack.length - 1]);
   const acc = typeof empNetAccount === "function" ? empNetAccount() : { netDue: 0 };
   const nx = nextInst(), grossDue = nx ? n(nx.Remaining_Inst_Amount) : acc.alayh;
   const defAmt = acc.netDue > 0.004 ? Math.max(0, Math.min(acc.netDue, Math.round((grossDue - (acc.lah || 0)) * 100) / 100)) : 0;
