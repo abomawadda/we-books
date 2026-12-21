@@ -354,7 +354,7 @@ async function handle(action: string, payload: any, token: string, clientIp = ''
     if (await isLocked(fk)) return LOCKED;
     const res = await rt.run(store, action, rt.apiFn(action, payload, null), { readOnly: READ_ONLY.has(action), scope: rt.scopeFor(action, payload, null) });
     if (res && res.success) { await clearFails(fk); res.sessionToken = await issue(res.user); }
-    else if (res && /غير مطابقة|غير صحيحة/.test(res.message || '')) await registerFail(fk);
+    else if (res && (res.badCreds || /غير مطابقة|غير صحيحة/.test(res.message || ''))) await registerFail(fk);
     return res;
   }
   let session = null;

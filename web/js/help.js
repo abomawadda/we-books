@@ -33,20 +33,71 @@ on("helpForm", async () => {
   const txt = "طلب مساعدة — منصة حجز الكتب\nالاسم: " + v.name + "\nجهة العمل: " + v.work + "\nالموبايل: " + v.mobile + (v.empId ? "\nالرقم الوظيفي: " + v.empId : "") + "\nالمشكلة: " + iss;
   window.open(Brand.waLink(adminWa(), txt), "_blank");
 });
-/** بعد فشل الدخول: رسالة واضحة بدل سطر خطأ عابر */
-function loginTrouble(msg) {
-  const m = UI.open('<div class="text-center"><div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-2xl">' + ic("circle-alert") + '</div>'
-    + '<div class="font-bold text-lg mt-3">' + esc(msg || "البيانات غير مطابقة") + '</div>'
-    + '<p class="text-[13.5px] text-slate-600 mt-2 leading-relaxed">اتأكد من الرقم الوظيفي وآخر 4 أرقام من الرقم القومي والموبايل المسجّل في النقابة.<br>لو متأكد إنها صح، ممكن تكون بياناتك في منظومة النقابة <b>غير مكتملة</b> — المسؤول يقدر يظبطها لك.</p></div>'
-    + '<div class="grid gap-2 mt-5"><button class="btn btn-primary !h-12" data-close>' + ic("refresh-cw") + ' أحاول تاني</button>'
-    + '<button class="btn btn-success !h-12" data-go="helpForm">' + ic("message-circle") + ' كلّم المسؤول على واتساب</button>'
-    + '<button class="btn btn-ghost" data-go="faq">' + ic("info") + ' أسئلة شائعة</button></div>', { title: "مش قادر تدخل؟" });
-  $$("[data-go]", m.root).forEach(b => b.addEventListener("click", () => { m.close(); setTimeout(() => ACTIONS[b.dataset.go](), 380); }));
+/** رقم المسؤول لمشاكل الدخول */
+const LOGIN_HELP_WA = "01550100025";
+const LG_CAT = { emp: "الموظفين (المصرية للاتصالات)", retiree: "المعاشات / الاستقالة", outsource: "شركات التعهيد", guest: "الزوار" };
+/** شرح كل مشكلة: نص تحت الخانة + عنوان البطاقة + وصفها وطلبها في رسالة واتساب */
+const LG_ISSUE = {
+  empId:  { inline: id => id + " مش مسجّل عندنا — راجعه أو جرّب بوابة تانية.", title: "الرقم مش مسجّل", wa: "الرقم اللي بكتبه بيظهر إنه غير مسجّل في المنظومة.", ask: "برجاء التأكد من تسجيلي وإفادتي بالرقم الصحيح." },
+  nat4:   { inline: () => "آخر ٤ أرقام مش مطابقة للمسجّل على حسابك.", title: "آخر ٤ أرقام من القومي غلط", wa: "آخر 4 أرقام من الرقم القومي بتظهر غير مطابقة للمسجّل.", ask: "برجاء مراجعة الرقم القومي المسجّل على حسابي (أقدر أبعت صورة البطاقة لو لزم)." },
+  mobile: { inline: () => "الموبايل ده مش هو المسجّل على حسابك.", title: "رقم الموبايل غير مسجّل", wa: "رقم الموبايل بيظهر غير مسجّل على حسابي.", ask: "غالباً رقمي المسجّل قديم؛ برجاء تحديثه للرقم المكتوب في الرسالة." },
+  both:   { title: "القومي والموبايل غير مطابقين", wa: "آخر 4 أرقام من القومي ورقم الموبايل الاتنين بيظهروا غير مطابقين.", ask: "برجاء مراجعة الرقم القومي والموبايل المسجّلين على حسابي وتحديثهم." },
+  record: { inline: () => "بياناتك عند النقابة ناقصة — المسؤول يكمّلها لك.", title: "بيانات حسابك ناقصة", wa: "المنظومة بتقول إن بيانات حسابي غير مكتملة (الرقم القومي مش مسجّل).", ask: "برجاء استكمال بياناتي عشان أقدر أدخل." },
+  blocked:{ title: "الحساب موقوف", wa: "المنظومة بتقول إن حسابي موقوف / غير متاح للدخول.", ask: "برجاء مراجعة السبب وإعادة تفعيل الحساب لو أمكن." },
+  locked: { title: "الدخول اتقفل مؤقتاً", wa: "الدخول اتقفل مؤقتاً بعد أكتر من محاولة.", ask: "برجاء مساعدتي في مراجعة بياناتي قبل ما أحاول تاني." },
+  other:  { title: "تعذّر الدخول", wa: "ظهرت لي رسالة خطأ ومش قادر أدخل.", ask: "برجاء المساعدة." }
+};
+const LG_INPUT = { empId: "lgEmp", record: "lgEmp", nat4: "lgNat", mobile: "lgMob" };
+/** نص رسالة واتساب احترافية حسب المشكلة (لا تتضمن أرقام القومي) */
+function loginHelpText(kind, x) {
+  const I = LG_ISSUE[kind] || LG_ISSUE.other, ver = (window.APP_CONFIG || {}).APP_VERSION || "";
+  let when = ""; try { when = new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }); } catch (_) { when = new Date().toISOString().slice(0, 16); }
+  return ["السلام عليكم ورحمة الله،", "بحاول أدخل منصة حجز الكتب ومش قادر، ودي تفاصيل المشكلة:", "",
+    "▪️ البوابة: " + (LG_CAT[x.cat] || LG_CAT.emp),
+    "▪️ " + x.idLabel + ": " + (x.id || "—"),
+    "▪️ الموبايل المكتوب: " + (x.mob || "—"),
+    "▪️ المشكلة: " + I.wa,
+    x.msg ? "▪️ رسالة المنظومة: «" + x.msg + "»" : "", "",
+    I.ask, "", "الاسم: ………………", "", "شكراً لحضرتك 🙏",
+    "— من شاشة الدخول · " + when + (ver ? " · إصدار " + ver : "")].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+/** تعليم الخانة الغلط بنص واضح تحتها */
+function lgMark(inputId, text) {
+  const inp = document.getElementById(inputId); if (!inp) return;
+  const f = inp.closest(".f"); if (!f) return;
+  f.classList.add("bad"); inp.setAttribute("aria-invalid", "true");
+  let m = f.querySelector(".lg-err-msg");
+  if (!m) { m = document.createElement("p"); m.className = "lg-err-msg"; m.id = inputId + "Err"; m.setAttribute("role", "alert"); f.appendChild(m); inp.setAttribute("aria-describedby", m.id); }
+  m.innerHTML = ic("circle-alert") + "<span>" + esc(text) + "</span>";
+}
+/** إزالة علامة الخطأ من خانة (أو من الكل مع بطاقة المشكلة) */
+function lgClear(inputId) {
+  const inp = inputId ? document.getElementById(inputId) : null;
+  const fs = inp ? [inp.closest(".f")] : $$("#fEmp .f.bad, #fReg .f.bad");
+  fs.forEach(f => {
+    if (!f) return; f.classList.remove("bad");
+    const m = f.querySelector(".lg-err-msg"); if (m) m.parentNode.removeChild(m);
+    const i = f.querySelector("input,select"); if (i) { i.removeAttribute("aria-invalid"); i.removeAttribute("aria-describedby"); }
+  });
+  if (!inputId) { const t = $("#lgTrouble"); if (t) t.parentNode.removeChild(t); }
+}
+/** بطاقة المشكلة داخل نموذج الدخول + زر واتساب برسالة جاهزة */
+function lgTrouble(kind, x) {
+  const I = LG_ISSUE[kind] || LG_ISSUE.other, form = $("#fEmp"); if (!form) return;
+  const old = $("#lgTrouble"); if (old) old.parentNode.removeChild(old);
+  const href = Brand.waLink(LOGIN_HELP_WA, loginHelpText(kind, x));
+  form.insertAdjacentHTML("beforeend", '<div id="lgTrouble" class="lg-trouble" role="alert"><div class="lg-tr-h">' + ic("circle-alert") + '<b>' + esc(I.title) + '</b></div>'
+    + '<p>' + esc(x.marked ? "صحّح الخانة المعلّمة بالأحمر وجرّب تاني — ولو متأكد إن بياناتك صح، ابعت للمسؤول يراجعها." : (x.msg || "")) + '</p>'
+    + '<a class="lg-wa" target="_blank" rel="noopener" href="' + esc(href) + '">' + ic("message-circle") + '<span>ابعت المشكلة للمسؤول على واتساب</span></a>'
+    + '<small>هتتفتح رسالة جاهزة فيها تفاصيل مشكلتك — راجعها واضغط إرسال.</small></div>');
 }
 Shell.loginEmployee = async function () {
   const id = $("#lgEmp").value.trim(), nat = $("#lgNat").value.trim(), mob = $("#lgMob").value.trim();
   const cat = (Shell.loginTab && Shell.loginTab !== "pick") ? Shell.loginTab : "emp";
-  if (!id || !nat || !mob) return toast("اكتب الرقم الوظيفي وآخر 4 أرقام من القومي والموبايل", "warning");
+  const idLabel = cat === "emp" ? "الرقم الوظيفي" : "رقم العضوية";
+  lgClear();
+  const miss = !id ? ["lgEmp", "اكتب " + idLabel] : nat.length !== 4 ? ["lgNat", "اكتب آخر ٤ أرقام من الرقم القومي"] : !/^01[0125]\d{8}$/.test(mob) ? ["lgMob", "اكتب رقم موبايل صحيح (11 رقم يبدأ بـ 01)"] : null;
+  if (miss) { lgMark(miss[0], miss[1]); const e = $("#" + miss[0]); if (e) e.focus(); return; }
   const r = await call("LOGIN_EMPLOYEE", { empId: id, natIdLast4: nat, mobile: mob, category: cat }, { block: true });
   if (!r.success) {
     if (r.wrongCategory) {
@@ -59,8 +110,15 @@ Shell.loginEmployee = async function () {
       }, 30);
       return toast(r.message + " (تم تحويلك تلقائياً للبوابة الصحيحة — اضغط دخول الآن)", "warning", 6000);
     }
-    if (/إيقاف|المحاولات|موقوف/.test(r.message || "")) return toast(r.message, "danger");
-    return loginTrouble(r.message);
+    const fields = r.fields || (r.field ? [r.field] : []);
+    const kind = /إيقاف الدخول مؤقتاً|المحاولات/.test(r.message || "") ? "locked"
+      : fields.length > 1 ? "both" : (fields[0] || "other");
+    const idTxt = idLabel + " «" + id + "»";
+    fields.forEach(f => { const I = LG_ISSUE[f]; if (I && I.inline) lgMark(LG_INPUT[f] || "lgEmp", I.inline(idTxt)); });
+    lgTrouble(kind, { cat, id, mob, idLabel, msg: r.message, marked: fields.some(f => LG_ISSUE[f] && LG_ISSUE[f].inline) });
+    const first = LG_INPUT[fields[0]], el = first && $("#" + first);
+    if (el) { el.focus(); try { el.select(); } catch (_) {} }
+    return;
   }
   const rem = $("#lgRemember");
   if (rem && rem.checked) {

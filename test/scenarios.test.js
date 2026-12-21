@@ -34,6 +34,13 @@ fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: 'x', amount: 1 }, store), 'store
 const e1 = ok(api('LOGIN_EMPLOYEE', { empId: '1001', natIdLast4: '4512', mobile: '+20 101 234 5678' }), 'emp1 login (normalized mobile)').sessionToken;
 const e2 = ok(api('LOGIN_EMPLOYEE', { empId: '1002', natIdLast4: '8834', mobile: '01122334455' }), 'emp2').sessionToken;
 const e3 = ok(api('LOGIN_EMPLOYEE', { empId: '1003', natIdLast4: '0921', mobile: '01233445566' }), 'emp3 leading zero').sessionToken;
+// تحديد الخانة الغلط بالضبط في الدخول
+{ const L = (id, n, m) => api('LOGIN_EMPLOYEE', { empId: id, natIdLast4: n, mobile: m });
+  const a = L('99999', '0921', '01233445566'); assert.ok(!a.success && a.field === 'empId' && a.badCreds && /غير مطابقة/.test(a.message), 'field empId');
+  const b = L('1003', '1111', '01233445566'); assert.deepStrictEqual(b.fields, ['nat4'], 'field nat4'); assert.ok(/غير مطابقة/.test(b.message));
+  const c = L('1003', '0921', '01000000000'); assert.deepStrictEqual(c.fields, ['mobile'], 'field mobile'); assert.ok(/غير مطابقة/.test(c.message));
+  const d = L('1003', '1111', '01000000000'); assert.deepStrictEqual(d.fields, ['nat4', 'mobile'], 'both fields');
+  ok(L('1003', '0921', '01233445566'), 'emp3 ok after wrong tries'); }
 fail(api('GET_ADMIN_DASHBOARD_DATA', {}, e1), 'employee blocked from admin');
 // أبنائي: حفظ وتحقق وترقية تلقائية مع السنة الدراسية الجديدة
 fail(api('SAVE_MY_KIDS', { kids: [{ name: 'x', grade: 'صف وهمي' }] }, e1), 'kid bad grade', /صف/);

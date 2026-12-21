@@ -432,23 +432,32 @@ const AuthEngine = {
     const nat4 = toEn(natIdLast4Input).replace(/\D/g, "");
     const mobile = this.normalizeMobile(mobileInput);
     if (!empId || nat4.length !== 4 || !mobile) {
-      return { success: false, message: "أدخل الرقم الوظيفي، وآخر 4 أرقام من الرقم القومي، ورقم الموبايل بشكل صحيح." };
+      return { success: false, field: !empId ? "empId" : nat4.length !== 4 ? "nat4" : "mobile", message: "أدخل الرقم الوظيفي، وآخر 4 أرقام من الرقم القومي، ورقم الموبايل بشكل صحيح." };
     }
     this.checkThrottle_("EMP", empId);
     const emp = DB_Engine.getAllRecords(SYSTEM_CONFIG.SHEETS.EMPLOYEES).find(e => toEn(e.Emp_ID) === empId);
     const empNat4 = toEn(Util.str(emp && emp.National_ID_Last4) || Util.str(emp && emp.National_ID).slice(-4)).replace(/\D/g, "");
     const mobMatch = emp && (this.normalizeMobile(emp.Mobile) === mobile || (Util.str(emp.Mobile2) && this.normalizeMobile(emp.Mobile2) === mobile));
-    const ok = emp && empNat4.length > 0 && empNat4.padStart(4, "0") === nat4.padStart(4, "0") && mobMatch;
-    if (!ok) {
+    const natMatch = empNat4.length > 0 && empNat4.padStart(4, "0") === nat4.padStart(4, "0");
+    if (!emp || !natMatch || !mobMatch) {
       this.registerFail_("EMP", empId);
-      return { success: false, message: "البيانات غير مطابقة للسجلات." };
+      // تحديد الخانة الغلط بالضبط (المحاولات محدودة بالقفل المؤقت فلا يُستغل للتخمين)
+      const fields = !emp ? ["empId"] : !empNat4.length ? ["record"] : [].concat(natMatch ? [] : ["nat4"], mobMatch ? [] : ["mobile"]);
+      const M = {
+        empId: "الرقم المكتوب غير مسجّل في المنظومة — البيانات غير مطابقة للسجلات.",
+        record: "بيانات حسابك عند النقابة غير مكتملة (الرقم القومي غير مسجّل) — البيانات غير مطابقة للسجلات.",
+        nat4: "آخر 4 أرقام من الرقم القومي غير مطابقة للمسجّل على هذا الحساب.",
+        mobile: "رقم الموبايل غير مسجّل على هذا الحساب — البيانات غير مطابقة للسجلات.",
+        both: "آخر 4 أرقام من الرقم القومي ورقم الموبايل غير مطابقة للمسجّل على هذا الحساب."
+      };
+      return { success: false, badCreds: true, field: fields[0], fields: fields, message: M[fields.length > 1 ? "both" : fields[0]] };
     }
     if (this.isEmployeeBlocked_(emp)) {
-      return { success: false, message: "هذا الحساب موقوف. يرجى مراجعة إدارة المبادرة." };
+      return { success: false, field: "blocked", message: "هذا الحساب موقوف. يرجى مراجعة إدارة المبادرة." };
     }
     const actualCat = this.employeeCategory_(emp);
     if (actualCat === "deceased") {
-      return { success: false, message: "هذا الحساب غير متاح للدخول." };
+      return { success: false, field: "blocked", message: "هذا الحساب غير متاح للدخول." };
     }
     const reqCat = Util.str(categoryInput);
     if (reqCat && reqCat !== actualCat) {
