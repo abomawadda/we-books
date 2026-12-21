@@ -58,82 +58,47 @@ const Shell = {
     const tab = Shell.loginTab || "emp";
     const b = Brand.get();
     const ver = (window.APP_CONFIG || {}).APP_VERSION || "";
-    const bookGearSvg = `<svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="shrink-0" style="filter:drop-shadow(0 3px 6px rgba(22,40,88,.14))">
-      <defs>
-        <linearGradient id="wbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f3cf72"/><stop offset="55%" stop-color="#d4a03a"/><stop offset="100%" stop-color="#a8741e"/></linearGradient>
-        <linearGradient id="wbNavy" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b6cb7"/><stop offset="100%" stop-color="#162858"/></linearGradient>
-        <linearGradient id="wbPage" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#dce7f7"/></linearGradient>
-      </defs>
-      <path d="M32 14h6l2 5.2 4.6 1.9 5-2.3 4.2 4.2-2.3 5 1.9 4.6 5.2 2v6l-5.2 2-1.9 4.6 2.3 5-4.2 4.2-5-2.3-4.6 1.9-2 5.2h-6V14z" fill="url(#wbGold)"/>
-      <circle cx="34" cy="37" r="9.5" fill="#f4f7fb"/>
-      <path d="M9 19c8 0 16 2.5 23 7v27c-7-4.2-15-6.5-23-6.5V19z" fill="url(#wbNavy)"/>
-      <path d="M12 16.5c7.5 0 14.5 2.4 20 6.8v26.2c-5.8-4-12.6-6.2-20-6.2V16.5z" fill="url(#wbPage)" stroke="#8fb0dc" stroke-width="1"/>
-      <path d="M16 14c6.5.2 12 2.4 16 6.2v25.8c-4.4-3.6-9.8-5.6-16-5.8V14z" fill="#ffffff" stroke="#c7d8ef" stroke-width="1"/>
-      <path d="M32 20.2c4-3.2 8.5-4.8 13-5.2v25.5c-4.5.4-9 2.2-13 5.5V20.2z" fill="url(#wbGold)" opacity=".92"/>
-    </svg>`;
+    const adm = tab === "adm", dk = (() => { try { return localStorage.getItem("wb_ngDark") === "1"; } catch (_) { return false; } })();
+    const fi = (icon, inner) => `<div class="lg-fi"><i class="lg-fi-ic">${ic(icon)}</i>${inner}</div>`;
+    const stars = [[12,22],[28,8],[84,16],[92,40],[6,48],[70,6],[50,30]].map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join("");
     $("#app").innerHTML = `
-    <div class="min-h-[100dvh] flex flex-col overflow-x-hidden text-slate-900" style="background:radial-gradient(65% 42% at 15% 18%,rgba(212,166,74,.10),transparent 60%),radial-gradient(65% 48% at 85% 65%,rgba(37,99,235,.07),transparent 60%),#f4f7fb">
-      <header id="lgMobHead" class="px-4 sm:px-6 text-white shrink-0" style="padding-top:max(.65rem,env(safe-area-inset-top));padding-bottom:clamp(.65rem,1.4vh,1rem);background:linear-gradient(100deg,#162858 0%,#1d346b 56%,#4d5265 80%,#b6842d 100%);border-radius:0 0 24px 24px;box-shadow:0 8px 22px -12px rgba(22,40,88,.36)">
-        <div class="flex items-center justify-between gap-2 max-w-md mx-auto">
-          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("we", "w-10 h-10")}</div>
-          <div class="min-w-0 text-center flex-1 px-1">
-            <div class="font-display font-bold text-[15.5px] sm:text-[17px] leading-snug truncate text-white">${esc(b.org || "النقابة العامة بالدقهلية")}</div>
-          </div>
-          <div class="rounded-full p-0.5 shrink-0" style="box-shadow:0 0 0 2px rgba(229,186,92,.65)">${Brand.logo("union", "w-10 h-10")}</div>
-        </div>
-      </header>
-
-      <main class="flex-1 flex flex-col justify-between px-4 sm:px-5 max-w-md w-full mx-auto min-w-0" style="padding-top:clamp(.75rem,2vh,1.4rem);padding-bottom:max(.75rem,env(safe-area-inset-bottom));gap:clamp(8px,1.8vh,18px)">
-        <div id="lgBrand" class="flex items-center justify-center gap-2.5 shrink-0">
-          <h1 class="font-display font-bold leading-tight whitespace-nowrap" style="font-size:clamp(19px,5.2vw,25px);background:linear-gradient(90deg,#c58e2b 0%,#8a7245 38%,#1a2f66 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">${esc(b.platform || "منصة حجز الكتب المخفضة")}</h1>
-          ${bookGearSvg}
-        </div>
-
-        <div id="lgCenter" class="flex-1 flex flex-col justify-center" style="gap:clamp(10px,2vh,18px)">
-          <form id="fEmp" class="${tab === "emp" ? "" : "hidden"} bg-white rounded-2xl flex flex-col" style="padding:clamp(1rem,2.4vh,1.5rem);gap:clamp(.65rem,1.8vh,1.1rem);border:1px solid #e2e8f0;box-shadow:0 12px 30px -14px rgba(22,40,88,.14)" autocomplete="on">
-            <div><label class="label !mb-1 text-[13px]" for="lgEmp">الرقم الوظيفي</label><div class="input-icon">${ic("badge-check")}<input id="lgEmp" class="input" style="height:clamp(2.55rem,5.4vh,2.95rem)" inputmode="numeric" autocomplete="username" required></div></div>
-            <div><label class="label !mb-1 text-[13px]" for="lgNat">آخر 4 أرقام من القومي (من اليمين)</label><div class="input-icon relative">${ic("lock")}<input id="lgNat" class="input tracking-[.4em] !pl-10" style="height:clamp(2.55rem,5.4vh,2.95rem)" type="password" maxlength="4" inputmode="numeric" placeholder="••••" required><button type="button" data-act="toggleNatEye" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
-            <div><label class="label !mb-1 text-[13px]" for="lgMob">رقم الموبايل المسجل</label><div class="input-icon">${ic("smartphone")}<input id="lgMob" class="input" style="height:clamp(2.55rem,5.4vh,2.95rem);text-align:right" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" required></div></div>
-            <label class="flex items-center gap-2 px-1 text-[13px] text-slate-700 cursor-pointer select-none">
-              <input type="checkbox" id="lgRemember" class="w-4 h-4 rounded border-slate-300" style="accent-color:#1b2f6e">
-              <span class="font-medium">تذكر بياناتي على هذا الجهاز</span>
-            </label>
-            <button class="btn w-full text-white font-bold shadow-lift" style="height:clamp(2.75rem,5.8vh,3.15rem);background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول ${ic("arrow-right", "rotate-180")}</button>
-          </form>
-
-          <form id="fAdm" class="${tab === "adm" ? "" : "hidden"} bg-white rounded-2xl flex flex-col" style="padding:clamp(1rem,2.4vh,1.5rem);gap:clamp(.75rem,2vh,1.15rem);border:1px solid #e2e8f0;box-shadow:0 12px 30px -14px rgba(22,40,88,.14)" autocomplete="on">
-            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <div><h2 class="text-base font-bold text-slate-900">لوحة الإدارة</h2><p class="text-[12px] text-slate-500">دخول مدير النظام</p></div>
-              <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,#162858,#233b7a)">${ic("user-cog")}</span>
+    <div class="ng${dk ? " dk" : ""}">
+      <div class="ng-bg" aria-hidden="true"><svg viewBox="0 0 400 300" preserveAspectRatio="none" fill="none"><path d="M-10 190C70 120 130 210 210 150S340 60 410 110" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/><path d="M-10 215C80 150 150 240 230 175S350 90 410 140" stroke="rgba(255,255,255,.14)" stroke-width="1"/><path d="M-10 120C60 70 140 140 220 90S350 30 410 70L410 0L-10 0Z" fill="rgba(255,255,255,.05)"/></svg>${stars}</div>
+      <div class="ng-bar">
+        <button type="button" class="ng-theme" data-act="ngTheme" aria-label="تبديل الوضع الليلي والنهاري" title="الوضع الليلي / النهاري"><i class="t-moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></i><i class="t-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></i></button>
+        <button type="button" class="admin" data-act="loginTab" data-id="${adm ? "pick" : "adm"}" aria-label="${adm ? "دخول الموظفين" : "دخول الإدارة"}" title="${adm ? "دخول الموظفين" : "دخول الإدارة"}">${ic(adm ? "users" : "shield-check")}</button>
+      </div>
+      <div class="ng-bar end"><button type="button" class="admin sup" data-act="contact">${ic("headset")} الدعم</button></div>
+      <div class="ng-brand">
+        <div class="ng-logos"><div class="ng-logo we"><img src="img/logo-we.png" alt="شعار WE"></div><div class="ng-logo"><img src="img/logo-union.png" alt="شعار النقابة"></div></div>
+        <h1>حجز الكتب</h1>
+        <div class="ng-slogan">خصومات حقيقية… وتقسيط مريح</div>
+        <div class="ng-slogan2">${esc(b.platform || "منصة حجز الكتب المخفضة")}</div>
+        <p class="ng-org">${esc(b.org || "النقابة العامة بالمصرية للاتصالات بالدقهلية")}</p>
+      </div>
+      <div class="ng-pane">
+        <main class="ng-main">
+          <article id="lgCard">
+            <div class="row intro"><span class="mark" id="lgTabI">${ic(adm ? "user-cog" : "id-card")}</span><div><h2 id="lgTabT">${adm ? "دخول الإدارة" : "بوابة الموظفين"}</h2></div></div>
+            <div id="lgCenter">
+              <form id="fEmp" class="${tab === "emp" ? "" : "hidden"}" autocomplete="on" novalidate>
+                <div class="f"><label class="fl" for="lgEmp">الرقم الوظيفي</label>${fi("badge-check", `<input id="lgEmp" class="input" inputmode="numeric" autocomplete="username" dir="ltr" required>`)}</div>
+                <div class="f"><label class="fl" for="lgNat">آخر ٤ أرقام من الرقم القومي</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("lock")}</i><input id="lgNat" class="input pw" type="password" maxlength="4" inputmode="numeric" dir="ltr" placeholder="••••" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="toggleNatEye" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
+                <div class="f"><label class="fl" for="lgMob">رقم الموبايل المسجّل</label>${fi("smartphone", `<input id="lgMob" class="input" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="tel" required>`)}</div>
+                <label class="lf-rem"><input type="checkbox" id="lgRemember"> تذكّرني على هذا الجهاز</label>
+                <button class="primary" type="submit">تسجيل الدخول ${ic("arrow-right", "rotate-180")}</button>
+              </form>
+              <form id="fAdm" class="${adm ? "" : "hidden"}" autocomplete="on" novalidate>
+                <div class="f"><label class="fl" for="lgUser">اسم المستخدم</label>${fi("user-cog", `<input id="lgUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="username" required>`)}</div>
+                <div class="f"><label class="fl" for="lgPass">كلمة المرور</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("key-round")}</i><input id="lgPass" class="input pw" type="password" autocomplete="current-password" dir="ltr" required><button type="button" class="pw-eye" data-act="togglePass" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
+                <button class="primary" type="submit">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
+              </form>
+              <div id="lgHelpRow" class="lg-row ${tab === "emp" ? "" : "hidden"}">${tab === "emp" ? `<button type="button" class="help" data-act="helpForm">${ic("key-round")} تعذّر الدخول؟ <strong>نسيت بياناتي</strong></button><button type="button" class="help" data-act="faq">${ic("info")} <strong>أسئلة شائعة</strong></button>` : ""}</div>
             </div>
-            <div><label class="label !mb-1 text-[13px]" for="lgUser">اسم المستخدم</label><div class="input-icon">${ic("user-cog")}<input id="lgUser" class="input" style="height:clamp(2.55rem,5.4vh,2.95rem);text-align:right" autocomplete="username" dir="ltr" required></div></div>
-            <div><label class="label !mb-1 text-[13px]" for="lgPass">كلمة المرور</label><div class="input-icon relative">${ic("key-round")}<input id="lgPass" class="input !pl-10" style="height:clamp(2.55rem,5.4vh,2.95rem)" type="password" autocomplete="current-password" required><button type="button" data-act="togglePass" class="absolute left-2 top-1/2 -translate-y-1/2 icon-btn w-8 h-8 text-slate-400 hover:text-slate-700" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
-            <button class="btn w-full text-white font-bold shadow-lift" style="height:clamp(2.75rem,5.8vh,3.15rem);background:linear-gradient(105deg,#162858 0%,#233b7a 65%,#1c3568 100%);border:1.5px solid #d4a64a">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
-          </form>
-
-          <div id="lgHelpRow" class="${tab === "emp" ? "" : "hidden"} text-center flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px]">
-            ${tab === "emp" ? `<button type="button" data-act="helpForm" class="font-semibold hover:underline" style="color:#1d3268">${ic("key-round", "ml-1")} نسيت بياناتي / مش قادر أدخل</button><button type="button" data-act="faq" class="font-semibold hover:underline" style="color:#1d3268">${ic("info", "ml-1")} أسئلة شائعة</button>` : ""}
-          </div>
-        </div>
-
-        <footer class="text-center space-y-2 shrink-0" style="padding-top:clamp(.35rem,1vh,.75rem)">
-          <div class="flex items-center justify-center gap-2">
-            <button type="button" data-act="contact" class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[12px] font-bold shadow-sm transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0;box-shadow:0 4px 12px -6px rgba(22,40,88,.14)">${ic("headset", "!w-3.5 !h-3.5")} الدعم الفني</button>
-            ${tab === "adm"
-              ? `<button type="button" data-act="loginTab" data-id="pick" class="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold transition active:scale-[.98]" style="color:#1d3268;border:1px solid #e2e8f0">${ic("arrow-right", "!w-3.5 !h-3.5")} اختيار الفئة</button>`
-              : `<button type="button" data-act="loginTab" data-id="adm" class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-1.5 text-[11.5px] font-semibold text-slate-500 hover:text-slate-900 transition" style="border:1px solid #e2e8f0">${ic("user-cog", "!w-3.5 !h-3.5")} دخول الإدارة</button>`}
-          </div>
-          <div>
-            <span class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11.5px] font-bold" style="background:linear-gradient(90deg,rgba(22,40,88,.06) 0%,rgba(212,166,74,.18) 50%,rgba(22,40,88,.06) 100%);border:1px solid rgba(212,166,74,.58);color:#1a2f66;box-shadow:0 3px 10px -5px rgba(22,40,88,.22)">
-              <span style="color:#c58e2b">${ic("sparkles", "!w-3.5 !h-3.5")}</span>
-              <span>إعداد وتنفيذ</span>
-              <span style="color:#b68023">·</span>
-              <span style="background:linear-gradient(90deg,#162858,#2c4b94);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">أ. محمود العراقي</span>
-            </span>
-          </div>
-          <p id="lgShield" class="text-[10.5px] text-slate-400 flex items-center justify-center gap-1.5">${ic("lock", "!w-3 !h-3")} اتصال آمن ومحمي · الإصدار ${esc(ver)}</p>
-        </footer>
-      </main>
+          </article>
+        </main>
+        <footer class="gate-byline"><span class="ng-rights">جميع الحقوق محفوظة</span><span class="ng-by"><strong>أ. محمود العراقي</strong></span><span class="ng-ver" id="lgShield">اتصال آمن · الإصدار <bdi dir="ltr">${esc(ver)}</bdi></span></footer>
+      </div>
     </div>`;
     $("#fEmp").onsubmit = e => { e.preventDefault(); Shell.loginEmployee(); };
     $("#fAdm").onsubmit = e => { e.preventDefault(); Shell.loginAdmin(); };
@@ -343,6 +308,7 @@ on("toggleSide", () => { Shell.collapsed = !Shell.collapsed; store.set("sideColl
 on("contact", t => openContact(t));
 on("loginTab", t => { Shell.loginTab = t; Shell.renderLogin(); });
 on("togglePass", (_, el) => { const i = $("#lgPass"); i.type = i.type === "password" ? "text" : "password"; el.innerHTML = ic(i.type === "password" ? "eye" : "eye-off"); });
+on("ngTheme", () => { const g = $(".ng"); if (!g) return; const d = g.classList.toggle("dk"); try { localStorage.setItem("wb_ngDark", d ? "1" : "0"); } catch (_) {} });
 on("toggleNatEye", (_, el) => { const i = $("#lgNat"); if (!i) return; i.type = i.type === "password" ? "text" : "password"; el.innerHTML = ic(i.type === "password" ? "eye" : "eye-off"); });
 on("refresh", async (_, el) => { el.classList.add("animate-spin"); APP.settlement = null; await reloadData(); el.classList.remove("animate-spin"); });
 on("pickPhase", () => {
