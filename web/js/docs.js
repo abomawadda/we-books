@@ -91,21 +91,6 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   },
   now() { const d = new Date(), p = x => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; },
   /** المبلغ بالحروف (جنيه مصري) */
-  /** شرح حساب الخصم ليتطابق مع حساب العضو: الغلاف × نسبة الخصم، ثم سعر كل كتاب يُقرَّب لأعلى جنيه
-   *  items = [{code, qty, cover, price}] (المسعّر فقط) ← { html, text } أو null */
-  discMath(items) {
-    const ls = (items || []).filter(l => n(l.qty) > 0 && n(l.cover) > 0 && n(l.price) > 0); if (!ls.length) return null;
-    const defPct = n(((APP.emp && APP.emp.settings) || (APP.adm && APP.adm.settings) || {}).UNIFIED_EMP_DISCOUNT_PCT) || 16;
-    const pctOf = l => { const b = Doc.bk(l.code), v = b.Emp_Discount_Pct; return v !== undefined && v !== "" && v !== null ? n(v) : defPct; };
-    const r2 = x => Math.round(x * 100) / 100;
-    const cover = r2(ls.reduce((a, l) => a + n(l.qty) * n(l.cover), 0)), net = r2(ls.reduce((a, l) => a + n(l.qty) * n(l.price), 0));
-    const pcts = [...new Set(ls.map(pctOf))], one = pcts.length === 1 ? pcts[0] : null;
-    const disc = r2(ls.reduce((a, l) => a + n(l.qty) * n(l.cover) * pctOf(l) / 100, 0)), exact = r2(cover - disc), diff = r2(net - exact);
-    const M = Doc.money, pctTxt = one !== null ? `${one}%` : "حسب كل كتاب";
-    const roundTxt = Math.abs(diff) < 0.005 ? "" : diff > 0 ? `، ثم سعر كل كتاب بيتقرّب لأقرب جنيه صحيح لأعلى (بدل القروش) فبيزيد الإجمالي <b class="num">${M(diff)}</b> ج.م` : `، وفرق تسعير <b class="num">${M(diff)}</b> ج.م`;
-    const html = `• <b>إزاي اتحسب الخصم؟</b> قبل الخصم <span class="num">${M(cover)}</span> − خصم ${pctTxt} (<span class="num">${M(disc)}</span>) = <span class="num">${M(exact)}</span>${roundTxt} ⇐ الإجمالي <b class="num">${M(net)}</b> ج.م (توفيرك الفعلي <span class="num">${M(cover - net)}</span>).`;
-    return { html, text: html.replace(/<[^>]+>/g, ""), cover, net, disc, exact, diff, pct: one };
-  },
   words(v) {
     const ones = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
     const tens = ["", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
@@ -196,7 +181,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
         <div class="box"><h4>بيانات الطلب</h4>${Doc.kv("المرحلة", esc(d.phase))}${Doc.kv("تاريخ الطلب", `<span class="num">${esc(Doc.date(d.date))}</span>`)}${Doc.kv("عدد الكتب", `<span class="num">${cnt}</span>`)}${Doc.kv("طريقة السداد", esc(Doc.methodAr(p.method)))}</div></div>
       <table><thead><tr><th class="c" style="width:4%">#</th>${resHead}<th class="c" style="width:5%">العدد</th><th class="l" style="width:9%">قبل الخصم</th><th class="l" style="width:9%">سعرك</th><th class="l" style="width:11%">القيمة</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tot"><div>
-        <div class="note">${d.note ? d.note : `• الأسعار بعد خصم العاملين، ويُحتسب التوزيع حسب وقت حجز كل كتاب.<br>• هذا طلب حجز وليس فاتورة؛ تصدر الفاتورة عند جاهزية الكتب للتسليم.`}${!hideP && Doc.discMath(d.lines) ? `<br>${Doc.discMath(d.lines).html}` : ""}${!hideP && d.lines.some(l => !n(l.price)) ? `<br>• الإجمالي للكتب المسعّرة فقط؛ الكتب «جاري التسعير» تُضاف بسعرها عند التوريد.` : ""}</div></div>
+        <div class="note">${d.note ? d.note : `• الأسعار بعد خصم العاملين، ويُحتسب التوزيع حسب وقت حجز كل كتاب.<br>• هذا طلب حجز وليس فاتورة؛ تصدر الفاتورة عند جاهزية الكتب للتسليم.`}${!hideP ? `<br>• الأسعار مقرّبة لأقرب جنيه صحيح.` : ""}${!hideP && d.lines.some(l => !n(l.price)) ? `<br>• الإجمالي للكتب المسعّرة فقط؛ الكتب «جاري التسعير» تُضاف بسعرها عند التوريد.` : ""}</div></div>
         <div class="sum">${hideP ? `<div class="kv big"><span>الأسعار</span><b>تظهر في الفاتورة النهائية بعد التوزيع</b></div>` : `${Doc.kv("قبل الخصم", `<span class="num sub">${Doc.money(cover)}</span>`)}<div class="kv save"><span>توفيرك</span><b class="num">${Doc.money(cover - net)}</b></div><div class="kv big"><span>${d.lines.some(l => !n(l.price)) ? "إجمالي المسعّر" : "الإجمالي"} (ج.م)</span><b class="num">${Doc.money(net)}</b></div>`}</div></div>
       ${hideP ? "" : `<div class="words">${esc(Doc.words(net))}</div>`}
       <div class="pay-row">${/^فاتورة/.test(d.title || "") && d.status !== "ملغي" ? `<div class="insta-slot" data-amt=""></div>` : ""}<div class="sig"><div>توقيع العضو</div><div>مسؤول المبادرة</div><div>الختم</div></div></div>${Doc.foot(d.no)}`, d.status === "ملغي" ? "ملغي" : "", "red", Doc.density(d.lines.length + keys.length, "A5"));
@@ -235,7 +220,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
         <div class="box"><h4>الفاتورة</h4>${Doc.kv("تاريخ الإصدار", `<span class="num">${esc(Doc.date(d.date))}</span>`)}${Doc.kv("المرحلة", esc(d.phase))}${Doc.kv("السداد", esc(planIsInst(d) ? "تقسيط" + (d.count ? " (مقدم + " + d.count + " أقساط)" : "") : "كاش — مرة واحدة"))}</div></div>
       <table><thead><tr><th class="c" style="width:5%">#</th>${invHead}<th class="c" style="width:6%">الكمية</th><th class="c" style="width:6%">سُلّم</th><th class="l" style="width:10%">السعر</th><th class="l" style="width:11%">الإجمالي</th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="c sub">لا بنود</td></tr>`}</tbody></table>
       ${Doc.waitNote(d.lines)}
-      ${(() => { const dm = Doc.discMath(lines.map(l => ({ code: l.code, qty: Math.max(l.alloc, l.deliv) - l.ret, cover: l.cover, price: l.price }))); return dm && Math.abs(dm.diff) >= 0.005 ? `<div class="note" style="margin-top:1.5mm">${dm.html}</div>` : ""; })()}
+      <div class="note" style="margin-top:1.5mm">• الأسعار مقرّبة لأقرب جنيه صحيح.</div>
       ${compact ? Doc.sumStrip([["قبل الخصم", cover, "m"], ["قيمة الكتب", gross], ["الصافي", net, "big"], ...(planIsInst(d) ? [["المقدم المطلوب", d.down]] : []), ["المسدد", d.paid], ...(creditApplied > 0 ? [["متبقي الفاتورة", invRem], ["رصيد سابق (لك)", priorCr, "g"], ["صافي المطلوب", netDue, netDue ? "r" : "g"], ...(netCreditLeft > 0 ? [["يتبقى لك رصيد", netCreditLeft, "g"]] : [])] : [["المتبقي", invRem, invRem ? "r" : "g"]]), ...(n(d.credit) ? [["مستحق الرد", d.credit, "g"]] : []), ["وفّرت", cover - net, "g"]],
         esc(Doc.words(net))) : `
       <div class="tot"><div>${d.adj ? `<div class="note">• ${n(d.adj) < 0 ? "خصم" : "إضافة"} ${Doc.money(Math.abs(n(d.adj)))} ج.م: ${esc(d.adjReason || "")}</div>` : ""}</div>

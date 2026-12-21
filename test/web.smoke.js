@@ -118,8 +118,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   check(!dialog().querySelector('[data-act="planMethod"]') && dialog().querySelector('[data-act="cartStep"][data-id="pay"]'), 'cart step 1: list only, no payment');
   await click('[data-act="cartStep"][data-id="pay"]', dialog());
   await click('[data-act="planCount"][data-id="3"]', dialog());
-  await click('[data-act="cartStep"][data-id="confirm"]', dialog());
-  check(dialog().querySelector('[data-act="cartLater"]') && dialog().querySelector('[data-act="cartDelete"]'), 'cart step 3: confirm/edit/save/delete');
+  check(dialog().querySelector('[data-act="cartLater"]') && dialog().querySelector('[data-act="cartDelete"]'), 'cart step 2: pay + confirm/save/delete');
   await click('[data-act="submitRes"]', dialog());
   check(/حجزك اتسجل|تم تسجيل حجزك/.test(d.body.textContent), 'reservation saved with success dialog');
   expectNoErrorToasts('reservation');

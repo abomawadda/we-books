@@ -1,6 +1,6 @@
 /* Service worker: يخزّن ملفات الواجهة فقط ليفتح التطبيق بسرعة. طلبات الخادم (Supabase) لا تُخزَّن أبداً. */
-const CACHE = "we-books-v3.47.10";
-const SHELL = ["./", "index.html", "app.css?v=3.47.10", "admin-ui.css?v=3.47.10", "login.css?v=3.47.10", "fonts/alexandria.woff2", "config.js", "js/icons.js?v=3.47.10", "img/logo-we.png", "img/logo-union.png", "js/art.js?v=3.47.10", "js/core.js?v=3.47.10", "js/docs.js?v=3.47.10", "js/app.js?v=3.47.10", "js/employee.js?v=3.47.10", "js/pickup.js?v=3.47.10", "js/help.js?v=3.47.10", "js/entry.js?v=3.47.10", "js/emp-extra.js?v=3.47.10", "js/vendor/qrcode.js",
+const CACHE = "we-books-v3.47.12";
+const SHELL = ["./", "index.html", "app.css?v=3.47.12", "admin-ui.css?v=3.47.12", "login.css?v=3.47.12", "fonts/alexandria.woff2", "config.js", "js/icons.js?v=3.47.12", "img/logo-we.png", "img/logo-union.png", "js/art.js?v=3.47.12", "js/core.js?v=3.47.12", "js/docs.js?v=3.47.12", "js/app.js?v=3.47.12", "js/employee.js?v=3.47.12", "js/pickup.js?v=3.47.12", "js/help.js?v=3.47.12", "js/entry.js?v=3.47.12", "js/emp-extra.js?v=3.47.12", "js/vendor/qrcode.js",
   "fonts/cairo-arabic-400-normal.woff2", "fonts/cairo-arabic-700-normal.woff2", "icons/app-192.png", "icons/logo.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
