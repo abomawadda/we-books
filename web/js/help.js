@@ -45,7 +45,7 @@ function loginTrouble(msg) {
 }
 Shell.loginEmployee = async function () {
   const id = $("#lgEmp").value.trim(), nat = $("#lgNat").value.trim(), mob = $("#lgMob").value.trim();
-  const cat = Shell.loginTab || "emp";
+  const cat = (Shell.loginTab && Shell.loginTab !== "pick") ? Shell.loginTab : "emp";
   if (!id || !nat || !mob) return toast("اكتب الرقم الوظيفي وآخر 4 أرقام من القومي والموبايل", "warning");
   const r = await call("LOGIN_EMPLOYEE", { empId: id, natIdLast4: nat, mobile: mob, category: cat }, { block: true });
   if (!r.success) {
