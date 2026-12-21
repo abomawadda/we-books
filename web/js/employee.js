@@ -99,7 +99,7 @@ function startCountdown() {
   const tick = () => { const el = document.getElementById("cdBox"); if (!el) { clearInterval(Emp._cd); return; }
     let ms = Math.max(0, Number(el.dataset.at) - Date.now()); const v = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 };
     Object.keys(v).forEach(k => { const x = el.querySelector(`[data-cd="${k}"]`); if (x) x.textContent = String(v[k]).padStart(2, "0"); });
-    if (!ms) { clearInterval(Emp._cd); setTimeout(() => reloadData(), 1500); } };
+    if (!ms) { clearInterval(Emp._cd); setTimeout(() => reloadData(), 1500 + Math.random() * 25000); } }; // توزيع عشوائي حتى لا يضرب كل الموظفين الخادم في نفس الثانية (الخطة المجانية ~30 طلباً متزامناً)
   tick(); Emp._cd = setInterval(tick, 1000);
 }
 

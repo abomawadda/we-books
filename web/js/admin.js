@@ -175,7 +175,7 @@ function healthBox() {
 }
 async function loadHealth() {
   const el = $("#sysHealth"); if (!el) return;
-  const NAMES = { SYNC_MEMBERS: ["مزامنة الأعضاء من قاعدة بيانات النقابة (Supabase)", "refresh-cw"], DAILY_JOB: ["المهمة اليومية (الأقساط والحالات)", "calendar-clock"], SNAPSHOT: ["النسخة الاحتياطية اليومية", "database"] };
+  const NAMES = { SYNC_MEMBERS: ["مزامنة الأعضاء من منصة النقابة", "refresh-cw"], DAILY_JOB: ["المهمة اليومية (الأقساط والحالات)", "calendar-clock"], SNAPSHOT: ["النسخة الاحتياطية اليومية", "database"] };
   let h = null;
   try { h = await (await fetch(API_URL + (API_URL.includes("?") ? "&" : "?") + "health")).json(); } catch (_) {}
   if (!$("#sysHealth")) return;
@@ -185,10 +185,10 @@ async function loadHealth() {
     <span class="flex-1"><span class="block font-semibold text-[13.5px] text-slate-800">${NAMES[k][0]}</span><span class="block text-[12px] text-slate-500 num">${j.last ? "آخر تشغيل: " + esc(dt(j.last)) : "لم تعمل بعد"}</span></span>
     ${j.ok ? pillTxt("سليمة", "green") : pillTxt("تحتاج مراجعة", "red")}${k === "SYNC_MEMBERS" ? syncBtn("btn-xs") : ""}</li>`; }).join("")}</ul>`;
 }
-/** مزامنة يدوية للموظفين من قاعدة بيانات النقابة (Supabase) (مدير المنظومة فقط؛ الخادم يتحقق أيضاً) */
-const syncBtn = cls => APP.user && APP.user.role === "Admin" ? `<button class="btn btn-outline ${cls}" data-act="syncNow" title="مزامنة الموظفين الآن من قاعدة بيانات النقابة (Supabase)">${ic("refresh-cw")}<span class="${cls === "btn-xs" ? "hidden sm:inline" : ""}">مزامنة الآن</span></button>` : "";
+/** مزامنة يدوية للموظفين من منصة النقابة (مدير المنظومة فقط؛ الخادم يتحقق أيضاً) */
+const syncBtn = cls => APP.user && APP.user.role === "Admin" ? `<button class="btn btn-outline ${cls}" data-act="syncNow" title="مزامنة الموظفين الآن من منصة النقابة">${ic("refresh-cw")}<span class="${cls === "btn-xs" ? "hidden sm:inline" : ""}">مزامنة الآن</span></button>` : "";
 on("syncNow", async () => {
-  if (!await UI.confirm({ title: "مزامنة الموظفين", message: "جلب أحدث بيانات الأعضاء من قاعدة بيانات النقابة (Supabase) الآن (إضافة الجدد وتحديث بيانات الموجودين). لا تُحذف حجوزات أو فواتير.", ok: "مزامنة" })) return;
+  if (!await UI.confirm({ title: "مزامنة الموظفين", message: "جلب أحدث بيانات الأعضاء من منصة النقابة الآن (إضافة الجدد وتحديث بيانات الموجودين). لا تُحذف حجوزات أو فواتير.", ok: "مزامنة" })) return;
   const r = await call("SYNC_MEMBERS", {}, { block: true });
   toast(r.message || (r.success ? "تمت المزامنة." : "تعذرت المزامنة."), r.success ? "success" : "danger");
   if (r.success) { await Admin.load(); loadHealth(); }
@@ -223,8 +223,8 @@ function dashQuickActions(status) {
   if (index > 0) acts.unshift(...acts.splice(index, 1));
   return `<div class="adm-quick-grid mt-4">${acts.map(a => `<a href="#${a[0]}" class="adm-quick-tile group">
     <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${a[2]}">${ic(a[1])}</span>
-    <span class="min-w-0 flex-1"><span class="block font-bold text-[13px] text-slate-900 truncate">${a[3]}</span><span class="block text-[11px] text-slate-500 truncate">${a[4]}</span></span>
-    <span class="text-slate-300 group-hover:text-brand-600 transition">${ic("chevron-left", "!w-4 !h-4")}</span>
+    <span class="min-w-0 flex-1"><span class="block font-bold text-[13px] leading-snug text-slate-900">${a[3]}</span><span class="block text-[11px] leading-snug text-slate-500 mt-0.5">${a[4]}</span></span>
+    <span class="adm-quick-chev text-slate-300 group-hover:text-brand-600 transition">${ic("chevron-left", "!w-4 !h-4")}</span>
   </a>`).join("")}</div>${APP.user.role==="Admin"?`<button class="btn btn-outline btn-sm mt-3" data-act="booksTraining">${ic("graduation-cap")} تدريب إدارة الكتب</button>`:""}`;
 }
 

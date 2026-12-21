@@ -63,8 +63,8 @@ const WEB = path.join(__dirname, '..', 'web'), OUT = process.argv[2] || '.', W =
   });
   await p.goto('https://app.test/'); await p.waitForTimeout(800);
   const sg = await p.$('#spGo'); if (sg) { await sg.click({ force: true }); await p.waitForTimeout(400); }
-  const adm = await p.$('[data-act="entryPick"][data-id="admin"], [data-act="loginTab"][data-id="adm"]'); if (adm) { await adm.click(); await p.waitForTimeout(400); }
-  await p.fill('#lgUser', 'admin'); await p.fill('#lgPass', 'Admin@2026'); await p.click('#fAdm button.btn-gold'); await p.waitForTimeout(1000);
+  await p.evaluate(() => { Shell.loginTab = 'adm'; Shell.renderLogin(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { document.getElementById('lgUser').value = 'admin'; document.getElementById('lgPass').value = 'Admin@2026'; Shell.loginAdmin(); }); await p.waitForTimeout(1200);
   if (await p.$('input[name="old"]')) { await p.fill('input[name="old"]', 'Admin@2026'); await p.fill('input[name="nw"]', 'Admin@2026x'); await p.fill('input[name="nw2"]', 'Admin@2026x'); await p.click('[data-ok]'); await p.waitForTimeout(900); }
   await p.waitForTimeout(800);
   for (const r of (process.argv[3] || 'res,collect,delivery,cash,alloc').split(process.argv[3] && process.argv[3].includes('js:') ? '|' : ',')) {
