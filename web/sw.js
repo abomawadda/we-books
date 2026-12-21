@@ -1,6 +1,6 @@
 /* Service worker: يخزّن ملفات الواجهة فقط ليفتح التطبيق بسرعة. طلبات الخادم (Supabase) لا تُخزَّن أبداً. */
-const CACHE = "we-books-v3.47.2";
-const SHELL = ["./", "index.html", "app.css?v=3.47.2", "login.css?v=3.47.2", "fonts/alexandria.woff2", "config.js", "js/icons.js?v=3.47.2", "img/logo-we.png", "img/logo-union.png", "js/art.js?v=3.47.2", "js/core.js?v=3.47.2", "js/docs.js?v=3.47.2", "js/app.js?v=3.47.2", "js/employee.js?v=3.47.2", "js/pickup.js?v=3.47.2", "js/help.js?v=3.47.2", "js/entry.js?v=3.47.2", "js/emp-extra.js?v=3.47.2", "js/vendor/qrcode.js",
+const CACHE = "we-books-v3.47.3";
+const SHELL = ["./", "index.html", "app.css?v=3.47.3", "login.css?v=3.47.3", "fonts/alexandria.woff2", "config.js", "js/icons.js?v=3.47.3", "img/logo-we.png", "img/logo-union.png", "js/art.js?v=3.47.3", "js/core.js?v=3.47.3", "js/docs.js?v=3.47.3", "js/app.js?v=3.47.3", "js/employee.js?v=3.47.3", "js/pickup.js?v=3.47.3", "js/help.js?v=3.47.3", "js/entry.js?v=3.47.3", "js/emp-extra.js?v=3.47.3", "js/vendor/qrcode.js",
   "fonts/cairo-arabic-400-normal.woff2", "fonts/cairo-arabic-700-normal.woff2", "icons/app-192.png", "icons/logo.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
