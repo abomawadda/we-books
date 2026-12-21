@@ -1554,7 +1554,7 @@ on("submitRes", async () => {
   await Emp.load();
   if (!items.length) { UI.open(`<div class="text-center py-4"><div class="text-4xl">🗑️</div><h3 class="text-xl font-bold mt-3">تم إلغاء الحجز</h3><p class="text-sm text-slate-600 mt-1">ولا يهمك — شكراً إنك كنت معانا، والمبادرة مستنياك في أي وقت 🌷</p><p class="text-sm text-slate-500 mt-2">${esc(r.message || "")}</p></div>`, { footer: `<button data-close class="btn btn-primary w-full">تم</button>` }); return; }
   UI.open(resSummaryHTML(cartLines(), { title: "مبروك! تم تسجيل حجزك بنجاح", msg: r.message, resId: r.resId, compact: true }), { title: "تأكيد الحجز",
-    footer: `<div class="grid grid-cols-2 gap-2 mb-2"><button data-act="printRes" class="btn btn-outline">${ic("download")} صورة / PDF</button><button data-act="shareWa" class="btn btn-success">${ic("message-circle")} أرسله واتساب</button></div><div class="flex gap-2"><a href="#/e/orders" data-act="goClose" data-id="/e/orders" class="btn btn-primary flex-1">متابعة حجوزاتي</a><button data-close class="btn btn-outline">تم</button></div>` });
+    footer: `<div class="grid grid-cols-2 gap-2 mb-2"><button data-act="printRes" class="btn btn-outline">${ic("download")} صورة / PDF</button><button data-act="shareWa" class="btn btn-success">${ic("message-circle")} أرسله واتساب</button></div><div class="grid grid-cols-2 gap-2"><button data-close class="btn btn-primary" style="font-size:15.5px;font-weight:700">${ic("check")} إنهاء الحجز</button><a href="#/e/orders" data-act="goClose" data-id="/e/orders" class="btn btn-outline">متابعة حجوزاتي</a></div>` });
   wzClear(); Emp.wzManual = false;
 });
 
