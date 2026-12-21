@@ -264,7 +264,7 @@
   function buildBooksXlsxBytes(books, opts) {
     opts = opts || {};
     const _u = Number(opts.empDiscountPct);
-    const empDiscPct = opts.empDiscountPct !== undefined && opts.empDiscountPct !== null && opts.empDiscountPct !== "" && Number.isFinite(_u) ? _u : 18; // R04: صفر قيمة صحيحة
+    const empDiscPct = opts.empDiscountPct !== undefined && opts.empDiscountPct !== null && opts.empDiscountPct !== "" && Number.isFinite(_u) ? _u : 16; // R04: صفر قيمة صحيحة
     const phaseName = opts.phaseName || "";
     const today = new Date().toISOString().slice(0, 10);
     const total = books.length;

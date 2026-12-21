@@ -1488,7 +1488,7 @@ on("exportBooks", () => {
     const s = (A().settings || {});
     const ph = (typeof phaseObj === "function" && phaseObj()) || {};
     return window.exportBooksXlsx(fname, list, {
-      empDiscountPct: Number(s.UNIFIED_EMP_DISCOUNT_PCT || 18),
+      empDiscountPct: Number(s.UNIFIED_EMP_DISCOUNT_PCT || 16),
       phaseName: ph.Phase_Name || ""
     });
   }

@@ -552,7 +552,7 @@ function seedInitialData_() {
     const st = (k, v, t, d) => ({ Setting_Key: k, Setting_Value: v, Data_Type: t, Description: d, Updated_At: nowStr, Updated_By: "SYSTEM" });
     DB_Engine.insertRecordsBatch(S.SETTINGS, [
       st("INITIATIVE_TITLE", "مبادرة الكتب الخارجية المدرسية للعاملين", "STRING", "اسم المبادرة في الفواتير والتقارير"),
-      st("UNIFIED_EMP_DISCOUNT_PCT", 18, "NUMBER", "نسبة الخصم الموحدة للموظف على جميع الكتب (%)"),
+      st("UNIFIED_EMP_DISCOUNT_PCT", 16, "NUMBER", "نسبة الخصم الموحدة للموظف على جميع الكتب (%)"),
       st("DEFAULT_INSTALLMENT_COUNT", 2, "NUMBER", "عدد الأقساط الافتراضي بعد المقدم"),
       st("MAX_INSTALLMENT_COUNT", 4, "NUMBER", "أقصى عدد أقساط يختاره الموظف"),
       st("MIN_DOWN_PAYMENT_PCT", 20, "NUMBER", "الحد الأدنى للمقدم عند التقسيط (%)"),
