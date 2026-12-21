@@ -34,6 +34,9 @@ const REP_TONE = {
   sup: { n: "المكتبة والمخزن", g: "from-sky-500 to-sky-700", soft: "bg-sky-50 text-sky-700 ring-sky-200", dot: "bg-sky-500" },
   ana: { n: "تحليلات", g: "from-amber-400 to-amber-600", soft: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" }
 };
+// التقارير الأساسية الظاهرة دائماً: المجلس · الحجوزات · الحصر · التصفية · التحصيل — والباقي «تقارير تفصيلية»
+const REP_CORE = ["R00", "R01", "R02", "R14", "R08"];
+on("repMore", () => { Rep.more = !(Rep.more || REPORTS.some(r => !REP_CORE.includes(r[0]) && r[0] === Rep.sel)); Shell.rerender(); });
 const repTone = id => REP_TONE[REP_CAT[id] || "ana"];
 Router.add("/a/reports", view => {
   const cur = REPORTS.find(r => r[0] === Rep.sel) || REPORTS[0], t = repTone(cur[0]);
@@ -46,14 +49,15 @@ Router.add("/a/reports", view => {
       <div class="absolute -left-10 -bottom-12 w-40 h-40 rounded-full bg-gold-400/20 blur-2xl"></div>
       <div class="relative flex items-center gap-3"><span class="w-12 h-12 rounded-2xl bg-white/15 ring-1 ring-white/25 flex items-center justify-center text-[22px]">${ic("chart-column")}</span>
         <div class="flex-1 min-w-0"><h1 class="font-display font-bold text-[21px] leading-tight">التقارير والتصفية</h1><p class="text-[12.5px] text-white/75">${esc(phaseObj().Phase_Name || "")} · ${fmt(REPORTS.length)} تقرير جاهز للطباعة والتصدير</p></div></div>
-      <button class="relative btn btn-outline mt-3" data-act="phasePrint">${ic("printer")} كشف المستفيدين وطباعة الفواتير</button>
       <div class="relative flex flex-wrap gap-1.5 mt-3">${cats.map(c => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white/12 ring-1 ring-white/20 px-2.5 py-1 text-[11.5px]"><span class="w-2 h-2 rounded-full ${REP_TONE[c].dot}"></span>${REP_TONE[c].n} <b class="num">${REPORTS.filter(r => (REP_CAT[r[0]] || "ana") === c).length}</b></span>`).join("")}</div>
     </section>
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-[290px_1fr] items-start">
     <nav class="no-print lg:sticky lg:top-24 min-w-0">
-      <div class="lg:hidden -mx-4 px-4 flex gap-2 overflow-x-auto snap-x pb-2" id="repStrip">${REPORTS.map(tile).join("")}</div>
+      ${(() => { const core = REP_CORE.map(id => REPORTS.find(r => r[0] === id)).filter(Boolean), rest = REPORTS.filter(r => !REP_CORE.includes(r[0])), more = Rep.more || rest.some(r => r[0] === Rep.sel);
+        return `<div class="lg:hidden -mx-4 px-4 flex gap-2 overflow-x-auto snap-x pb-2" id="repStrip">${core.map(tile).join("")}<button data-act="repMore" class="rep-tile shrink-0 snap-start w-[8.6rem] text-right rounded-2xl p-2.5 ring-1 ring-slate-300 border border-dashed border-slate-300 bg-slate-50 text-slate-600"><span class="flex flex-col gap-2.5"><span class="w-9 h-9 rounded-xl flex items-center justify-center bg-white ring-1 ring-slate-200">${ic(more ? "chevron-up" : "layout-grid")}</span><span class="block text-[12.5px] font-bold leading-snug">${more ? "إخفاء التفصيلية" : `تقارير تفصيلية (${rest.length})`}</span></span></button></div>
+        ${more ? `<div class="lg:hidden -mx-4 px-4 flex gap-2 overflow-x-auto snap-x pb-2">${rest.map(tile).join("")}</div>` : ""}`; })()}
       <div class="hidden lg:block card p-2 max-h-[calc(100dvh-8rem)] overflow-y-auto space-y-3">${(() => {
-        const CORE_IDS = ["R00", "R01", "R07", "R08", "R14", "R18"];
+        const CORE_IDS = REP_CORE;
         const core = CORE_IDS.map(id => REPORTS.find(r => r[0] === id)).filter(Boolean);
         const rest = REPORTS.filter(r => !CORE_IDS.includes(r[0]));
         const restOpen = rest.some(r => r[0] === Rep.sel);
@@ -223,10 +227,10 @@ function repToolbar() {
   const opts = grp ? [["0", "الاسم"]].concat(((Rep._g && Rep._g.o.stats(Rep._g.g[Rep._g.keys[0]] || [])) || []).map((s, i) => [String(i + 1), s[0]])) : th.map((t, i) => [String(i), t]).filter(x => x[1]);
   if (!grp && !hasTbl) return;
   area.insertAdjacentHTML("afterbegin", `<div class="rep-tools no-print flex flex-wrap items-center gap-2 mb-3">
-    <div class="relative flex-1 min-w-[10rem]"><input class="input !h-10 !pr-9 text-[13.5px]" placeholder="ابحث باسم موظف أو كتاب…" data-rq value="${esc(Rep.q)}"><span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">${ic("search")}</span></div>
-    ${opts.length ? `<select class="input !h-10 !w-auto text-[13px]" data-rs><option value="-1">ترتيب: الافتراضي</option>${opts.map(o => `<option value="${o[0]}" ${String(Rep.sort.k) === o[0] ? "selected" : ""}>ترتيب: ${esc(o[1])}</option>`).join("")}</select>
+    <div class="relative w-full sm:w-auto sm:flex-1 sm:min-w-[12rem]"><input type="search" class="input !h-10 !pr-9 text-[13.5px]" placeholder="ابحث بالاسم أو الكتاب…" data-rq value="${esc(Rep.q)}"><span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">${ic("search")}</span></div>
+    <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">${opts.length ? `<select class="input !h-10 flex-1 sm:flex-none sm:!w-auto min-w-0 text-[13px]" data-rs><option value="-1">ترتيب: الافتراضي</option>${opts.map(o => `<option value="${o[0]}" ${String(Rep.sort.k) === o[0] ? "selected" : ""}>ترتيب: ${esc(o[1])}</option>`).join("")}</select>
     <button class="btn btn-outline !h-10 !px-3" data-rd title="عكس الترتيب" aria-label="عكس الترتيب">${Rep.sort.dir > 0 ? "↑" : "↓"}</button>` : ""}
-    <span class="text-[12px] text-slate-500 num" data-rc></span></div>`);
+    <span class="text-[12px] text-slate-500 num shrink-0" data-rc></span></div></div>`);
   const tb = area.querySelector(".rep-tools");
   tb.querySelector("[data-rq]").addEventListener("input", e => { Rep.q = e.target.value; repApply(); });
   const rs = tb.querySelector("[data-rs]"); if (rs) rs.addEventListener("change", e => { Rep.sort.k = +e.target.value; repApply(); });

@@ -228,7 +228,8 @@ document.addEventListener("click", ev => {
   const btn = ev.target.closest && ev.target.closest('[data-act="tblXls"]'); if (!btn) return;
   ev.stopPropagation();
   const box = btn.closest(".wb-xls"), tb = box && box.querySelector("table"); if (!tb) return;
-  const cell = c => '"' + c.innerText.replace(/\s*\n\s*/g, " — ").replace(/"/g, '""').trim() + '"';
+  const cell = c => { const k = c.cloneNode(true); k.querySelectorAll(".cur-x").forEach(x => x.remove()); c = k; return _cellTxt(c); };
+  const _cellTxt = c => '"' + (c.innerText || c.textContent || "").replace(/\s*\n\s*/g, " — ").replace(/"/g, '""').trim() + '"';
   const csv = "﻿" + $$("tr", tb).map(r => $$("th,td", r).map(cell).join(",")).join("\r\n");
   const t = ((document.querySelector("main h1, h1") || {}).innerText || "جدول").trim();
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = t + "-" + new Date().toISOString().slice(0, 10) + ".csv";

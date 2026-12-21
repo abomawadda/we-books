@@ -368,7 +368,7 @@ function cartHTML() {
         <div class="flex-1 min-w-0"><div class="font-bold text-[14px] text-slate-900 truncate">${esc(g.title)}</div>${g.sub ? `<div class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</div>` : ""}</div>
         <div class="text-left shrink-0"><div class="font-bold text-[13.5px] text-brand-800 num">${groupPriceHTML(g)}</div><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3">${g.lines.map(l => `<li class="flex items-center gap-3 py-2.5">
-      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 truncate">${esc(l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
       ${open ? `<div class="stepper scale-90 origin-left"><button data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= (n(s.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>` : `<span class="font-bold num">${l.qty}</span>`}
     </li>`).join("")}</ul></section>`).join("")
     : Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز»"))}
@@ -415,7 +415,8 @@ function payBlock() {
 /** طريقة الدفع: في الكاش هي نفسها طريقة السداد، وفي التقسيط تتحفظ كتفضيل للموظف */
 const PAYCH_KEY = () => "wb_paych_" + ((APP.user && APP.user.empId) || "");
 function payChannel() { const m = APP.plan.method; if (m && m !== "INSTALLMENT") return m; if (APP.plan.channel) return APP.plan.channel; let c = ""; try { c = localStorage.getItem(PAYCH_KEY()) || ""; } catch (_) {} return ["CASH", "INSTAPAY", "WALLET"].includes(c) ? c : "CASH"; }
-const payLabel = () => APP.plan.method === "INSTALLMENT" ? "تقسيط · " + ar(payChannel()) : "كاش · " + ar(payChannel());
+const chWord = c => ({ CASH: "الدفع نقداً", INSTAPAY: "الدفع بإنستاباي", WALLET: "الدفع بالمحفظة" })[c] || ar(c);
+const payLabel = () => (APP.plan.method === "INSTALLMENT" ? "تقسيط · " : "كاش · ") + chWord(payChannel());
 on("planType", v => { APP.plan.method = v === "INSTALLMENT" ? "INSTALLMENT" : payChannel(); Emp.dirty = true; refreshCartViews(); });
 on("planChannel", v => { APP.plan.channel = v; try { localStorage.setItem(PAYCH_KEY(), v); } catch (_) {} if (APP.plan.method !== "INSTALLMENT") APP.plan.method = v; Emp.dirty = true; refreshCartViews(); });
 /** خطوة التأكيد: ملخص كل فرد + السداد + أكّد / عدّل / احفظ مؤقتاً / احذف */

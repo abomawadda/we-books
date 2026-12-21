@@ -413,7 +413,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
     const a = d.getElementById('repArea');
     check(a && a.innerHTML.length > 60 && !a.querySelector('.skeleton'), 'report ' + r);
   }
-  await click('[data-act="phasePrint"]');
+  await go('/a/collect'); await click('[data-act="phasePrint"]');
   const printForm=d.getElementById('phasePrint');
   const reg=w.eval("phaseRegister(APP.adm,APP.phaseId)");
   const issued=reg.filter(x=>x.inv);
@@ -429,7 +429,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   fr=[...d.querySelectorAll('iframe')].pop();
   check(fr.srcdoc.includes('إجمالي الكشف') && fr.srcdoc.includes('A4 landscape'),"printed register");
   fr.closest('.fixed').remove();await closeAll();
-  await click('[data-act="printRep"]'); await sleep(800);
+  await go('/a/reports'); await settle(); await click('[data-act="printRep"]'); await sleep(800);
   check(prints.length > 0, 'print opened');
   // المستندات الاحترافية
   const docOpen = async (act, id, re, tag) => { w.eval(`ACTIONS.${act}(${id ? JSON.stringify(id) : ''})`); await settle(); if (act === 'printPO') { await new Promise(r => setTimeout(r, 1700)); await settle(); } const f = [...d.querySelectorAll('iframe')].pop(); check(f && re.test(f.srcdoc || ''), 'document ' + tag); f.closest('.fixed').remove(); };
