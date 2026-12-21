@@ -370,7 +370,7 @@ function resCount() {
 /** نافذة الحاجزين لكتاب خلال المرحلة المختارة، بترتيب وقت الحجز */
 function bookResRows(bookId) {
   const { e } = maps(), q = (Q.bookRes || "").toLowerCase();
-  return phaseItems().filter(i => i.Book_ID === bookId).sort((a, b) => String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)))
+  return phaseItems().filter(i => i.Book_ID === bookId).sort((a, b) => (/^[678]\d{6}$/.test(a.Emp_ID) - /^[678]\d{6}$/.test(b.Emp_ID)) || String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)))
     .map((i, k) => ({ i, k: k + 1, emp: e[i.Emp_ID] || {} }))
     .filter(r => !q || (String(r.emp.Full_Name || "") + r.i.Emp_ID + (r.emp.Department || "")).toLowerCase().includes(q));
 }

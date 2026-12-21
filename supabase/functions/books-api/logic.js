@@ -1922,7 +1922,8 @@ const OperationsEngine = {
   /**
    * تسجيل ذاتي لمن ليس في MyNekaba: زائر / معاش / شركات التعهيد ← يصبح عضواً في المبادرة فوراً.
    * رقم عضوية من 7 أرقام (6xxxxxx تعهيد، 7xxxxxx زائر، 8xxxxxx معاش) لا يتصادم مع أرقام النقابة (5–6 أرقام).
-   * يُحفظ آخر 4 أرقام من القومي فقط، والتقسيط مغلق افتراضياً (تفتحه الإدارة من ملف العضو).
+   * يُحفظ آخر 4 أرقام من القومي فقط. التقسيط مفتوح للمعاش ومغلق للتعهيد والزائر (تفتحه الإدارة من ملف العضو).
+   * يُمنع فتح حساب ثانٍ لنفس الشخص بموبايل آخر (القومي كاملاً، أو آخر 4 + الاسمان الأول والثاني).
    */
   registerMember: function(p) {
     return DB_Engine.executeWithLock(() => {
@@ -1956,10 +1957,25 @@ const OperationsEngine = {
             : "الموبايل ده مسجّل بالفعل في فئة «" + lbl + "» — ادخل من بوابة «" + lbl + "» برقمك " + dup.Emp_ID + "."
         };
       }
+      // منع الحساب المكرر بموبايل آخر: نفس الرقم القومي كاملاً، أو نفس آخر 4 أرقام مع نفس الاسمين الأول والثاني
+      const nm2 = v => normArText(v).split(" ").filter(Boolean).slice(0, 2).join(" ");
+      const same = emps.find(e => {
+        const full = digits(e.National_ID), l4 = digits(e.National_ID_Last4) || full.slice(-4);
+        if (full.length === 14 && full === nid) return true;
+        return l4 && l4.padStart(4, "0") === nid.slice(-4) && nm2(e.Full_Name) && nm2(e.Full_Name) === nm2(name);
+      });
+      if (same) {
+        const sc = AuthEngine.employeeCategory_(same);
+        if (sc === "deceased") return { success: false, exists: true, message: "هذا الحساب غير متاح للدخول." };
+        const CAT_LABEL2 = { emp: "المصرية للاتصالات", retiree: "معاش / استقالة", outsource: "شركات التعهيد", guest: "زائر" };
+        DB_Engine.logAudit(Util.str(same.Emp_ID), "Self", "Employees", "REGISTER_DUPLICATE_BLOCKED", Util.str(same.Emp_ID), null, { cat: p.category, mobile: mobile });
+        return { success: false, exists: true, message: "أنت مسجّل بالفعل في فئة «" + (CAT_LABEL2[sc] || sc) + "» برقم " + same.Emp_ID +
+          " — ادخل من تبويبها بالموبايل المسجّل عندنا. لو غيّرت رقم الموبايل تواصل مع الإدارة لتحديثه بدل فتح حساب جديد." };
+      }
       const max = emps.map(e => Util.str(e.Emp_ID)).filter(id => id.length === 7 && id[0] === cat[0]).reduce((m, id) => Math.max(m, parseInt(id, 10)), parseInt(cat[0] + "000000", 10));
       const id = String(max + 1);
       DB_Engine.insertRecordsBatch(S.EMPLOYEES, [{ Emp_ID: id, Full_Name: name, National_ID_Last4: nid.slice(-4), Mobile: mobile,
-        Department: p.category === "guest" ? (org || "زائر") : org, Job_Title: cat[1], Employment_Status: "ساري", Installment_Allowed: false, Max_Credit_Limit: 0,
+        Department: p.category === "guest" ? (org || "زائر") : org, Job_Title: cat[1], Employment_Status: "ساري", Installment_Allowed: p.category === "retiree", Max_Credit_Limit: 0,
         Notes: "تسجيل ذاتي — " + cat[1], Updated_At: Util.now() }]);
       DB_Engine.logAudit(id, "Self", "Employees", "REGISTER_MEMBER", id, null, { cat: cat[1], name: name });
       const r = AuthEngine.authenticateEmployee(id, nid.slice(-4), mobile);
@@ -3686,8 +3702,10 @@ const OperationsEngine = {
           pool = Math.max(0, pool - (r.Allocated_Qty - Util.num(r.Delivered_Qty)));
           r.Allocation_Status = r.Allocated_Qty >= Util.num(r.Requested_Qty) ? "Fully_Allocated" : (r.Allocated_Qty > 0 ? "Partially_Allocated" : "Waitlisted");
         });
+        // الأولوية لأعضاء النقابة (موظفين ومعاش مسجّلين في MyNekaba) ثم المسجّلين ذاتياً (تعهيد/زائر/معاش جديد)، وداخل كل فئة بوقت الحجز
+        const tier = r => /^[678]\d{6}$/.test(Util.str(r.Emp_ID)) ? 1 : 0;
         reqs.filter(r => !locked(r))
-          .sort((a, b) => String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)) || String(a.Res_Item_ID).localeCompare(String(b.Res_Item_ID)))
+          .sort((a, b) => tier(a) - tier(b) || String(a.Priority_Timestamp).localeCompare(String(b.Priority_Timestamp)) || String(a.Res_Item_ID).localeCompare(String(b.Res_Item_ID)))
           .forEach(r => {
             const want = Util.num(r.Requested_Qty);
             // كتاب بلا سعر حتى الآن: لا يُخصَّص ولا يدخل الفاتورة، ويُعرض على الموظف ترحيله أو إلغاؤه

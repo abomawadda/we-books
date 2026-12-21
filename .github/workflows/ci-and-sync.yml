@@ -29,6 +29,8 @@ jobs:
         run: node test/prices-hidden.test.js
       - name: Run Books-Pro & Enterprise Tests
         run: node test/books-pro.test.js
+      - name: Personas (موظف/معاش/تعهيد/زائر)
+        run: set -o pipefail; node test/personas.js | tail -n 5
 
   sync-logic-commit:
     name: Auto-Update Supabase logic_commit
