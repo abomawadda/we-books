@@ -434,6 +434,7 @@
   text-decoration: none;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
+@media (max-width: 1279px) { .adm-quick-chev { display: none; } }
 .adm-quick-tile:hover {
   transform: translateY(-2px);
   border-color: rgba(124, 75, 182, 0.35);

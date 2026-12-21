@@ -275,6 +275,10 @@ input[type="number"], input[type="tel"], input[type="url"], input[type="password
 /* تبويبات الموبايل: يُخفى القسم غير النشط على الشاشات الصغيرة فقط */
 @media (max-width:1023px){.mt-off{display:none!important}}
 .wb-acts > div,.wb-acts > span{display:flex!important;flex-wrap:wrap!important;white-space:normal!important;justify-content:flex-end;gap:.375rem}
+/* أزرار البطاقة في صف واحد بأعمدة متساوية (بدل ما تنزل كل زرار في سطر) */
+@media (max-width:1023px){.wb-acts > div,.wb-acts > span{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(5.25rem,1fr));width:100%}
+.wb-acts .act-ic,.wb-acts .btn{justify-content:center;width:100%;height:auto;min-height:2.4rem;padding:.35rem .4rem}
+.wb-acts .act-ic::after{white-space:normal;line-height:1.15;text-align:center}}
 
 /* جداول التقارير المجمّعة على الموبايل: حشو أقل ليتسع عمود الاسم */
 @media (max-width:640px){.tbl-grp th,.tbl-grp td{padding:.45rem .4rem!important}.tbl-grp th{font-size:10.5px!important}}
