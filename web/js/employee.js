@@ -347,9 +347,9 @@ function cartHTML() {
   const methods = [["INSTALLMENT", "calendar-check", "تقسيط", "مقدم + أقساط شهرية"], ["CASH", "banknote", "نقداً", "كامل القيمة عند الاستلام"], ["INSTAPAY", "send", "إنستاباي", "تحويل كامل القيمة"], ["WALLET", "smartphone", "محفظة", "تحويل كامل القيمة"]];
   const ids = Object.keys(APP.cart);
   // السلة بنفس السلوك في كل طرق الحجز: ١ الكتب (مراجعة) ← ٢ طريقة السداد ← ٣ التأكيد
-  let step = Emp.cartStep || "list"; if (Emp._noList && step === "list") step = "pay"; if (!ids.length || !open) step = "list";
+  let step = Emp.cartStep || "list"; if (step === "confirm") step = "pay"; if (Emp._noList && step === "list") step = "pay"; if (!ids.length || !open) step = "list";
   const isFullCartPage = Router.current === "/e/cart" && !Emp._cartSheet;
-  const stepBar = open && ids.length && Router.current !== "/e/wiz" ? (() => { const st = [["list", "book-open", "الكتب"], ["pay", "wallet", "السداد"], ["confirm", "check-check", "التأكيد"]], k = st.findIndex(y => y[0] === step);
+  const stepBar = open && ids.length && Router.current !== "/e/wiz" ? (() => { const st = [["list", "book-open", "الكتب"], ["pay", "wallet", "السداد والتأكيد"]], k = st.findIndex(y => y[0] === step);
     const ol = `<ol class="flex items-start rounded-2xl p-3 ring-1 ring-brand-100 shadow-soft" style="background:linear-gradient(135deg,#faf7ff,#f1e9fc)">${st.map((x, i) => { const done = i < k, cur = i === k;
       return `<li class="flex-1 flex flex-col items-center text-center relative">${i < st.length - 1 ? `<span class="absolute top-[19px] h-1 rounded-full ${done ? "bg-emerald-400" : "bg-brand-100"}" style="inset-inline-start:calc(50% + 22px);inset-inline-end:calc(-50% + 22px)"></span>` : ""}
         <span class="relative z-[1] w-10 h-10 rounded-2xl flex items-center justify-center transition ${done ? "bg-emerald-500 text-white" : cur ? "bg-brand-700 text-white ring-4 ring-gold-300 shadow-glow" : "bg-white text-slate-400 ring-1 ring-slate-200"}">${ic(done ? "check" : x[1], "!w-5 !h-5")}</span>
@@ -360,8 +360,7 @@ function cartHTML() {
   const mini = `<div class="rounded-2xl bg-slate-50 ring-1 ring-slate-200 p-3 flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-white flex items-center justify-center text-brand-700 shrink-0">${ic("shopping-cart")}</span>
       <span class="flex-1 min-w-0 leading-tight"><b class="block text-[13.5px] text-slate-900">${booksWord(t.count)} · <span class="num">${ps.allUnpriced ? "جاري التسعير" : money(t.net)}</span></b><span class="block text-[11.5px] ${ps.hasMixed ? "text-amber-700" : "text-emerald-600"} font-semibold">${ps.hasMixed ? `المسعّر ${booksWord(ps.pricedQty)} · + ${booksWord(ps.unpricedQty)} جاري تسعيرها` : ps.allUnpriced ? "تُثبَّت الأسعار بخصم العاملين عند التوريد" : `${gTxt("وفّرت", "وفّرتي")} ${moneyTxt(t.cover - t.net)}`}</span></span>
       <button type="button" class="text-[12px] font-bold text-brand-700 px-2 py-1 rounded-lg hover:bg-brand-50" data-act="cartStep" data-id="list">${ic("pencil", "inline !w-3.5 !h-3.5")} الكتب</button></div>`;
-  if (step === "pay") return stepBar + mini + payBlock() + `<div class="grid grid-cols-[auto_1fr] gap-2 mt-4"><button class="btn btn-outline" data-act="cartStep" data-id="list">${ic("arrow-right")}</button><button class="btn btn-primary btn-lg" data-act="cartStep" data-id="confirm" ${p.method === "INSTALLMENT" && !pc.ok ? "disabled" : ""}>التالي: مراجعة وتأكيد ←</button></div>`;
-  if (step === "confirm") return stepBar + confirmBlock();
+  if (step === "pay") return stepBar + mini + payBlock() + confirmActions(!(p.method === "INSTALLMENT" && !pc.ok));
   return stepBar + `
   ${Emp._noList ? "" : (ids.length ? resGroups(cartLines()).map(g => `<section class="mt-3 first:mt-0 rounded-2xl ring-1 ring-slate-200 overflow-hidden">
       <div class="flex items-center gap-2.5 px-3 py-2 bg-brand-50/60"><span class="text-[22px] leading-none">${g.emoji}</span>
@@ -382,22 +381,14 @@ function cartHTML() {
     ${ps.allUnpriced || priceMasked() ? "" : discHowHTML()}
   </div>
 
-  ${open ? (ids.length ? `<button data-act="cartStep" data-id="pay" class="btn btn-primary btn-lg w-full mt-4">${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>
+  ${open ? (ids.length ? `<button data-act="cartStep" data-id="pay" class="btn btn-primary btn-lg w-full mt-4">${ic("check")} ${gTxt("تمام — السداد والتأكيد", "تمام — السداد والتأكيد")} ←</button>
       <div class="grid grid-cols-2 gap-2 mt-2"><a href="#/e/books" data-act="goClose" data-id="/e/books" class="btn btn-outline btn-sm justify-center">${ic("plus")} ضيف كتب</a>${Emp.dirty ? `<button data-act="cartLater" class="btn btn-outline btn-sm justify-center">${ic("clock")} احفظها لبعدين</button>` : `<button data-act="printRes" class="btn btn-outline btn-sm justify-center">${ic("download")} طلب الحجز</button>`}</div>
       ${Emp.dirty ? `<button data-act="discardDraft" class="btn btn-ghost btn-sm w-full mt-2 !text-rose-600">${ic("undo-2")} ${hadRes ? "تراجع عن التعديلات" : "إلغاء الطلب قبل التأكيد"}</button>` : ""}`
     : hadRes ? `<button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4">${ic("ban")} إلغاء حجزي</button>` : "")
     : `<div class="mt-4 rounded-2xl bg-amber-50 text-amber-800 text-sm p-3.5 flex gap-2">${ic(phaseStatusInfo(APP.emp.activePhase).icon, "mt-0.5")}${esc(phaseStatusInfo(APP.emp.activePhase).title)}</div>`}`;
 }
-/** «إزاي اتحسب الخصم؟» — نفس منطق المستندات (Doc.discMath) عشان أي حد يراجع الحساب بنفسه */
-function discHowHTML() {
-  const dm = typeof Doc !== "undefined" && Doc.discMath ? Doc.discMath(cartLines().map(l => ({ code: l.code, qty: l.qty, cover: l.cover, price: l.price }))) : null;
-  if (!dm) return "";
-  const M = x => fmt(Math.round(x * 100) / 100), row = (l, v, cls) => `<div class="flex justify-between gap-3 ${cls || ""}"><span>${l}</span><span class="num">${v}</span></div>`;
-  return `<details class="pt-1 text-[12px] text-slate-500"><summary class="cursor-pointer font-semibold text-brand-700 select-none">${ic("calculator", "inline !w-3.5 !h-3.5")} إزاي اتحسب الخصم؟</summary><div class="mt-1.5 bg-white rounded-lg ring-1 ring-slate-200 px-3 py-2 space-y-1 text-slate-600">
-    ${row("السعر قبل الخصم", M(dm.cover))}${row(`− خصم ${dm.pct !== null ? dm.pct + "%" : "العاملين"}`, M(dm.disc), "text-emerald-700")}${row("= بعد الخصم بالقروش", M(dm.exact), "border-t border-slate-100 pt-1")}
-    ${Math.abs(dm.diff) >= 0.005 ? row(dm.diff > 0 ? "+ تقريب سعر كل كتاب لأقرب جنيه" : "± فرق تسعير", (dm.diff > 0 ? "+" : "") + M(dm.diff), "text-amber-700") : ""}${row("= الإجمالي", M(dm.net), "border-t border-slate-200 pt-1 font-bold text-slate-900")}
-    <p class="text-[11px] text-slate-400 leading-relaxed pt-0.5">سعر كل كتاب بعد الخصم بيتقرّب لجنيه صحيح (من غير قروش) عشان الدفع والفكّة، فالإجمالي ممكن يزيد جنيهات قليلة عن ضرب الإجمالي في النسبة.</p></div></details>`;
-}
+/** تنويه بسيط: سعر كل كتاب بعد الخصم مقرّب لأقرب جنيه صحيح */
+function discHowHTML() { return `<p class="text-[11px] text-slate-400 pt-0.5">* الأسعار مقرّبة لأقرب جنيه صحيح.</p>`; }
 /** خطوة السداد: طريقة الدفع والمقدم والأقساط */
 function payBlock() {
   const t = Emp.totals(), open = Emp.open(), p = APP.plan, s = APP.emp.settings, pc = Emp.planCalc(t.net);
@@ -408,8 +399,7 @@ function payBlock() {
       <div class="text-[11.5px] text-slate-500 mt-1.5 leading-snug">${dis ? "غير متاح لحسابك" : t2}</div></button>`; };
   const chBtn = (id, icn, t1) => { const on = ch === id; return `<button data-act="planChannel" data-id="${id}" ${open ? "" : "disabled"} class="flex flex-col items-center gap-1 rounded-2xl py-2.5 ring-1 transition ${on ? "ring-2 ring-gold-400 bg-gold-50 text-brand-900" : "ring-slate-200 bg-white text-slate-600"}"><span class="w-8 h-8 rounded-lg flex items-center justify-center ${on ? "bg-gold-400 text-brand-950" : "bg-slate-100"}">${ic(icn, "!w-4 !h-4")}</span><b class="text-[12.5px]">${t1}</b></button>`; };
   return `
-  <div class="mt-4 rounded-2xl px-4 py-3 text-white flex items-center gap-3 shadow-soft" style="background:linear-gradient(135deg,#552c83,#2e1650)"><span class="w-10 h-10 rounded-xl bg-gold-400 text-brand-950 flex items-center justify-center shrink-0">${ic("wallet", "!w-5 !h-5")}</span><div class="leading-tight"><b class="block font-display text-[17px]">${gTxt("هتدفع إزاي؟", "هتدفعي إزاي؟")}</b><span class="block text-[11.5px] text-brand-200">اختار نوع السداد، وبعدين طريقة الدفع</span></div></div>
-  <div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">١</span> نوع السداد</div>
+  <div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">١</span> ${gTxt("هتدفع إزاي؟", "هتدفعي إزاي؟")}</div>
     <div class="grid grid-cols-2 gap-2">${typeBtn("ONE", "banknote", "كاش", "مرة واحدة — كامل المبلغ عند الاستلام", false)}${typeBtn("INSTALLMENT", "calendar-check", "تقسيط", "مقدم عند الاستلام + أقساط شهرية", !instOk)}</div></div>
   ${p.method === "INSTALLMENT" ? `<div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">٢</span> نظام التقسيط</div><div class="rounded-2xl ring-1 ring-brand-100 bg-brand-50/30 p-3.5 space-y-3">
     <div class="grid grid-cols-2 gap-3">
@@ -431,23 +421,19 @@ const payLabel = () => (APP.plan.method === "INSTALLMENT" ? "تقسيط · " : "
 on("planType", v => { APP.plan.method = v === "INSTALLMENT" ? "INSTALLMENT" : payChannel(); Emp.dirty = true; refreshCartViews(); });
 on("planChannel", v => { APP.plan.channel = v; try { localStorage.setItem(PAYCH_KEY(), v); } catch (_) {} if (APP.plan.method !== "INSTALLMENT") APP.plan.method = v; Emp.dirty = true; refreshCartViews(); });
 /** خطوة التأكيد: ملخص كل فرد + السداد + أكّد / عدّل / احفظ مؤقتاً / احذف */
-function confirmBlock() {
-  const t = Emp.totals(), hadRes = Emp.activeItems().length > 0, gs = resGroups(cartLines()), p = APP.plan, ps = cartPriceStats();
-  return `<div class="rounded-3xl ring-1 ring-brand-200 overflow-hidden">
-    <div class="px-4 py-3 text-white" style="background:linear-gradient(135deg,#552c83,#2e1650)"><div class="text-[11.5px] text-brand-200">${gTxt("خلاص كده؟ راجع آخر مرة", "خلاص كده؟ راجعي آخر مرة")} · ${booksWord(t.count)}</div><div class="font-display font-bold text-[18px]">${hadRes ? "تعديل حجزك" : "تأكيد حجزك"} — <span class="num">${ps.allUnpriced ? "جاري التسعير" : money(t.net)}</span>${ps.hasMixed ? `<span class="block text-[11.5px] font-semibold text-gold-300 mt-0.5">+ ${booksWord(ps.unpricedQty)} جاري تسعيرها حالياً</span>` : ""}</div></div>
-    <ul class="divide-y divide-slate-100 bg-white">${gs.map(g => `<li class="flex items-center gap-2.5 px-4 py-2.5"><span class="text-[20px]">${g.emoji}</span><span class="flex-1 min-w-0"><b class="block text-[13.5px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="block text-[11px] text-brand-700">${esc(g.sub)}</span>` : ""}</span><span class="text-left"><b class="block num text-[13px] text-brand-800">${groupPriceHTML(g)}</b><span class="text-[11px] text-slate-500">${booksWord(g.count)}</span></span></li>`).join("")}
-      <li class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-50"><span class="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-brand-700">${ic("wallet", "!w-4 !h-4")}</span><span class="flex-1 text-[13px] text-slate-700">السداد: <b>${esc(payLabel())}</b>${p.method === "INSTALLMENT" ? ` · ${fmt(p.count)} ${n(p.count) > 2 ? "أقساط" : "قسط"}` : ""}</span><button type="button" class="text-[12px] font-bold text-brand-700" data-act="cartStep" data-id="pay">تغيير</button></li></ul></div>
-  <button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4">${ic("check-check")} ${hadRes ? "احفظ التعديل" : "أكّد الحجز"}</button>
+/** أزرار التأكيد تحت اختيار السداد مباشرة: زر رئيسي واحد + حفظ مؤقت + خيارات تانية */
+function confirmActions(ok) {
+  const hadRes = Emp.activeItems().length > 0, t = Emp.totals(), ps = cartPriceStats();
+  return `<button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4" ${ok ? "" : "disabled"}>${ic("check-check")} ${hadRes ? "احفظ التعديل" : "أكّد الحجز"}${ps.allUnpriced || priceMasked() ? "" : ` — <span class="num">${fmt(t.net)}</span> ج.م`}</button>
   <div class="grid grid-cols-2 gap-2 mt-2">
-    <button type="button" class="btn btn-outline justify-center" data-act="cartStep" data-id="list">${ic("pencil")} عدّل الكتب</button>
-    <button type="button" class="btn btn-outline justify-center" data-act="cartLater">${ic("clock")} احفظ مؤقتاً</button>
+    <button type="button" class="btn btn-outline btn-sm justify-center" data-act="cartLater">${ic("clock")} احفظ مؤقتاً</button>
+    <details class="relative"><summary class="btn btn-ghost btn-sm w-full justify-center list-none cursor-pointer select-none">خيارات تانية ▾</summary>
+      <div class="absolute z-10 inset-x-0 bottom-full mb-1 rounded-xl bg-white ring-1 ring-slate-200 shadow-lg p-1 space-y-1">
+        <button type="button" data-act="printRes" class="btn btn-ghost btn-sm w-full justify-center">${ic("download")} طلب الحجز PDF</button>
+        <button type="button" class="btn btn-ghost btn-sm w-full justify-center !text-rose-600" data-act="cartDelete">${ic("trash-2")} احذف الطلب</button>
+      </div></details>
   </div>
-  <details class="mt-2 text-center"><summary class="cursor-pointer select-none text-[12.5px] font-semibold text-slate-500 py-2 list-none">خيارات تانية ▾</summary>
-    <div class="grid grid-cols-2 gap-2 pt-1">
-      <button type="button" data-act="printRes" class="btn btn-ghost btn-sm justify-center">${ic("download")} طلب الحجز PDF</button>
-      <button type="button" class="btn btn-ghost btn-sm justify-center !text-rose-600" data-act="cartDelete">${ic("trash-2")} احذف الطلب</button>
-    </div></details>
-  <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز ميتسجلش ووقت حجزك ميتحسبش غير لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}». الحفظ المؤقت بيحفظ السلة بس.</p>`;
+  <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز بيتسجل ووقتك بيتحسب لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}».</p>`;
 }
 function planPreview(pc) {
   if (priceMasked()) return `<div class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2.5 text-[12.5px] text-amber-900 leading-relaxed">الأسعار مخفية حالياً — اختار نوع السداد وعدد الأقساط فقط، وهتظهر المبالغ الدقيقة في الفاتورة النهائية بعد التوزيع.</div>`;
@@ -1110,7 +1096,12 @@ function bagRow(s, opts, sel) {
 }
 /** يطبّق اختيارات صف الشنطة على السلة: المختار بعدده، وغير المختار من كتب المادة يتشال */
 function bagApplyRow(r) { r.opts.forEach(o => { const k = ck(o.Book_ID, Emp.ben); if (r.sel[o.Book_ID]) APP.cart[k] = r.sel[o.Book_ID]; else delete APP.cart[k]; }); }
+/** المواد اللي اتعلّم عليها «مش محتاجها» في خطة المعالج — تختفي من الشنطة كمان (إلا لو فيها اختيار) */
+function bagExcluded() {
+  try { if (!(/\/e\/wiz/.test(location.hash) && WZ.guide)) return {}; const mm = wzMembers()[WZ.i]; const k = mm && (wzKey(mm) || ("m" + WZ.i)); return (WZ.guide[k] && WZ.guide[k].excluded) || {}; } catch { return {}; }
+}
 function bagHTML() {
+  const ex = bagExcluded(), vis = r => !ex[r.s] || r.on;
   const m = Emp.bookMap(), sel = []; BAG.rows.forEach(r => Object.keys(r.sel).forEach(id => { if (m[id]) sel.push({ b: m[id], qty: r.sel[id] }); }));
   const tot = sel.reduce((a, x) => a + n(x.b.Emp_Selling_Price) * x.qty, 0), cov = sel.reduce((a, x) => a + n(x.b.Cover_Price) * x.qty, 0);
   const opt = (r, i, o) => { const on = !!r.sel[o.Book_ID], lg = pubLogo(o.Publisher);
@@ -1119,7 +1110,7 @@ function bagHTML() {
       ${lg ? `<span class="w-9 h-7 rounded-md bg-white ring-1 ring-slate-100 p-0.5 shrink-0 flex items-center justify-center"><img src="${esc(lg)}" alt="" class="max-w-full max-h-full object-contain" loading="lazy"></span>` : ""}
       <span class="flex-1 min-w-0 leading-tight"><b class="block text-[13.5px] text-slate-900 truncate">${esc(o.Publisher)}</b>${o.Book_Part ? `<span class="block text-[11px] text-slate-500 truncate">${esc(o.Book_Part)}</span>` : ""}</span>
       <span class="text-left shrink-0">${priceMasked() ? PRICE_HIDDEN_HTML : o.Book_Status === "Pricing" ? `<span class="text-[11px] font-bold text-amber-700">🚚 يتسعّر مع الشحنة</span>` : `<b class="block num text-brand-800 text-[13.5px]">${fmt(o.Emp_Selling_Price)}</b><span class="block text-[10.5px] text-slate-400 line-through num">${fmt(o.Cover_Price)}</span>`}</span></button>`; };
-  const nSub = BAG.rows.length, nOn = BAG.rows.filter(r => r.on).length, copies = sel.reduce((a, x) => a + x.qty, 0);
+  const nSub = BAG.rows.filter(vis).length, nOn = BAG.rows.filter(r => r.on).length, copies = sel.reduce((a, x) => a + x.qty, 0);
   return `<div class="relative overflow-hidden rounded-3xl p-4 mb-4 text-white shadow-soft" style="background:linear-gradient(135deg,#0f3d63 0%,#1d5f8f 60%,#2f7fb5 100%)">
     <span class="absolute -left-6 -top-6 w-28 h-28 rounded-full bg-white/10"></span><span class="absolute left-10 -bottom-10 w-24 h-24 rounded-full bg-gold-400/20"></span>
     <div class="relative flex items-start gap-3"><span class="w-12 h-12 rounded-2xl bg-white/15 ring-1 ring-white/25 flex items-center justify-center text-[26px] shrink-0">🎒</span>
@@ -1128,7 +1119,7 @@ function bagHTML() {
         <div class="text-[12px] text-brand-100 mt-1 leading-relaxed">تحت كل مادة كل كتبها · ${gTxt("تقدر تختار", "تقدري تختاري")} أكتر من كتاب للمادة (شرح + تدريبات) · عدد النسخ لكل كتاب بـ − و + · الضغط مرة تانية يلغي</div></div></div>
     <div class="relative mt-3.5"><div class="flex justify-between text-[11.5px] text-brand-100 mb-1.5"><span>تم اختيار <b class="num text-white">${nOn}</b> من <span class="num">${nSub}</span> مادة</span><span>${copies ? `<b class="num text-white">${copies}</b> نسخة` : ""}</span></div>
       <div class="h-2 rounded-full bg-white/15 overflow-hidden"><span class="block h-full rounded-full bg-gold-400 transition-all" style="width:${nSub ? Math.round(nOn / nSub * 100) : 0}%"></span></div></div></div>
-  <div class="space-y-3">${BAG.rows.map((r, i) => { const [c1] = toneOf(r.s); return `<section class="rounded-2xl ring-1 ring-slate-200 bg-slate-50/60 p-3">
+  <div class="space-y-3">${BAG.rows.map((r, i) => { if (!vis(r)) return ""; const [c1] = toneOf(r.s); return `<section class="rounded-2xl ring-1 ring-slate-200 bg-slate-50/60 p-3">
     <div class="flex items-center gap-2 mb-2"><span class="w-1.5 h-6 rounded-full" style="background:${c1}"></span><b class="text-[15px] text-slate-900 flex-1">${esc(r.s)}</b><span class="text-[11.5px] ${r.on ? "font-bold text-emerald-700" : "text-slate-400"}">${r.on ? "✓ " + (Object.keys(r.sel).length > 1 ? Object.keys(r.sel).length + " كتب" : "تم الاختيار") : r.opts.length + (r.opts.length > 2 ? " كتب" : r.opts.length === 2 ? " كتابين" : " كتاب")}</span></div>
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">${r.opts.map(o => opt(r, i, o)).join("")}</div>
     ${Object.keys(r.sel).map(id => { const o = r.opts.find(x => x.Book_ID === id) || {}, q = r.sel[id], maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 10; return `<div class="mt-2 flex items-center justify-between gap-2 rounded-xl bg-brand-50 ring-1 ring-brand-200 px-3 py-2"><span class="flex-1 min-w-0 leading-tight"><b class="block text-[12.5px] text-brand-900 truncate">${esc(o.Publisher || id)}</b><span class="block text-[11px] text-slate-500 truncate">${o.Book_Part ? esc(o.Book_Part) : "عدد النسخ"}</span></span>
@@ -1522,7 +1513,8 @@ function resSummaryHTML(lines, opts) {
       ${phaseName ? `<span class="pill pill-gray">${esc(phaseName)}</span>` : ""}
       <span class="pill pill-green">${kidsLbl} · ${booksWord(cnt)}</span>
     </div></div>
-  <div class="space-y-2.5 mt-3.5">${gs.map(g => `<section class="rounded-2xl ring-1 ring-slate-200 overflow-hidden">
+  ${opts.compact ? `<ul class="mt-3.5 rounded-2xl ring-1 ring-slate-200 divide-y divide-slate-100 bg-white">${gs.map(g => `<li class="flex items-center gap-2.5 px-3.5 py-2.5"><span class="text-[20px] leading-none">${g.emoji}</span><span class="flex-1 min-w-0"><b class="block text-[13.5px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="block text-[11px] text-brand-700">${esc(g.sub)}</span>` : ""}</span><span class="text-left shrink-0"><b class="block text-[13px] text-brand-800 num">${groupPriceHTML(g)}</b><span class="text-[11px] text-slate-500">${booksWord(g.count)}</span></span></li>`).join("")}</ul>` : ""}
+  <div class="space-y-2.5 mt-3.5 ${opts.compact ? "hidden" : ""}">${gs.map(g => `<section class="rounded-2xl ring-1 ring-slate-200 overflow-hidden">
       <div class="flex items-center gap-2.5 px-3.5 py-2 bg-brand-50/60"><span class="text-[22px] leading-none">${g.emoji}</span>
         <div class="flex-1 min-w-0"><div class="font-bold text-[13.5px] text-slate-900 truncate">${esc(g.title)}</div>${g.sub ? `<div class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</div>` : ""}</div>
         <div class="text-left shrink-0"><div class="font-bold text-[13px] text-brand-800 num">${groupPriceHTML(g)}</div><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
@@ -1561,7 +1553,7 @@ on("submitRes", async () => {
   (r.warnings || []).forEach(w => toast(w, "warning"));
   await Emp.load();
   if (!items.length) { UI.open(`<div class="text-center py-4"><div class="text-4xl">🗑️</div><h3 class="text-xl font-bold mt-3">تم إلغاء الحجز</h3><p class="text-sm text-slate-600 mt-1">ولا يهمك — شكراً إنك كنت معانا، والمبادرة مستنياك في أي وقت 🌷</p><p class="text-sm text-slate-500 mt-2">${esc(r.message || "")}</p></div>`, { footer: `<button data-close class="btn btn-primary w-full">تم</button>` }); return; }
-  UI.open(resSummaryHTML(cartLines(), { title: "مبروك! تم تسجيل حجزك بنجاح", msg: r.message, resId: r.resId }), { title: "تأكيد الحجز",
+  UI.open(resSummaryHTML(cartLines(), { title: "مبروك! تم تسجيل حجزك بنجاح", msg: r.message, resId: r.resId, compact: true }), { title: "تأكيد الحجز",
     footer: `<div class="grid grid-cols-2 gap-2 mb-2"><button data-act="printRes" class="btn btn-outline">${ic("download")} صورة / PDF</button><button data-act="shareWa" class="btn btn-success">${ic("message-circle")} أرسله واتساب</button></div><div class="flex gap-2"><a href="#/e/orders" data-act="goClose" data-id="/e/orders" class="btn btn-primary flex-1">متابعة حجوزاتي</a><button data-close class="btn btn-outline">تم</button></div>` });
   wzClear(); Emp.wzManual = false;
 });
@@ -1584,7 +1576,7 @@ function wzFocus(m) { Emp.filter.grade = m.grade; Emp.filter.type = m.type || ""
 const wzGo = (step, i) => { WZ.step = step; if (i !== undefined) WZ.i = i; wzSave(); if (Router.current !== "/e/wiz") Router.go("/e/wiz"); else Shell.rerender(); scrollTo({ top: 0 }); };
 
 function bagProgHTML() {
-  const nSub = (BAG.rows || []).length; if (!nSub) return "";
+  const _ex = bagExcluded(), nSub = (BAG.rows || []).filter(r => !_ex[r.s] || r.on).length; if (!nSub) return "";
   const nOn = BAG.rows.filter(r => r.on).length;
   const copies = BAG.rows.reduce((a, r) => a + Object.keys(r.sel).reduce((b, id) => b + r.sel[id], 0), 0);
   const pct = Math.round(nOn / nSub * 100);
@@ -1846,8 +1838,6 @@ function wzGuidedHTML(m) {
     const opts = r.opts;
     const selIds = Object.keys(r.sel);
     const single = opts.length === 1;
-    // كتاب واحد متاح ⇒ يظهر مختاراً من الأول (الدائرة متعلّمة) بدل دائرة فاضية تلخبط؛ مرة واحدة بس عشان لو شاله ما يرجعش
-    if (single && !r._autoPick && !Object.keys(r.sel).length && !(g.skipped && g.skipped[r.s])) { r._autoPick = true; r.sel[opts[0].Book_ID] = 1; }
     const isFirst = idx === 0;
     const maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3;
     const prevR = idx > 0 ? rows[idx - 1] : null;
@@ -1911,7 +1901,7 @@ function wzGuidedHTML(m) {
       </div>`;
     }).join("")}</div>
     <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 -mx-4 px-4 lg:mx-0 lg:px-0 bg-slate-50/95 backdrop-blur border-t border-slate-200/80 pt-2 pb-1.5 space-y-1.5">
-      ${single
+      ${single && !selIds.length
         ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary w-full !h-11">${ic("check")} أضف الكتاب ← ${nextLbl}</button>`
         : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary w-full !h-11" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl}${selIds.length > 1 ? ` (${selIds.length} كتب)` : ""} ←` : `اختر كتاباً من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
       <div class="grid grid-cols-2 gap-2">
@@ -1955,6 +1945,7 @@ function wzGuidedHTML(m) {
   )}
   <ul class="divide-y divide-slate-100 rounded-2xl bg-white ring-1 ring-slate-200 mb-3">${rows.map((r, j) => {
     const ids = Object.keys(r.sel);
+    if (!ids.length) return ""; // المادة المتخطّاة ما تظهرش في الملخص — بتتجمع في سطر صغير تحت
     const txt = ids.length ? ids.map(id => { const o = r.opts.find(x => x.Book_ID === id); return (o ? o.Publisher + (o.Book_Part ? " · " + o.Book_Part : "") : id) + (r.sel[id] > 1 ? " ×" + r.sel[id] : ""); }).join(" + ") : "تم التخطّي";
     return `<li class="flex items-center gap-2.5 px-3.5 py-2.5 text-[13px]">
       <span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${ids.length ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-400"}">${ids.length ? "✓" : "–"}</span>
@@ -1962,6 +1953,7 @@ function wzGuidedHTML(m) {
       <button type="button" data-act="wgEditSubj" data-id="${j}" class="btn btn-ghost btn-xs text-brand-700">تعديل</button>
     </li>`;
   }).join("")}</ul>
+  ${(() => { const sk = rows.map((r, j) => [r, j]).filter(([r]) => !Object.keys(r.sel).length); return sk.length ? `<p class="text-[12px] text-slate-400 -mt-1 mb-3 px-1">مش هتحجز: ${sk.map(([r, j]) => `<button type="button" data-act="wgEditSubj" data-id="${j}" class="underline decoration-dotted hover:text-brand-700">${esc(r.s)}</button>`).join("، ")}</p>` : ""; })()}
   <div class="space-y-2">
     <button type="button" data-act="wzNext" class="btn btn-primary btn-lg w-full shadow-soft">${ic("check")} حفظ شنطة ${shortName} والمتابعة ${ic("arrow-right", "rotate-180")}</button>
     <button type="button" data-act="wgToBag" class="btn btn-outline w-full">${ic("layers", "!w-4 !h-4")} عرض كل المواد في شاشة واحدة</button>
@@ -2056,7 +2048,7 @@ function wzReviewHTML() {
       ${ps.hasMixed ? `<div class="text-[11.5px] text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg px-2.5 py-2 leading-relaxed">+ <b>${booksWord(ps.unpricedQty)}</b> جاري تسعيرها حالياً — ستُضاف للإجمالي تلقائياً بخصم العاملين عند التوريد.</div>` : ""}`}
       <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b>${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</b><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(t.net)}</span></div>${ps.allUnpriced || priceMasked() ? "" : discHowHTML()}</div>
     <button class="btn btn-ghost w-full mt-2" data-act="wzToFamily">${ic("plus")} إضافة أو استكمال فرد آخر</button>
-    <button class="btn btn-primary btn-lg w-full mt-2" data-act="wzPay" ${t.count ? "" : "disabled"}>${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>`;
+    <button class="btn btn-primary btn-lg w-full mt-2" data-act="wzPay" ${t.count ? "" : "disabled"}>${ic("check")} ${gTxt("تمام — السداد والتأكيد", "تمام — السداد والتأكيد")} ←</button>`;
 }
 function wzPayHTML() {
   return `<h1 class="font-display font-bold text-[22px] text-slate-900">السداد والتأكيد 💳</h1><p class="text-[13.5px] text-slate-500 mt-1 mb-4">${gTxt("اختار طريقة السداد، وبعدها راجع وأكّد الحجز.", "اختاري طريقة السداد، وبعدها راجعي وأكّدي الحجز.")}</p>
