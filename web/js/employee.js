@@ -379,6 +379,7 @@ function cartHTML() {
     <div class="flex justify-between text-emerald-600 font-semibold"><span>${ps.hasMixed ? "توفيرك في المسعّر" : "توفيرك"}</span><span class="num">${moneyTxt(t.cover - t.net)}</span></div>
     ${priceMasked() ? `<div class="text-[12px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">الأسعار مخفية حالياً — هتظهر الفاتورة النهائية بعد التوزيع من الإدارة</div>` : ps.hasMixed ? `<div class="text-[12px] text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg px-2.5 py-2 leading-relaxed">+ <b>${booksWord(ps.unpricedQty)}</b> جاري تسعيرها حالياً — ستُضاف للإجمالي تلقائياً بخصم العاملين عند التوريد.</div>` : ""}`}
     <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><span class="font-bold text-slate-900">${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</span><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(t.net)}</span></div>
+    ${ps.allUnpriced || priceMasked() ? "" : discHowHTML()}
   </div>
 
   ${open ? (ids.length ? `<button data-act="cartStep" data-id="pay" class="btn btn-primary btn-lg w-full mt-4">${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>
@@ -386,6 +387,16 @@ function cartHTML() {
       ${Emp.dirty ? `<button data-act="discardDraft" class="btn btn-ghost btn-sm w-full mt-2 !text-rose-600">${ic("undo-2")} ${hadRes ? "تراجع عن التعديلات" : "إلغاء الطلب قبل التأكيد"}</button>` : ""}`
     : hadRes ? `<button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4">${ic("ban")} إلغاء حجزي</button>` : "")
     : `<div class="mt-4 rounded-2xl bg-amber-50 text-amber-800 text-sm p-3.5 flex gap-2">${ic(phaseStatusInfo(APP.emp.activePhase).icon, "mt-0.5")}${esc(phaseStatusInfo(APP.emp.activePhase).title)}</div>`}`;
+}
+/** «إزاي اتحسب الخصم؟» — نفس منطق المستندات (Doc.discMath) عشان أي حد يراجع الحساب بنفسه */
+function discHowHTML() {
+  const dm = typeof Doc !== "undefined" && Doc.discMath ? Doc.discMath(cartLines().map(l => ({ code: l.code, qty: l.qty, cover: l.cover, price: l.price }))) : null;
+  if (!dm) return "";
+  const M = x => fmt(Math.round(x * 100) / 100), row = (l, v, cls) => `<div class="flex justify-between gap-3 ${cls || ""}"><span>${l}</span><span class="num">${v}</span></div>`;
+  return `<details class="pt-1 text-[12px] text-slate-500"><summary class="cursor-pointer font-semibold text-brand-700 select-none">${ic("calculator", "inline !w-3.5 !h-3.5")} إزاي اتحسب الخصم؟</summary><div class="mt-1.5 bg-white rounded-lg ring-1 ring-slate-200 px-3 py-2 space-y-1 text-slate-600">
+    ${row("السعر قبل الخصم", M(dm.cover))}${row(`− خصم ${dm.pct !== null ? dm.pct + "%" : "العاملين"}`, M(dm.disc), "text-emerald-700")}${row("= بعد الخصم بالقروش", M(dm.exact), "border-t border-slate-100 pt-1")}
+    ${Math.abs(dm.diff) >= 0.005 ? row(dm.diff > 0 ? "+ تقريب سعر كل كتاب لأقرب جنيه" : "± فرق تسعير", (dm.diff > 0 ? "+" : "") + M(dm.diff), "text-amber-700") : ""}${row("= الإجمالي", M(dm.net), "border-t border-slate-200 pt-1 font-bold text-slate-900")}
+    <p class="text-[11px] text-slate-400 leading-relaxed pt-0.5">سعر كل كتاب بعد الخصم بيتقرّب لجنيه صحيح (من غير قروش) عشان الدفع والفكّة، فالإجمالي ممكن يزيد جنيهات قليلة عن ضرب الإجمالي في النسبة.</p></div></details>`;
 }
 /** خطوة السداد: طريقة الدفع والمقدم والأقساط */
 function payBlock() {
@@ -427,12 +438,15 @@ function confirmBlock() {
     <ul class="divide-y divide-slate-100 bg-white">${gs.map(g => `<li class="flex items-center gap-2.5 px-4 py-2.5"><span class="text-[20px]">${g.emoji}</span><span class="flex-1 min-w-0"><b class="block text-[13.5px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="block text-[11px] text-brand-700">${esc(g.sub)}</span>` : ""}</span><span class="text-left"><b class="block num text-[13px] text-brand-800">${groupPriceHTML(g)}</b><span class="text-[11px] text-slate-500">${booksWord(g.count)}</span></span></li>`).join("")}
       <li class="flex items-center gap-2.5 px-4 py-2.5 bg-slate-50"><span class="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-brand-700">${ic("wallet", "!w-4 !h-4")}</span><span class="flex-1 text-[13px] text-slate-700">السداد: <b>${esc(payLabel())}</b>${p.method === "INSTALLMENT" ? ` · ${fmt(p.count)} ${n(p.count) > 2 ? "أقساط" : "قسط"}` : ""}</span><button type="button" class="text-[12px] font-bold text-brand-700" data-act="cartStep" data-id="pay">تغيير</button></li></ul></div>
   <button data-act="submitRes" class="btn btn-primary btn-lg w-full mt-4">${ic("check-check")} ${hadRes ? "احفظ التعديل" : "أكّد الحجز"}</button>
-  <div class="grid grid-cols-3 gap-2 mt-2">
-    <button type="button" class="btn btn-outline btn-sm justify-center flex-col !h-auto py-2 gap-0.5" data-act="cartStep" data-id="list">${ic("pencil")}<span class="text-[11.5px]">عدّل الكتب</span></button>
-    <button type="button" class="btn btn-outline btn-sm justify-center flex-col !h-auto py-2 gap-0.5" data-act="cartLater">${ic("clock")}<span class="text-[11.5px]">احفظ مؤقتاً</span></button>
-    <button type="button" class="btn btn-outline btn-sm justify-center flex-col !h-auto py-2 gap-0.5 !text-rose-600 !ring-rose-200" data-act="cartDelete">${ic("trash-2")}<span class="text-[11.5px]">احذف الطلب</span></button>
+  <div class="grid grid-cols-2 gap-2 mt-2">
+    <button type="button" class="btn btn-outline justify-center" data-act="cartStep" data-id="list">${ic("pencil")} عدّل الكتب</button>
+    <button type="button" class="btn btn-outline justify-center" data-act="cartLater">${ic("clock")} احفظ مؤقتاً</button>
   </div>
-  <button data-act="printRes" class="btn btn-ghost btn-sm w-full mt-2">${ic("download")} احفظ طلب الحجز (صورة أو PDF)</button>
+  <details class="mt-2 text-center"><summary class="cursor-pointer select-none text-[12.5px] font-semibold text-slate-500 py-2 list-none">خيارات تانية ▾</summary>
+    <div class="grid grid-cols-2 gap-2 pt-1">
+      <button type="button" data-act="printRes" class="btn btn-ghost btn-sm justify-center">${ic("download")} طلب الحجز PDF</button>
+      <button type="button" class="btn btn-ghost btn-sm justify-center !text-rose-600" data-act="cartDelete">${ic("trash-2")} احذف الطلب</button>
+    </div></details>
   <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز ميتسجلش ووقت حجزك ميتحسبش غير لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}». الحفظ المؤقت بيحفظ السلة بس.</p>`;
 }
 function planPreview(pc) {
@@ -725,7 +739,9 @@ function kdHTML() {
   ${(KD.list.length > 1 || k.grade) ? `<button class="btn btn-ghost btn-sm text-rose-600 mt-2" data-act="kdDel">${ic(k._saved ? "trash-2" : "x")} ${k._saved ? "حذف" : "إلغاء إضافة"} ${esc(k.name || (k.rel ? "هذا القريب" : k.gender === "g" ? "هذه البنت" : "هذا الابن"))}</button>` : ""}
   <div class="text-center text-[12px] text-slate-400 mt-2">${done} من ${KD.list.length} جاهز للحجز · بياناتك تُحفظ في حسابك وتنتقل معك لأي جهاز</div>`;
 }
-const kdRender = () => { if (KD.m && KD.m.body) { KD.m.body.innerHTML = kdHTML(); const b = KD.m.root.querySelector("[data-act=kdSave]"); if (b) { const n2 = KD.list.filter(x => x.grade).length; b.disabled = !n2; } } };
+const kdRender = () => { if (KD.m && KD.m.body) { KD.m.body.innerHTML = kdHTML(); const b = [...KD.m.root.querySelectorAll("[data-act=kdSave]")].find(x => !KD.m.body.contains(x)); if (b) { const n2 = KD.list.filter(x => x.grade).length; b.disabled = !n2;
+    // رسالة «نحفظ على كده؟» فيها زر الحفظ بالفعل ⇒ نخفي «حفظ الكل» عشان ما يبقاش فيه زرين حفظ في نفس الشاشة
+    const ask = !!KD.m.body.querySelector("#kdAsk"), box = b.parentElement && b.parentElement.children.length === 1 && !b.parentElement.querySelector("[data-act]:not([data-act=kdSave])") ? b.parentElement : b; box.style.display = ask ? "none" : ""; } } };
 function kidsEditor(addRel, opt) { opt = opt || {};
   const all = allKids();
   KD.nonBook = all.filter(k => isNonBookKid(k)).map(k => Object.assign({}, k));
@@ -1640,7 +1656,7 @@ function wzFamily() {
       </div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <span class="flex items-center gap-2 min-w-0">${status}<button type="button" data-act="kdEditOne" data-id="${i}" class="text-[11.5px] font-semibold text-slate-500 hover:text-brand-700 inline-flex items-center gap-1 shrink-0">${ic("pencil", "!w-3.5 !h-3.5")} البيانات</button></span>
-        ${sel.includes(i) && mIdx >= 0 ? `<button type="button" data-act="wzStartOne" data-id="${mIdx}" class="btn btn-primary btn-sm !py-1.5 !px-3 text-[12px]">${lines.length ? "تعديل الكتب" : "ابدأ بـ " + esc(kidName(k, i).split(/\s+/)[0])} ←</button>` : ""}
+        ${sel.includes(i) && mIdx >= 0 && (lines.length || sel.length > 1) ? `<button type="button" data-act="wzStartOne" data-id="${mIdx}" class="btn btn-outline btn-sm !py-1.5 !px-3 text-[12px]">${lines.length ? "تعديل الكتب" : "ابدأ بـ " + esc(kidName(k, i).split(/\s+/)[0])} ←</button>` : ""}
       </div>
     </div>`;
   };
@@ -1830,6 +1846,8 @@ function wzGuidedHTML(m) {
     const opts = r.opts;
     const selIds = Object.keys(r.sel);
     const single = opts.length === 1;
+    // كتاب واحد متاح ⇒ يظهر مختاراً من الأول (الدائرة متعلّمة) بدل دائرة فاضية تلخبط؛ مرة واحدة بس عشان لو شاله ما يرجعش
+    if (single && !r._autoPick && !Object.keys(r.sel).length && !(g.skipped && g.skipped[r.s])) { r._autoPick = true; r.sel[opts[0].Book_ID] = 1; }
     const isFirst = idx === 0;
     const maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3;
     const prevR = idx > 0 ? rows[idx - 1] : null;
@@ -1893,7 +1911,7 @@ function wzGuidedHTML(m) {
       </div>`;
     }).join("")}</div>
     <div class="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:bottom-4 -mx-4 px-4 lg:mx-0 lg:px-0 bg-slate-50/95 backdrop-blur border-t border-slate-200/80 pt-2 pb-1.5 space-y-1.5">
-      ${single && !selIds.length
+      ${single
         ? `<button type="button" data-act="wgPickAndNext" data-id="${esc(r.s)}|${esc(opts[0].Book_ID)}" class="btn btn-primary w-full !h-11">${ic("check")} أضف الكتاب ← ${nextLbl}</button>`
         : `<button type="button" data-act="wgDoneSubj" class="btn btn-primary w-full !h-11" ${selIds.length ? "" : "disabled"}>${ic("check")} ${selIds.length ? `${nextLbl}${selIds.length > 1 ? ` (${selIds.length} كتب)` : ""} ←` : `اختر كتاباً من ${esc(r.s)} أو اضغط «مش محتاج»`}</button>`}
       <div class="grid grid-cols-2 gap-2">
@@ -1984,7 +2002,7 @@ on("wgSkipSubj", () => wgFinishCurrent(true));
 on("wgPickAndNext", v => {
   const c = wgCtx(); if (!c) return;
   const [subj, id] = String(v).split("|"), r = BAG.rows.find(x => x.s === subj); if (!r) return;
-  r.sel[id] = 1; const o = r.opts.find(x => x.Book_ID === id); if (o && o.Publisher) c.g.prefPub = o.Publisher;
+  r.sel[id] = r.sel[id] || 1; const o = r.opts.find(x => x.Book_ID === id); if (o && o.Publisher) c.g.prefPub = o.Publisher;
   wgFinishCurrent(false);
 });
 on("wgNextSubj", () => { const c = wgCtx(); if (!c) return; c.g.si = Math.min(wzGuideActiveRows(c.g).length - 1, c.g.si + 1); c.g.phase = "pick"; wzSave(); Shell.rerender(); scrollTo({ top: 0 }); });
@@ -2026,7 +2044,7 @@ function wzReviewHTML() {
       <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-brand-50/60"><span class="text-[22px]">${g.emoji}</span><div class="flex-1 min-w-0"><b class="block text-[14px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</span>` : ""}</div>
         <div class="text-left shrink-0"><b class="num text-[13.5px] text-brand-800">${groupPriceHTML(g)}</b><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3.5">${g.lines.map(l => `<li class="flex items-center gap-2.5 py-2.5 text-[13px]">
-        <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 truncate">${esc(l.name)}</div><div class="text-[11.5px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)} ج.م</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
+        <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[11.5px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)} ج.م</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
         <div class="stepper scale-90 origin-left shrink-0"><button type="button" data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= maxQ ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button type="button" data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>
       </li>`).join("")}</ul>
       <div class="px-3.5 pb-2.5 pt-1 border-t border-slate-100"><button type="button" class="btn btn-ghost btn-sm text-brand-700" data-act="wzEdit" data-id="${esc(g.lines[0].ben || "")}|${esc(g.lines[0].grade || "")}">${ic("pencil", "!w-3.5 !h-3.5")} تعديل أو إضافة كتب</button></div></section>`).join("")
@@ -2036,7 +2054,7 @@ function wzReviewHTML() {
       <div class="flex justify-between text-slate-500"><span>${ps.hasMixed ? `المسعّر (${booksWord(ps.pricedQty)}) قبل الخصم` : `${booksWord(t.count)} قبل الخصم`}</span><span class="line-through num">${moneyTxt(t.cover)}</span></div>
       <div class="flex justify-between text-emerald-600 font-semibold"><span>${ps.hasMixed ? "توفيرك في المسعّر" : gTxt("وفّرت", "وفّرتي")}</span><span class="num">${moneyTxt(t.cover - t.net)}</span></div>
       ${ps.hasMixed ? `<div class="text-[11.5px] text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg px-2.5 py-2 leading-relaxed">+ <b>${booksWord(ps.unpricedQty)}</b> جاري تسعيرها حالياً — ستُضاف للإجمالي تلقائياً بخصم العاملين عند التوريد.</div>` : ""}`}
-      <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b>${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</b><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(t.net)}</span></div></div>
+      <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b>${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</b><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(t.net)}</span></div>${ps.allUnpriced || priceMasked() ? "" : discHowHTML()}</div>
     <button class="btn btn-ghost w-full mt-2" data-act="wzToFamily">${ic("plus")} إضافة أو استكمال فرد آخر</button>
     <button class="btn btn-primary btn-lg w-full mt-2" data-act="wzPay" ${t.count ? "" : "disabled"}>${ic("check")} ${gTxt("تمام راجعت — نختار طريقة السداد", "تمام راجعتي — نختار طريقة السداد")} ←</button>`;
 }
