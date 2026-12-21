@@ -18,57 +18,48 @@ const _renderLogin = Shell.renderLogin;
 const ENTRY_UI = { retiree: { icon: "briefcase", tone: "amber", t: "المعاشات", s: "المحالون للمعاش والاستقالة" },
                    outsource: { icon: "building-2", tone: "blue", t: "التعهيد", s: "العاملون بشركات التعهيد" },
                    guest: { icon: "user-plus", tone: "teal", t: "الزوار", s: "لغير أعضاء النقابة" } };
+/** تبويبات الفئات في رأس بطاقة الدخول (صف واحد، بلا أزرار متراكبة) */
+const ENTRY_TABS = [["pick", "id-card", "الموظفين"], ["retiree", "briefcase", "المعاشات"], ["outsource", "building-2", "التعهيد"], ["guest", "user-plus", "الزوار"]];
 Shell.renderLogin = function () {
   const t = Shell.loginTab || "pick";
   if (t === "adm") return _renderLogin.call(Shell);
   Shell.loginTab = "emp"; _renderLogin.call(Shell); Shell.loginTab = t;
   const f = $("#fEmp"); if (!f) return;
-  const card = $("#lgCard");
+  const cur = t === "emp" ? "pick" : t;
+  $("#lgHead").innerHTML = `<nav id="lgPick" class="ng-tabs" role="tablist" aria-label="الفئة">${ENTRY_TABS.map(([k, icon, label]) =>
+    `<button type="button" role="tab" data-act="entryPick" data-id="${k}" aria-selected="${k === cur}" class="${k === cur ? "on" : ""}">${ic(icon)}<span>${label}</span></button>`).join("")}</nav>`;
 
-  // الشاشة الأولى: دخول الموظفين مباشرة + الفئات الأخرى ظاهرة أسفل البطاقة
-  if (t === "pick" || t === "emp") {
-    card.insertAdjacentHTML("afterend", `
-      <section id="lgPick" class="ng-cats" aria-label="فئات أخرى">
-        <div class="ng-cats-t">فئات أخرى · دخول أو تسجيل جديد</div>
-        <div class="ng-cats-g">${["retiree", "outsource", "guest"].map(k => { const u = ENTRY_UI[k];
-          return `<button type="button" class="ng-cat ${u.tone}" data-act="entryPick" data-id="${k}"><i>${ic(u.icon)}</i><span>${u.t}</span><small>${u.s}</small></button>`; }).join("")}</div>
-      </section>`);
-  } else {
+  if (t !== "pick" && t !== "emp") {
     const c = ENTRY[t] || ENTRY.emp, u = ENTRY_UI[t] || {};
     const mode = c.reg && Shell.regMode === "register" ? "register" : "login";
-    $("#lgTabT").textContent = u.t || c.title; $("#lgTabI").innerHTML = ic(u.icon || "id-card");
-    $$("#lgHelpRow").forEach(x => x.classList.add("hidden"));
+    $("#lgHelpRow").classList.add("hidden");
+    const sub = $("#lgSub"); sub.textContent = mode === "register" ? "تسجيل جديد · " + (u.s || c.sub) : (u.s || c.sub); sub.classList.remove("hidden");
     const lbl = f.querySelector('label[for="lgEmp"]'); if (lbl) lbl.textContent = c.id;
-    const headerHtml = `
-      <div class="ng-catbar"><i>${ic(u.icon || "users")}</i><div><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></div>
-        <button type="button" data-act="entryPick" data-id="pick">${ic("arrow-right")} الموظفين</button></div>
-      ${c.reg ? `<div class="modes">
-        <button type="button" data-act="entryMode" data-id="login" class="${mode === "login" ? "on" : ""}" aria-pressed="${mode === "login"}">دخول</button>
-        <button type="button" data-act="entryReg" data-id="${t}" class="${mode === "register" ? "on" : ""}" aria-pressed="${mode === "register"}">تسجيل جديد</button></div>` : ""}`;
+    const swap = c.reg ? (mode === "register"
+      ? `<button type="button" class="ng-swap" data-act="entryMode" data-id="login">عندك رقم عضوية؟ <strong>ادخل من هنا</strong></button>`
+      : `<button type="button" class="ng-swap" data-act="entryReg" data-id="${t}">أول مرة؟ <strong>سجّل حساب جديد</strong></button>`) : "";
 
     if (mode === "register") {
       f.classList.add("hidden");
       const orgField = t === "outsource"
         ? `<div class="f"><label class="fl" for="regOrg">الشركة</label><select id="regOrg" class="input" required><option value="">— اختر الشركة —</option>${OUTSOURCE_COMPANIES.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></div>`
         : `<div class="f"><label class="fl" for="regOrg">${esc(c.org)}</label><div class="lg-fi"><i class="lg-fi-ic">${ic("building-2")}</i><input id="regOrg" class="input" placeholder="${esc(c.orgPh || "")}" ${c.orgReq ? "required" : ""}></div></div>`;
-      f.insertAdjacentHTML("beforebegin", headerHtml + `
-        <div class="reg-note">التسجيل <b>مرة واحدة بس</b> — هيظهر لك <b>رقم عضوية</b> تدخل بيه بعد كده مع آخر 4 أرقام من القومي والموبايل.</div>
+      f.insertAdjacentHTML("afterend", `
         <form id="fReg" autocomplete="on" novalidate>
+          <p class="reg-note">${ic("info")} مرة واحدة فقط، وبعدها تدخل برقم العضوية مع آخر ٤ أرقام من القومي والموبايل.</p>
           <div class="f"><label class="fl" for="regName">الاسم ثلاثي على الأقل</label><div class="lg-fi"><i class="lg-fi-ic">${ic("user")}</i><input id="regName" class="input" placeholder="مثال: أحمد محمد علي" autocomplete="name" required></div></div>
           <div class="grid2">
-            <div class="f"><label class="fl" for="regNat">الرقم القومي <span id="regNatCnt" class="num" style="font-weight:500;color:var(--s)">0 / 14</span></label><input id="regNat" class="input" type="tel" inputmode="numeric" maxlength="14" dir="ltr" placeholder="29901011234567" required></div>
+            <div class="f"><label class="fl" for="regNat">الرقم القومي <span id="regNatCnt" class="num">0 / 14</span></label><input id="regNat" class="input" type="tel" inputmode="numeric" maxlength="14" dir="ltr" placeholder="14 رقم" required></div>
             <div class="f"><label class="fl" for="regMob">رقم الموبايل</label><input id="regMob" class="input" type="tel" inputmode="tel" maxlength="11" dir="ltr" placeholder="01xxxxxxxxx" required></div>
           </div>
           ${orgField}
-          <p class="hint">يُحفظ آخر 4 أرقام من القومي فقط للتحقق عند الدخول</p>
-          <div id="regChecks"></div>
           <button id="regGo" class="primary" type="submit">إنشاء الحساب والدخول ${ic("arrow-right", "rotate-180")}</button>
-        </form>`);
+        </form>${swap}`);
       const regForm = $("#fReg");
       if (regForm) { regForm.onsubmit = e => { e.preventDefault(); submitInlineRegister(t); }; regForm.addEventListener("input", () => regCheck(t)); regForm.addEventListener("change", () => regCheck(t)); regCheck(t); }
       return;
     }
-    f.insertAdjacentHTML("beforebegin", headerHtml);
+    if (swap) f.insertAdjacentHTML("afterend", swap);
   }
 
   { const e1 = $("#lgEmp"), e2 = $("#lgNat"), e3 = $("#lgMob");
@@ -97,7 +88,7 @@ function regCheck(k) {
   const rows = [["الاسم ثلاثي", val("regName").trim().split(/\s+/).filter(Boolean).length >= 3], ["الرقم القومي", nat.length === 14 && /^[23]/.test(nat)], ["الموبايل", /^01[0125]\d{8}$/.test(mob)]]
     .concat(c.orgReq ? [[k === "outsource" ? "الشركة" : "جهة العمل", !!val("regOrg").trim()]] : []);
   const box = $("#regChecks"); if (box) box.innerHTML = rows.map(r => `<span class="flex items-center gap-1 rounded-lg px-2 py-1 ${r[1] ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-500"}">${ic(r[1] ? "circle-check" : "circle-alert", "!w-3.5 !h-3.5")} ${r[0]}</span>`).join("");
-  const go = $("#regGo"); if (go) go.disabled = !rows.every(r => r[1]);
+  const go = $("#regGo"); if (go) go.classList.toggle("ready", rows.every(r => r[1]));
 }
 async function submitInlineRegister(k) {
   const normDigits = v => String(v || "").replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");

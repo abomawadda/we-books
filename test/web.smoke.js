@@ -46,7 +46,7 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   check(d.getElementById('fEmp'), 'login screen rendered');
 
   // بوابة الدخول: اختيار الفئة ثم تسجيل زائر
-  check(d.getElementById('lgPick') && d.querySelectorAll('#lgPick [data-act="entryPick"]').length === 3 && !d.getElementById('fEmp').classList.contains('hidden'), 'entry: employee form + 3 other categories');
+  check(d.getElementById('lgPick') && d.querySelectorAll('#lgPick [data-act="entryPick"]').length === 4 && !d.getElementById('fEmp').classList.contains('hidden'), 'entry: employee form + 4 category tabs');
   await click('[data-act="entryPick"][data-id="guest"]'); check(d.querySelector('[data-act="entryReg"]'), 'guest form');
   await click('[data-act="entryReg"]'); check(d.getElementById('fReg'), 'inline register form');
   d.getElementById('regName').value = 'سامي علي حسن'; d.getElementById('regNat').value = '29001011234567'; d.getElementById('regMob').value = '01099887766';

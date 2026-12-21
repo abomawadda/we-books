@@ -63,41 +63,43 @@ const Shell = {
     const stars = [[12,22],[28,8],[84,16],[92,40],[6,48],[70,6],[50,30]].map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join("");
     $("#app").innerHTML = `
     <div class="ng${dk ? " dk" : ""}">
-      <div class="ng-bg" aria-hidden="true"><svg viewBox="0 0 400 300" preserveAspectRatio="none" fill="none"><path d="M-10 190C70 120 130 210 210 150S340 60 410 110" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/><path d="M-10 215C80 150 150 240 230 175S350 90 410 140" stroke="rgba(255,255,255,.14)" stroke-width="1"/><path d="M-10 120C60 70 140 140 220 90S350 30 410 70L410 0L-10 0Z" fill="rgba(255,255,255,.05)"/></svg>${stars}</div>
-      <div class="ng-bar">
-        <button type="button" class="ng-theme" data-act="ngTheme" aria-label="تبديل الوضع الليلي والنهاري" title="الوضع الليلي / النهاري"><i class="t-moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></i><i class="t-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></i></button>
-        <button type="button" class="admin" data-act="loginTab" data-id="${adm ? "pick" : "adm"}" aria-label="${adm ? "دخول الموظفين" : "دخول الإدارة"}" title="${adm ? "دخول الموظفين" : "دخول الإدارة"}">${ic(adm ? "users" : "shield-check")}</button>
-      </div>
-      <div class="ng-bar end"><button type="button" class="admin sup" data-act="contact">${ic("headset")} الدعم</button></div>
-      <div class="ng-brand">
-        <div class="ng-logos"><div class="ng-logo we"><img src="img/logo-we.png" alt="شعار WE"></div><div class="ng-logo"><img src="img/logo-union.png" alt="شعار النقابة"></div></div>
-        <h1>حجز الكتب</h1>
-        <div class="ng-slogan">خصومات حقيقية… وتقسيط مريح</div>
-        <div class="ng-slogan2">${esc(b.platform || "منصة حجز الكتب المخفضة")}</div>
-        <p class="ng-org">${esc(b.org || "النقابة العامة بالمصرية للاتصالات بالدقهلية")}</p>
-      </div>
+      <div class="ng-bg" aria-hidden="true">${stars}</div>
+      <header class="ng-head">
+        <div class="ng-top">
+          <button type="button" class="ng-chip" data-act="contact">${ic("headset")}<span>الدعم</span></button>
+          <div class="ng-tools">
+            <button type="button" class="ng-ico" data-act="ngTheme" aria-label="تبديل الوضع الليلي والنهاري" title="الوضع الليلي / النهاري"><i class="t-moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></i><i class="t-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></i></button>
+            <button type="button" class="ng-ico" data-act="loginTab" data-id="${adm ? "pick" : "adm"}" aria-label="${adm ? "دخول الأعضاء" : "دخول الإدارة"}" title="${adm ? "دخول الأعضاء" : "دخول الإدارة"}">${ic(adm ? "users" : "shield-check")}</button>
+          </div>
+        </div>
+        <div class="ng-brand">
+          <div class="ng-logos"><div class="ng-logo we"><img src="img/logo-we.png" alt="شعار WE"></div><div class="ng-logo"><img src="img/logo-union.png" alt="شعار النقابة"></div></div>
+          <h1>حجز الكتب</h1>
+          <div class="ng-slogan">خصومات حقيقية… وتقسيط مريح</div>
+          <p class="ng-org">${esc(b.org || "النقابة العامة بالمصرية للاتصالات بالدقهلية")}</p>
+        </div>
+      </header>
       <div class="ng-pane">
         <main class="ng-main">
           <article id="lgCard">
-            <div class="row intro"><span class="mark" id="lgTabI">${ic(adm ? "user-cog" : "id-card")}</span><div><h2 id="lgTabT">${adm ? "دخول الإدارة" : "بوابة الموظفين"}</h2></div></div>
-            <div id="lgCenter">
-              <form id="fEmp" class="${tab === "emp" ? "" : "hidden"}" autocomplete="on" novalidate>
-                <div class="f"><label class="fl" for="lgEmp">الرقم الوظيفي</label>${fi("badge-check", `<input id="lgEmp" class="input" inputmode="numeric" autocomplete="username" dir="ltr" required>`)}</div>
-                <div class="f"><label class="fl" for="lgNat">آخر ٤ أرقام من الرقم القومي</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("lock")}</i><input id="lgNat" class="input pw" type="password" maxlength="4" inputmode="numeric" dir="ltr" placeholder="••••" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="toggleNatEye" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
-                <div class="f"><label class="fl" for="lgMob">رقم الموبايل المسجّل</label>${fi("smartphone", `<input id="lgMob" class="input" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="tel" required>`)}</div>
-                <label class="lf-rem"><input type="checkbox" id="lgRemember"> تذكّرني على هذا الجهاز</label>
-                <button class="primary" type="submit">تسجيل الدخول ${ic("arrow-right", "rotate-180")}</button>
-              </form>
-              <form id="fAdm" class="${adm ? "" : "hidden"}" autocomplete="on" novalidate>
-                <div class="f"><label class="fl" for="lgUser">اسم المستخدم</label>${fi("user-cog", `<input id="lgUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="username" required>`)}</div>
-                <div class="f"><label class="fl" for="lgPass">كلمة المرور</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("key-round")}</i><input id="lgPass" class="input pw" type="password" autocomplete="current-password" dir="ltr" required><button type="button" class="pw-eye" data-act="togglePass" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
-                <button class="primary" type="submit">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
-              </form>
-              <div id="lgHelpRow" class="lg-row ${tab === "emp" ? "" : "hidden"}">${tab === "emp" ? `<button type="button" class="help" data-act="helpForm">${ic("key-round")} تعذّر الدخول؟ <strong>نسيت بياناتي</strong></button><button type="button" class="help" data-act="faq">${ic("info")} <strong>أسئلة شائعة</strong></button>` : ""}</div>
-            </div>
+            <div id="lgHead">${adm ? `<div class="ng-ttl"><span class="mark">${ic("user-cog")}</span><b>دخول الإدارة</b><button type="button" class="ng-link" data-act="loginTab" data-id="pick">${ic("arrow-right")} الأعضاء</button></div>` : ""}</div>
+            <p id="lgSub" class="ng-sub hidden"></p>
+            <form id="fEmp" class="${tab === "emp" ? "" : "hidden"}" autocomplete="on" novalidate>
+              <div class="f"><label class="fl" for="lgEmp">الرقم الوظيفي</label>${fi("badge-check", `<input id="lgEmp" class="input" inputmode="numeric" autocomplete="username" dir="ltr" required>`)}</div>
+              <div class="f"><label class="fl" for="lgNat">آخر ٤ أرقام من الرقم القومي</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("lock")}</i><input id="lgNat" class="input pw" type="password" maxlength="4" inputmode="numeric" dir="ltr" placeholder="••••" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="toggleNatEye" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
+              <div class="f"><label class="fl" for="lgMob">رقم الموبايل المسجّل</label>${fi("smartphone", `<input id="lgMob" class="input" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="tel" required>`)}</div>
+              <label class="lf-rem"><input type="checkbox" id="lgRemember"> تذكّرني على هذا الجهاز</label>
+              <button class="primary" type="submit">تسجيل الدخول ${ic("arrow-right", "rotate-180")}</button>
+            </form>
+            <form id="fAdm" class="${adm ? "" : "hidden"}" autocomplete="on" novalidate>
+              <div class="f"><label class="fl" for="lgUser">اسم المستخدم</label>${fi("user-cog", `<input id="lgUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="username" required>`)}</div>
+              <div class="f"><label class="fl" for="lgPass">كلمة المرور</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("key-round")}</i><input id="lgPass" class="input pw" type="password" autocomplete="current-password" dir="ltr" required><button type="button" class="pw-eye" data-act="togglePass" aria-label="إظهار كلمة المرور">${ic("eye")}</button></div></div>
+              <button class="primary" type="submit">دخول لوحة الإدارة ${ic("arrow-right", "rotate-180")}</button>
+            </form>
+            <div id="lgHelpRow" class="lg-row ${tab === "emp" ? "" : "hidden"}">${tab === "emp" ? `<button type="button" class="help" data-act="helpForm">${ic("key-round")} <span>تعذّر الدخول؟</span> <strong>نسيت بياناتي</strong></button><span class="dot" aria-hidden="true"></span><button type="button" class="help" data-act="faq">${ic("info")} <strong>أسئلة شائعة</strong></button>` : ""}</div>
           </article>
         </main>
-        <footer class="gate-byline"><span class="ng-rights">جميع الحقوق محفوظة</span><span class="ng-by"><strong>أ. محمود العراقي</strong></span><span class="ng-ver" id="lgShield">اتصال آمن · الإصدار <bdi dir="ltr">${esc(ver)}</bdi></span></footer>
+        <footer class="gate-byline"><span>جميع الحقوق محفوظة © <strong>أ. محمود العراقي</strong></span><span class="ng-ver" id="lgShield">${ic("shield-check")} اتصال آمن · الإصدار <bdi dir="ltr">${esc(ver)}</bdi></span></footer>
       </div>
     </div>`;
     $("#fEmp").onsubmit = e => { e.preventDefault(); Shell.loginEmployee(); };
