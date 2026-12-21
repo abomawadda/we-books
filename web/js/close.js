@@ -376,7 +376,7 @@ function launchText() {
   const end = ph.End_DateTime ? String(ph.End_DateTime).slice(0, 10) : "";
   return `📚 *منصة حجز الكتب المخفضة* — النقابة العامة بالدقهلية
 
-كتب ولادك الخارجية *بخصم ${fmt((d.settingsMap || {}).UNIFIED_EMP_DISCOUNT_PCT || 18)}%* وبالتقسيط المريح 💜
+كتب ولادك الخارجية *بخصم ${fmt((d.settingsMap || {}).UNIFIED_EMP_DISCOUNT_PCT || 16)}%* وبالتقسيط المريح 💜
 الحجز مفتوح دلوقتي${ph.Phase_Name ? ` لـ «${ph.Phase_Name}»` : ""}${end ? ` لحد ${end}` : ""}
 
 👈 ادخل من موبايلك:
