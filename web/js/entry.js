@@ -47,10 +47,10 @@ Shell.renderLogin = function () {
       f.insertAdjacentHTML("afterend", `
         <form id="fReg" autocomplete="on" novalidate>
           <p class="reg-note">${ic("info")} مرة واحدة فقط، وبعدها تدخل برقم العضوية مع آخر ٤ أرقام من القومي والموبايل.</p>
-          <div class="f"><label class="fl" for="regName">الاسم ثلاثي على الأقل</label><div class="lg-fi"><i class="lg-fi-ic">${ic("user")}</i><input id="regName" class="input" placeholder="مثال: أحمد محمد علي" autocomplete="name" required></div></div>
+          <div class="f"><label class="fl" for="regName">الاسم ثلاثي على الأقل</label><div class="lg-fi"><i class="lg-fi-ic">${ic("user")}</i><input id="regName" class="input" enterkeyhint="next" placeholder="مثال: أحمد محمد علي" autocomplete="name" required></div></div>
           <div class="grid2">
-            <div class="f"><label class="fl" for="regNat">الرقم القومي <span id="regNatCnt" class="num">0 / 14</span></label><input id="regNat" class="input" type="tel" inputmode="numeric" maxlength="14" dir="ltr" placeholder="14 رقم" required></div>
-            <div class="f"><label class="fl" for="regMob">رقم الموبايل</label><input id="regMob" class="input" type="tel" inputmode="tel" maxlength="11" dir="ltr" placeholder="01xxxxxxxxx" required></div>
+            <div class="f"><label class="fl" for="regNat">الرقم القومي <span id="regNatCnt" class="num">0 / 14</span></label><input id="regNat" class="input" type="tel" enterkeyhint="next" inputmode="numeric" maxlength="14" dir="ltr" placeholder="14 رقم" required></div>
+            <div class="f"><label class="fl" for="regMob">رقم الموبايل</label><input id="regMob" class="input" type="tel" enterkeyhint="next" inputmode="tel" maxlength="11" dir="ltr" placeholder="01xxxxxxxxx" required></div>
           </div>
           ${orgField}
           <button id="regGo" class="primary" type="submit">إنشاء الحساب والدخول ${ic("arrow-right", "rotate-180")}</button>
@@ -142,23 +142,55 @@ on("entryPick", k => { Shell.loginTab = k; Shell.regMode = "login"; Shell.render
 on("entryMode", m => { Shell.regMode = m; Shell.renderLogin(); });
 on("entryReg", () => { Shell.regMode = "register"; Shell.renderLogin(); });
 
+/** ترتيب الخانات للانتقال التلقائي (الدخول ثم التسجيل) */
+const LG_ORDER = { lgEmp: "lgNat", lgNat: "lgMob", regName: "regNat", regNat: "regMob", regMob: "regOrg" };
+/** الانتقال للخانة التالية بسلاسة: تركيز + تحديد + تمرير لو مخفية، وإلا زر الإرسال */
+function lgNext(fromId) {
+  let id = LG_ORDER[fromId], el = id && document.getElementById(id);
+  while (el && el.offsetParent === null) { id = LG_ORDER[id]; el = id && document.getElementById(id); }
+  if (el && el.id === "regOrg" && el.value) el = null;
+  if (!el) {
+    const from = document.getElementById(fromId), form = from && from.form;
+    el = form && form.querySelector("button[type=submit],button.primary");
+  }
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  try { if (el.select && el.value) el.select(); } catch (_) {}
+  try { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+  const f = el.closest && el.closest(".f"); if (f) { f.classList.remove("nx"); void f.offsetWidth; f.classList.add("nx"); }
+}
 if (typeof document !== "undefined") {
+  const digits = v => v.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
   document.addEventListener("input", e => {
-    const t = e.target; if (!t) return;
+    const t = e.target; if (!t || !t.id) return;
+    if (t.closest && t.closest(".f.bad") && typeof lgClear === "function") lgClear(t.id);
+    const typed = !e.inputType || /^insert/.test(e.inputType);
     if (t.id === "lgNat") {
-      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 4);
-      if (t.value.length === 4) { const mob = document.getElementById("lgMob"); if (mob) mob.focus(); }
+      t.value = digits(t.value).slice(0, 4);
+      if (typed && t.value.length === 4) lgNext("lgNat");
     } else if (t.id === "lgMob" || t.id === "regMob") {
-      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 11);
+      t.value = digits(t.value).slice(0, 11);
+      if (typed && /^01[0125]\d{8}$/.test(t.value)) lgNext(t.id);
     } else if (t.id === "lgEmp") {
-      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+      t.value = digits(t.value).slice(0, 7);
+      const cat = Shell.loginTab === "outsource" || Shell.loginTab === "guest";
+      // الأرقام الوظيفية 6 أرقام تبدأ بـ1، وأرقام العضوية الذاتية 7 أرقام؛ غير ذلك بزر «التالي»
+      if (typed && ((t.value.length === 6 && t.value[0] === "1" && !cat) || t.value.length === 7)) lgNext("lgEmp");
     } else if (t.id === "regNat") {
-      t.value = t.value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 14);
+      t.value = digits(t.value).slice(0, 14);
       const cnt = document.getElementById("regNatCnt");
       if (cnt) {
         cnt.textContent = t.value.length + " / 14";
         cnt.className = "text-[11px] num " + (t.value.length === 14 ? "text-emerald-600 font-bold" : "text-slate-500");
       }
+      if (typed && t.value.length === 14) lgNext("regNat");
     }
+  });
+  document.addEventListener("change", e => { const t = e.target; if (t && t.id && t.closest && t.closest(".f.bad") && typeof lgClear === "function") lgClear(t.id); });
+  // Enter / «التالي» في الكيبورد: ينقل للخانة التالية بدل الإرسال قبل اكتمال البيانات
+  document.addEventListener("keydown", e => {
+    const t = e.target; if (!t || e.key !== "Enter" || e.isComposing) return;
+    if (t.id === "lgEmp" || t.id === "lgNat" || t.id === "regName" || t.id === "regNat") { e.preventDefault(); lgNext(t.id); }
+    else if (t.id === "regMob" && document.getElementById("regOrg") && !document.getElementById("regOrg").value) { e.preventDefault(); lgNext("regMob"); }
   });
 }

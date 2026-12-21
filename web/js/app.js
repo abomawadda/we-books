@@ -85,9 +85,9 @@ const Shell = {
             <div id="lgHead">${adm ? `<div class="ng-ttl"><span class="mark">${ic("user-cog")}</span><b>دخول الإدارة</b><button type="button" class="ng-link" data-act="loginTab" data-id="pick">${ic("arrow-right")} الأعضاء</button></div>` : ""}</div>
             <p id="lgSub" class="ng-sub hidden"></p>
             <form id="fEmp" class="${tab === "emp" ? "" : "hidden"}" autocomplete="on" novalidate>
-              <div class="f"><label class="fl" for="lgEmp">الرقم الوظيفي</label>${fi("badge-check", `<input id="lgEmp" class="input" inputmode="numeric" autocomplete="username" dir="ltr" required>`)}</div>
-              <div class="f"><label class="fl" for="lgNat">آخر ٤ أرقام من الرقم القومي</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("lock")}</i><input id="lgNat" class="input pw" type="password" maxlength="4" inputmode="numeric" dir="ltr" placeholder="••••" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="toggleNatEye" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
-              <div class="f"><label class="fl" for="lgMob">رقم الموبايل المسجّل</label>${fi("smartphone", `<input id="lgMob" class="input" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="tel" required>`)}</div>
+              <div class="f"><label class="fl" for="lgEmp">الرقم الوظيفي</label>${fi("badge-check", `<input id="lgEmp" class="input" inputmode="numeric" enterkeyhint="next" maxlength="7" autocomplete="username" dir="ltr" required>`)}</div>
+              <div class="f"><label class="fl" for="lgNat">آخر ٤ أرقام من الرقم القومي</label><div class="pw-wrap lg-fi"><i class="lg-fi-ic">${ic("lock")}</i><input id="lgNat" class="input pw" type="password" maxlength="4" inputmode="numeric" enterkeyhint="next" dir="ltr" placeholder="••••" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="toggleNatEye" aria-label="إظهار أو إخفاء الرقم">${ic("eye")}</button></div></div>
+              <div class="f"><label class="fl" for="lgMob">رقم الموبايل المسجّل</label>${fi("smartphone", `<input id="lgMob" class="input" type="tel" inputmode="tel" enterkeyhint="go" maxlength="11" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="tel" required>`)}</div>
               <label class="lf-rem"><input type="checkbox" id="lgRemember"> تذكّرني على هذا الجهاز</label>
               <button class="primary" type="submit">تسجيل الدخول ${ic("arrow-right", "rotate-180")}</button>
             </form>

@@ -56,9 +56,11 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   await w.eval('logout')(false); await settle(); await settle();
   w.eval('Shell').loginTab = 'emp'; w.eval('Shell').renderLogin(); await settle();
   // دخول ببيانات خاطئة ← نافذة «مش قادر تدخل؟»
-  d.getElementById('lgEmp').value = '1001'; d.getElementById('lgNat').value = '0000'; d.getElementById('lgMob').value = '01000000000';
+  d.getElementById('lgEmp').value = '1001'; d.getElementById('lgNat').value = '7319'; d.getElementById('lgMob').value = '01000000000';
   d.getElementById('fEmp').dispatchEvent(new w.Event('submit', { cancelable: true })); await settle(); await settle();
-  check(/مش قادر تدخل/.test(d.body.textContent) && d.querySelector('[data-go="helpForm"]'), 'login trouble dialog');
+  { const wa = d.querySelector('#lgTrouble .lg-wa');
+    check(wa && /wa\.me\/201550100025\?text=/.test(wa.href) && d.querySelector('#lgNat').closest('.f').classList.contains('bad') && d.querySelector('#lgMob').closest('.f').classList.contains('bad') && !d.querySelector('#lgEmp').closest('.f').classList.contains('bad'), 'login trouble: exact fields + WhatsApp');
+    check(!/7319/.test(decodeURIComponent(wa.href)), 'WhatsApp text has no national-id digits'); }
   d.querySelector('[data-close]') && d.querySelectorAll('[data-close]').forEach(b => b.click()); await settle();
   check(d.querySelector('[data-act="faq"]'), 'faq link on login');
 
