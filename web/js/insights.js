@@ -138,10 +138,10 @@ function pplBody() {
     if (PPL.skipped.error) return UI.empty("circle-alert", PPL.skipped.error);
     const s = PPL.skipped.rows, q = PPL.q.trim(), rows = q ? s.filter(r => (r.name + " " + r.job_id + " " + r.workplace).includes(q)) : s;
     const cnt = {}; s.forEach(r => { cnt[r.missing] = (cnt[r.missing] || 0) + 1; });
-    return `<div class="rounded-2xl bg-sky-50 ring-1 ring-sky-100 text-sky-900 p-3 text-[13px] mb-3 flex gap-2">${ic("info", "mt-0.5")}<span>هؤلاء أعضاء في منصة النقابة لا يستطيعون الدخول للمبادرة لأن بياناتهم ناقصة هناك. أكمل الناقص وستضيفهم المزامنة الليلية تلقائياً (أو اضغط «مزامنة الآن»).
+    return `<div class="rounded-2xl bg-sky-50 ring-1 ring-sky-100 text-sky-900 p-3 text-[13px] mb-3 flex gap-2">${ic("info", "mt-0.5")}<span>هؤلاء أعضاء في منصة النقابة لا يستطيعون الدخول للمبادرة لأن بياناتهم ناقصة هناك. اضغط اسم العضو وكمّل الناقص من ملفه (التعديل يوصل منصة النقابة تلقائياً)، أو أكمله في منصة النقابة وستحدّثه المزامنة الليلية (أو اضغط «مزامنة الآن»).
       ${PPL.skipped.at ? `<span class="block text-[11.5px] text-sky-700 num mt-1">آخر مزامنة: ${esc(dt(PPL.skipped.at))}</span>` : ""}</span></div>
       <div class="flex flex-wrap gap-2 mb-3">${Object.keys(cnt).map(k => `<span class="rounded-full bg-amber-50 text-amber-800 ring-1 ring-amber-200 px-3 py-1 text-[12.5px] font-semibold">ينقصه ${esc(k)}: <b class="num">${fmt(cnt[k])}</b></span>`).join("")}</div>`
-      + UI.table([{ t: "العضو", v: r => `<b>${esc(r.name || "—")}</b><div class="text-[11px] text-slate-400 num">${esc(r.job_id || "")}</div>` }, { t: "جهة العمل", v: r => esc(r.workplace || "") }, { t: "الناقص", v: r => `<span class="text-amber-700 font-semibold">${esc(r.missing)}</span>` }], rows, { empty: "لا أحد — كل الأعضاء بياناتهم مكتملة 🎉", emptyIcon: "users" });
+      + UI.table([{ t: "العضو", v: r => `<b>${r.mobile !== undefined && r.job_id ? empLink(r.job_id, r.name || "—") : esc(r.name || "—")}</b><div class="text-[11px] text-slate-400 num">${esc(r.job_id || "")}</div>` }, { t: "جهة العمل", v: r => esc(r.workplace || "") }, { t: "الناقص", v: r => `<span class="text-amber-700 font-semibold">${esc(r.missing)}</span>` }, { t: "", actions: true, v: r => r.mobile && /^01[0125]\d{8}$/.test(String(r.mobile)) ? `<a class="btn btn-outline btn-xs !text-emerald-700" target="_blank" rel="noopener" href="${esc(Brand.waLink(r.mobile, `أهلاً أ/ ${String(r.name || "").split(/\s+/)[0]} 👋\nعشان تقدر تدخل منصة حجز الكتب المخفضة محتاجين آخر 4 أرقام من رقمك القومي — ابعتهالنا هنا ونسجّلها لك.`))}">${ic("message-circle")} اطلب البيانات</a>` : "" }], rows, { empty: "لا أحد — كل الأعضاء بياناتهم مكتملة 🎉", emptyIcon: "users" });
   }
   if (PPL.tab === "kids") {
     const all = nonBookers().filter(e => empKids(e).length > 0), q = PPL.q.trim();
@@ -162,7 +162,13 @@ function pplBody() {
 }
 async function loadSkipped() {
   const r = await call("GET_SYNC_SKIPPED", {});
-  PPL.skipped = r.success ? { rows: r.rows || [], at: r.at } : { error: r.message || "تعذر التحميل" };
+  // المزامنة من منصة النقابة لا تملأ sync_skipped: نحسب الناقص من بيانات الأعضاء نفسها ونضمه لأي صفوف من الخادم
+  const okMob = v => /^01[0125]\d{8}$/.test(String(v || "").replace(/\D/g, "")), okNat = v => /^\d{4}$/.test(String(v || "").replace(/\D/g, ""));
+  const seen = new Set(((r.success && r.rows) || []).map(x => String(x.job_id)));
+  const calc = (A().employees || []).filter(e => !/موقوف|Suspended|Inactive/i.test(e.Employment_Status || "") && !seen.has(String(e.Emp_ID)) && !(okMob(e.Mobile) && okNat(e.National_ID_Last4)))
+    .map(e => ({ job_id: e.Emp_ID, name: e.Full_Name, workplace: e.Department || "", mobile: e.Mobile || "", missing: !okMob(e.Mobile) && !okNat(e.National_ID_Last4) ? "الموبايل وآخر 4 من القومي" : !okMob(e.Mobile) ? "الموبايل" : "آخر 4 من القومي" }))
+    .sort((a, b) => a.missing.localeCompare(b.missing) || String(a.workplace).localeCompare(String(b.workplace)) || String(a.name).localeCompare(String(b.name)));
+  PPL.skipped = r.success || calc.length ? { rows: ((r.success && r.rows) || []).concat(calc), at: r.success ? r.at : null } : { error: r.message || "تعذر التحميل" };
   rerenderList("pplBody", pplBody);
 }
 Router.add("/a/people", view => {
