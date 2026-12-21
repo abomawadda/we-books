@@ -23,6 +23,27 @@ const moneyTxt = v => priceMasked() ? PRICE_HIDDEN_TXT : fmt(v) + " ج.م";
 /** سعر كتاب للعرض: مخفي ← شارة، غير مسعّر ← «يتسعّر» */
 const priceTag = (b, html) => priceMasked() || (b && b.Price_Hidden) ? PRICE_HIDDEN_HTML : html;
 const day = v => String(v || "").slice(0, 10);
+/** أعمدة المبالغ في جداول الإدارة (تُضاف لها «ج.م» تلقائياً لو القيمة رقم مجرد) */
+const MONEY_COL = /^(القيمة|القيمة التقديرية|قيمة الحجز|قيمة الغلاف|قبل الخصم|المسدد|المحصل|المحصّل|التكلفة|متوسط التكلفة|بالتكلفة|المتبقي|مدين|دائن|مدين \(منصرف\)|دائن \(وارد\)|سعر الموظف|الصافي|المقدم|المطلوب قبل الاستلام|المتأخر|المبلغ|الرصيد|رصيد دائن|الحد الائتماني|التوفير|توفير الخصم الإضافي|إيراد الموظفين|إجمالي الهامش|بعد خصم الأصناف)$/;
+/** تاريخ موحّد للعرض في الإدارة: 2026-11-05 10:00 ← 5/11/2026 · 10:00 (النصوص فقط، لا القيم ولا الحسابات) */
+const ISO_DT_RE = /(?<![\d/])(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?)?(?![\d-])/g;
+const prettyDate = s => String(s).replace(ISO_DT_RE, (m, y, mo, d, t) => `${+d}/${+mo}/${y}` + (t ? ` · ${t}` : ""));
+const PrettyDates = {
+  run(root) {
+    if (!root || !root.querySelectorAll || !(typeof APP !== "undefined" && APP.user && APP.user.userType === "ADMIN")) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => /\d{4}-\d\d-\d\d/.test(n.nodeValue) && n.parentElement && !n.parentElement.closest("input,textarea,select,script,style,[contenteditable],.no-pretty,.doc-page,iframe") ? 1 : 2 });
+    const ns = []; while (w.nextNode()) ns.push(w.currentNode);
+    ns.forEach(n => { const v = prettyDate(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
+  },
+  init() {
+    if (PrettyDates._o || typeof MutationObserver === "undefined") return;
+    let q = new Set(), t = 0;
+    PrettyDates._o = new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) q.add(n); else if (n.nodeType === 3 && n.parentElement) q.add(n.parentElement); }));
+      if (!t) t = requestAnimationFrame(() => { t = 0; const s = q; q = new Set(); s.forEach(n => n.isConnected && PrettyDates.run(n)); }); });
+    PrettyDates._o.observe(document.body, { childList: true, subtree: true });
+  }
+};
+document.addEventListener("DOMContentLoaded", () => PrettyDates.init()); if (document.readyState !== "loading") setTimeout(() => PrettyDates.init(), 0);
 const dt = v => String(v || "").slice(0, 16).replace("T", " ");
 const sum = (a, f) => a.reduce((s, x) => s + n(typeof f === "function" ? f(x) : x[f]), 0);
 const uniq = a => [...new Set(a)];
@@ -229,7 +250,10 @@ const UI = {
   table(cols, rows, opts) {
     opts = opts || {};
     if (!rows.length) return opts.emptyHtml || UI.empty(opts.emptyIcon || "file-text", opts.empty || "لا توجد بيانات", opts.emptySub);
-    const cell = (c, r) => { const v = typeof c.v === "function" ? c.v(r) : esc(r[c.v]); return v === undefined || v === null || v === "" ? `<span class="text-slate-300">—</span>` : v; };
+    const cell = (c, r) => { const v = typeof c.v === "function" ? c.v(r) : esc(r[c.v]); if (v === undefined || v === null || v === "") return `<span class="text-slate-300">—</span>`;
+      // عملة موحّدة: عمود مالي قيمته رقم مجرد ⇒ «ج.م» صغيرة بعده (class cur-x يُستبعد من تصدير Excel)
+      if (!opts.noCur && MONEY_COL.test(String(c.t)) && /^-?[\d,]+(\.\d+)?$/.test(String(v).replace(/<[^>]+>/g, "").trim())) return `${v} <span class="cur-x text-[.78em] font-medium opacity-60">ج.م</span>`;
+      return v; };
     const tcols = cols.filter(c => !c.cardOnly);
     const head = `<thead><tr>${tcols.map(c => `<th class="${c.actions ? "col-act text-center " : ""}${c.cls || ""}">${c.t}</th>`).join("")}</tr></thead>`;
     const body = `<tbody>${rows.map(r => {

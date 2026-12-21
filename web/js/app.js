@@ -37,12 +37,13 @@ const EMP_NAV = [
   ["home", "house", "الرئيسية"], ["books", "shopping-cart", "احجز"], ["orders", "package-check", "حجوزاتي"], ["pay", "wallet", "مدفوعاتي"], ["me", "user", "حسابي"]
 ];
 const ADMIN_NAV = [
-  { g: "", items: [["dash", "layout-dashboard", "لوحة القيادة"], ["live", "activity", "غرفة المتابعة"]] },
-  { g: "الإعداد", items: [["books", "library-big", "الكتب والأسعار"], ["phases", "calendar-range", "المراحل"], ["suppliers", "store", "المكتبات المتعاقدة"], ["employees", "users", "الموظفون"], ["settings", "sliders-horizontal", "الإعدادات"]] },
+  { g: "", items: [["dash", "layout-dashboard", "لوحة القيادة"]] },
+  { g: "الإعداد", items: [["books", "library-big", "الكتب والأسعار"], ["phases", "calendar-range", "المراحل"], ["employees", "users", "الموظفون"], ["settings", "sliders-horizontal", "الإعدادات"]] },
   { g: "دورة التوريد", items: [["res", "notebook-pen", "الحجوزات"], ["po", "clipboard-list", "الحصر وطلب التوريد"], ["receive", "truck", "فاتورة المكتبة والجرد"], ["alloc", "list-ordered", "التوزيع حسب وقت الحجز"]] },
-  { g: "التسليم والتحصيل", items: [["dday", "scan-line", "يوم التسليم"], ["slots", "calendar-clock", "مواعيد الاستلام"], ["delivery", "package-check", "التسليم والمرتجعات"], ["collect", "hand-coins", "التحصيل والفواتير"], ["cash", "banknote", "الإيصالات والخزينة"]] },
-  { g: "الحسابات والتقارير", items: [["ledger", "file-text", "كشف حساب المرحلة"], ["supplier", "landmark", "حساب المكتبة"], ["expenses", "coins", "المصروفات والمخزن"], ["reports", "chart-column", "التقارير والتصفية"], ["audit", "history", "سجل التعديلات"]] },
-  { g: "أدوات وتحليلات متقدمة", fold: true, items: [["people", "user-search", "متابعة الأعضاء"], ["gap", "scale", "فجوة التوريد"], ["late", "triangle-alert", "المتأخرات"], ["returns", "undo-2", "المرتجعات"], ["impact", "trending-up", "أثر المبادرة"], ["negotiate", "scale", "التفاوض مع المكتبة"], ["wa", "message-circle", "رسائل واتساب"], ["ask", "search", "اسأل البيانات"], ["close", "lock", "إقرار نهاية الحملة"]] }
+  { g: "التسليم والتحصيل", items: [["dday", "scan-line", "يوم التسليم"], ["delivery", "package-check", "التسليم والمرتجعات"], ["collect", "hand-coins", "التحصيل والفواتير"], ["cash", "banknote", "الإيصالات والخزينة"]] },
+  { g: "التقارير", items: [["reports", "chart-column", "التقارير والتصفية"]] },
+  { g: "الحسابات والمكتبة", fold: true, items: [["ledger", "file-text", "كشف حساب المرحلة"], ["supplier", "landmark", "حساب المكتبة"], ["suppliers", "store", "المكتبات المتعاقدة"], ["expenses", "coins", "المصروفات والمخزن"], ["late", "triangle-alert", "المتأخرات"], ["returns", "undo-2", "المرتجعات"], ["audit", "history", "سجل التعديلات"]] },
+  { g: "أدوات متقدمة", fold: true, items: [["live", "activity", "غرفة المتابعة"], ["people", "user-search", "متابعة الأعضاء"], ["slots", "calendar-clock", "مواعيد الاستلام"], ["gap", "scale", "فجوة التوريد"], ["impact", "trending-up", "أثر المبادرة"], ["negotiate", "scale", "التفاوض مع المكتبة"], ["wa", "message-circle", "رسائل واتساب"], ["ask", "search", "اسأل البيانات"], ["close", "lock", "إقرار نهاية الحملة"]] }
 ];
 const ADMIN_BOTTOM = [["dash", "layout-dashboard", "الرئيسية"], ["dday", "scan-line", "يوم التسليم"], ["collect", "hand-coins", "التحصيل"], ["reports", "chart-column", "التقارير"]];
 const navLabel = key => { for (const g of ADMIN_NAV) for (const i of g.items) if ("/a/" + i[0] === key) return i[2]; const e = EMP_NAV.find(x => "/e/" + x[0] === key); return e ? e[2] : ""; };
