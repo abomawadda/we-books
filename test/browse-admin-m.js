@@ -17,7 +17,7 @@ api('BULK_IMPORT_EMPLOYEES', { employeesArray: [{ Emp_ID: '1004', Full_Name: 'م
 const E = {};
 [['1001', '4512', '01012345678'], ['1002', '8834', '01122334455'], ['1003', '0921', '01233445566'], ['1004', '7788', '01011112222'], ['1005', '9900', '01033334444']].forEach(([id, l4, m]) => { E[id] = api('LOGIN_EMPLOYEE', { empId: id, natIdLast4: l4, mobile: m }).sessionToken; });
 api('SAVE_MY_KIDS', { kids: [{ name: 'محمد', gender: 'b', grade: '4 ابتدائي' }, { name: 'يوسف', grade: '3 ثانوي', rel: 'ابن أخت' }] }, E['1001']);
-const sub = (e, items, m) => api('SUBMIT_OR_UPDATE_RESERVATION', Object.assign({ phaseId: 'PH-01', items }, m === 'I' ? { paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 3 } : { paymentMethod: 'CASH' }), E[e]);
+const sub = (e, items, m) => api('SUBMIT_OR_UPDATE_RESERVATION', Object.assign({ phaseId: 'PH-01', items }, m === 'I' ? { paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' } : { paymentMethod: 'CASH' }), E[e]);
 sub('1001', [{ bookId: 'BK-101', qty: 2 }, { bookId: 'BK-102', qty: 1 }, { bookId: 'BK-301', qty: 1, beneficiary: 'يوسف — ابن أخت' }], 'I');
 at(2026, 11, 5, 10); sub('1002', [{ bookId: 'BK-101', qty: 2 }, { bookId: 'BK-202', qty: 1 }]);
 sub('1003', [{ bookId: 'BK-202', qty: 1 }, { bookId: 'BK-201', qty: 1 }], 'I');
@@ -31,14 +31,23 @@ api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplie
 api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord);
 at(2027, 1, 7, 10);
 var inv = id => rows(S.EMP_INVOICES).find(i => i.Emp_ID === id);
-api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: inv('1001').Down_Payment_Required, paymentMethod: 'INSTAPAY', transactionRef: 'IP-50001' }, fin);
+api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: Math.floor(inv('1001').Net_Final_Invoice_Amount / 2), paymentMethod: 'INSTAPAY', transactionRef: 'IP-50001' }, fin);
 api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1002').Emp_Inv_ID, amount: inv('1002').Net_Final_Invoice_Amount, paymentMethod: 'CASH' }, fin);
-api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1004').Emp_Inv_ID, amount: inv('1004').Down_Payment_Required, paymentMethod: 'WALLET', transactionRef: 'W-7001' }, fin);
+api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1004').Emp_Inv_ID, amount: Math.floor(inv('1004').Net_Final_Invoice_Amount / 2), paymentMethod: 'WALLET', transactionRef: 'W-7001' }, fin);
 ['1001', '1002'].forEach(id => api('EXECUTE_BOOK_DELIVERY', { empId: id, phaseId: 'PH-01', receivedBy: 'الموظف' }, store));
 // CANCEL=1: طلب إلغاء معلّق بعد التجهيز (لقطة مراجعة طلب الإلغاء بالكتب والاعتماد الجزئي)
 if (process.env.CANCEL) api('EMP_CANCEL_REQUEST', { phaseId: 'PH-01', reason: 'الولاد هيروحوا مدرسة تانية' }, E['1003']);
 }
-clock.now = process.env.OPEN ? new Date(2026, 10, 6, 10).getTime() : new Date(2027, 0, 8, 10).getTime();
+// PH2=1: مرحلة ثانية تُضاف فاتورتها على أقساط الأولى
+if (process.env.PH2) {
+  api('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, coord);
+  api('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'المرحلة الثانية', startDate: '2027-01-07', endDate: '2027-01-20' }, coord); api('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, coord);
+  ['1001', '1003'].forEach(id => api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-02', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, E[id]));
+  at(2027, 1, 22); const po2 = api('GENERATE_PO_SNAPSHOT', { phaseId: 'PH-02' }, coord).snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0);
+  if (po2.length) api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-02', supplierInvoiceNo: 'NOOR-2', invoiceDate: '2027-01-22', volumeDiscountPct: 5, items: po2.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: 130, itemDiscPct: 20 })) }, store);
+  api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-02' }, coord);
+}
+clock.now = process.env.OPEN ? new Date(2026, 10, 6, 10).getTime() : new Date(2027, 0, process.env.PH2 ? 23 : 8, 10).getTime();
 
 const WEB = path.join(__dirname, '..', 'web'), OUT = process.argv[2] || '.', W = +(process.argv[4] || 390);
 (async () => {

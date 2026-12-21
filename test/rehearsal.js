@@ -65,10 +65,10 @@ if (inv('1003')) issues.push('1003 ألغى ومع ذلك صدرت له فاتو
 
 console.log('\n— السداد والتسليم —');
 at(2027, 1, 7, 10);
-expectFail(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, store), 'تسليم 1001 قبل المقدم');
-ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: inv('1001').Down_Payment_Required, paymentMethod: 'INSTAPAY', transactionRef: 'IP-50001' }, fin), '1001 يدفع المقدم إنستاباي');
+expectFail(api('EXECUTE_BOOK_DELIVERY', { empId: '1002', phaseId: 'PH-01' }, store), 'تسليم 1002 (كاش) قبل السداد');
+ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: Math.floor(inv('1001').Net_Final_Invoice_Amount / 2), paymentMethod: 'INSTAPAY', transactionRef: 'IP-50001' }, fin), '1001 يدفع القسط الأول إنستاباي');
 ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1002').Emp_Inv_ID, amount: inv('1002').Net_Final_Invoice_Amount, paymentMethod: 'CASH' }, fin), '1002 يدفع كاش كامل');
-ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1004').Emp_Inv_ID, amount: inv('1004').Down_Payment_Required, paymentMethod: 'WALLET', transactionRef: 'W-7001' }, fin), '1004 تدفع المقدم محفظة');
+ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1004').Emp_Inv_ID, amount: Math.floor(inv('1004').Net_Final_Invoice_Amount / 2), paymentMethod: 'WALLET', transactionRef: 'W-7001' }, fin), '1004 تدفع القسط الأول محفظة');
 ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1005').Emp_Inv_ID, amount: inv('1005').Net_Final_Invoice_Amount, paymentMethod: 'CASH' }, fin), '1005 يدفع كاش');
 ['1001', '1002', '1004', '1005'].forEach(id => ok(api('EXECUTE_BOOK_DELIVERY', { empId: id, phaseId: 'PH-01', receivedBy: 'الموظف' }, store), 'تسليم ' + id));
 

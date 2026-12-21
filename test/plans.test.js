@@ -1,0 +1,113 @@
+// التقسيط دفعتان بلا مقدم · إضافة المرحلة الجديدة على القسط المتبقي · استثناء المدير · التحصيل على حساب العضو كله
+const assert = require('assert');
+const { makeContext } = require('./sb-mock');
+const clock = { now: new Date(2026, 10, 5, 9).getTime() };
+const at = (y, m, d, h = 9) => { clock.now = new Date(y, m - 1, d, h).getTime(); };
+const { ctx } = makeContext(clock), S = ctx.__S, api = (a, p, t) => ctx.__api(a, p || {}, t), rows = n => ctx.__DB.getAllRecords(n);
+let passed = 0;
+const ok = (r, l) => { assert.ok(r.success, l + ': ' + r.message); passed++; return r; };
+const fail = (r, l, re) => { assert.ok(!r.success, 'كان المفروض يُرفض: ' + l); if (re) assert.match(r.message, re, l); passed++; };
+const eq = (a, b, l) => { assert.deepStrictEqual(a, b, l); passed++; };
+const inv = (e, ph) => rows(S.EMP_INVOICES).find(i => i.Emp_ID === e && i.Phase_ID === ph);
+const inst = (e, ph) => rows(S.INSTALLMENTS).filter(i => i.Emp_ID === e && String(i.Emp_Inv_ID).includes('-' + ph + '-')).map(i => [i.Due_Date, i.Scheduled_Amount, i.Remaining_Inst_Amount]);
+const sumRem = e => rows(S.INSTALLMENTS).filter(i => i.Emp_ID === e).reduce((s, i) => s + i.Remaining_Inst_Amount, 0);
+
+ok(ctx.__init(true), 'init');
+const login = (u, p) => ok(api('LOGIN_ADMIN', { username: u, password: p }), u).sessionToken;
+const A = login('admin', 'Admin@2026'), coord = login('coord', 'Coord@2026'), fin = login('finance', 'Finance@2026'), store = login('store', 'Store@2026');
+const E = {}; [['1001', '4512', '01012345678'], ['1002', '8834', '01122334455'], ['1003', '0921', '01233445566']].forEach(([id, l4, m]) => { E[id] = ok(api('LOGIN_EMPLOYEE', { empId: id, natIdLast4: l4, mobile: m }), id).sessionToken; });
+const book = (e, ph, items, x, t) => api('SUBMIT_OR_UPDATE_RESERVATION', Object.assign({ empId: e, phaseId: ph, items: items.map(b => ({ bookId: b[0], qty: b[1] })), paymentMethod: 'INSTALLMENT' }, x), t || E[e]);
+let invNo = 0;
+/** توريد كامل ثم توزيع */
+const supply = (ph, date) => {
+  const po = ok(api('GENERATE_PO_SNAPSHOT', { phaseId: ph }, coord), 'po ' + ph).snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0), bk = {}; rows(S.BOOKS).forEach(b => { bk[b.Book_ID] = b; });
+  if (po.length) ok(api('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: ph, supplierInvoiceNo: 'T-' + (++invNo), invoiceDate: date, volumeDiscountPct: 3,
+    items: po.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: bk[p.Book_ID].Cover_Price, itemDiscPct: 20 })) }, store), 'supply ' + ph);
+  ok(api('RUN_ALLOCATION_ENGINE', { phaseId: ph }, coord), 'alloc ' + ph);
+};
+
+// ---- 1) الحجز: متساويان / الأول بمبلغ
+const p = ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, E['1001']), 'portal').settings; eq([p.MAX_INSTALLMENT_COUNT, p.MIN_DOWN_PAYMENT_PCT], [2, 0], 'portal settings');
+let r = ok(book('1001', 'PH-01', [['BK-101', 1], ['BK-102', 1]], { downPaymentType: 'EQUAL' }), 'equal');
+eq([r.reservationHeader.Down_Payment_Type, r.reservationHeader.Calculated_Down_Payment, r.reservationHeader.Installment_Count, r.installmentPlan.schedule.length], ['EQUAL', 0, 2, 2], 'no down, two parts');
+const T1 = r.reservationHeader.Total_Emp_Value;
+r = ok(book('1002', 'PH-01', [['BK-101', 2]], { downPaymentType: 'FIRST_FIXED', downPaymentInput: 150 }), 'first fixed');
+eq(r.installmentPlan.schedule.map(x => x.amount), [150, r.reservationHeader.Total_Emp_Value - 150], 'first + rest');
+[0, -5, 'abc'].forEach(v => fail(book('1002', 'PH-01', [['BK-101', 2]], { downPaymentType: 'FIRST_FIXED', downPaymentInput: v }), 'first ' + v, /القسط الأول/));
+fail(book('1002', 'PH-01', [['BK-101', 2]], { downPaymentType: 'FIRST_FIXED', downPaymentInput: 5000 }), 'first > total', /أقل من إجمالي/);
+// نسخة قديمة من التطبيق ترسل مقدماً أو 9 أقساط ⇒ دفعتان متساويتان
+r = ok(book('1003', 'PH-01', [['BK-101', 1]], { downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 9 }), 'legacy payload');
+eq([r.reservationHeader.Down_Payment_Type, r.reservationHeader.Installment_Count], ['EQUAL', 2], 'legacy normalized');
+// حجز محفوظ قبل التحديث بمقدم 25%
+ctx.__DB.updateRecordByPK(S.RES_HEADER, 'Res_ID', r.resId, { Down_Payment_Type: 'PERCENTAGE', Down_Payment_Input: 25, Calculated_Down_Payment: 28 });
+
+// ---- 2) الفاتورة والتسليم بلا مقدم
+at(2027, 1, 2); supply('PH-01', '2027-01-02');
+eq(inst('1001', 'PH-01'), [['2027-02-01', Math.floor(T1 / 2), Math.floor(T1 / 2)], ['2027-03-01', T1 - Math.floor(T1 / 2), T1 - Math.floor(T1 / 2)]], 'equal schedule');
+eq(inst('1002', 'PH-01').map(x => x[1]), [150, inv('1002', 'PH-01').Net_Final_Invoice_Amount - 150], 'fixed schedule');
+eq([inv('1003', 'PH-01').Down_Payment_Required, inst('1003', 'PH-01').length], [0, 2], 'old header: no down');
+ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, store), 'deliver without down payment');
+ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001', 'PH-01').Emp_Inv_ID, amount: Math.floor(T1 / 2), paymentMethod: 'CASH' }, fin), 'pay 1st');
+
+// ---- 3) مرحلة جديدة: تُضاف على القسط المتبقي
+at(2027, 1, 5); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, coord), 'ph1 delivering');
+ok(api('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'الثانية', startDate: '2027-01-05', endDate: '2027-01-20' }, coord), 'ph2'); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, coord), 'open 2');
+ok(book('1001', 'PH-02', [['BK-301', 1]], { downPaymentType: 'EQUAL' }), 'e1 ph2'); ok(book('1002', 'PH-02', [['BK-301', 1]], { downPaymentType: 'FIRST_FIXED', downPaymentInput: 40 }), 'e2 ph2');
+at(2027, 1, 22); supply('PH-02', '2027-01-22');
+const N1 = inv('1001', 'PH-02').Net_Final_Invoice_Amount, rest1 = T1 - Math.floor(T1 / 2);
+eq(inst('1001', 'PH-02'), [['2027-03-01', N1, N1]], 'new phase lands on the single remaining installment');
+eq(inv('1001', 'PH-02').Plan_Merged_With, inv('1001', 'PH-01').Emp_Inv_ID, 'merged marker');
+eq(inst('1002', 'PH-02'), [['2027-02-01', 40, 40], ['2027-03-01', N1 - 40, N1 - 40]], 'two remaining: member split kept');
+// السداد لا يحرّك المواعيد بعد الإصدار
+const share = rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1001' && i.Due_Date === '2027-03-01').reduce((s, i) => s + i.Remaining_Inst_Amount, 0); eq(share, N1 + rest1, 'consolidated March');
+
+// ---- 4) تحصيل على الحساب كله
+fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001', 'PH-01').Emp_Inv_ID, amount: share + 1, paymentMethod: 'CASH', account: true }, fin), 'over account', /حساب العضو/);
+fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001', 'PH-01').Emp_Inv_ID, amount: rest1 + 10, paymentMethod: 'CASH' }, fin), 'single invoice limit kept', /على الفاتورة/);
+const pay = { empInvId: inv('1001', 'PH-02').Emp_Inv_ID, amount: rest1 + 10, paymentMethod: 'INSTAPAY', transactionRef: 'IP-ALL-1', account: true, idemKey: 'k1' };
+r = ok(api('RECORD_EMPLOYEE_PAYMENT', pay, fin), 'account pay'); eq(r.receipts.length, 2, 'two receipts');
+eq([inv('1001', 'PH-01').Remaining_Balance, inv('1001', 'PH-02').Remaining_Balance], [0, N1 - 10], 'oldest first');
+const again = ok(api('RECORD_EMPLOYEE_PAYMENT', pay, fin), 'replay'); eq([again.duplicate, again.receipts], [true, r.receipts], 'idempotent');
+eq(inst('1001', 'PH-02').map(x => x[0]), ['2027-03-01'], 'due date is stable after old invoice is paid');
+fail(api('RECORD_EMPLOYEE_PAYMENT', Object.assign({}, pay, { idemKey: 'k2', amount: 5 }), fin), 'dup ref', /مسجَّل/);
+ok(api('VOID_EMPLOYEE_PAYMENT', { receiptNo: r.receipts[1], reason: 'خطأ' }, A), 'void group');
+eq([inv('1001', 'PH-01').Remaining_Balance, inv('1001', 'PH-02').Remaining_Balance], [rest1, N1], 'whole payment voided');
+// تحويل من الموظف أكبر من فاتورة واحدة: يُعتمد ويتوزع
+fail(api('SUBMIT_PAYMENT_CLAIM', { amount: 99999, paymentMethod: 'INSTAPAY', transactionRef: 'IP-BIG' }, E['1001']), 'claim over total', /أكبر من المتبقي/);
+r = ok(api('SUBMIT_PAYMENT_CLAIM', { amount: share, paymentMethod: 'INSTAPAY', transactionRef: 'IP-CL-1' }, E['1001']), 'claim');
+ok(api('REVIEW_PAYMENT_CLAIM', { claimId: r.claim.id, decision: 'Approved' }, A), 'approve claim'); eq(sumRem('1001'), 0, 'all settled');
+
+// ---- 5) استثناء المدير
+const tot = sumRem('1002');
+fail(api('EXTEND_EMP_PLAN', { empId: '1002', months: 4, reason: 'x' }, fin), 'finance cannot extend', /صلاحية/);
+fail(api('CUSTOMIZE_EMP_INSTALLMENTS', { resId: inv('1002', 'PH-02').Res_ID, paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL', installmentCount: 5 }, fin), 'finance > 2 months', /مدير/);
+fail(api('EXTEND_EMP_PLAN', { empId: '1002', months: 4 }, A), 'reason', /سبب/); fail(api('EXTEND_EMP_PLAN', { empId: '1002', months: 13, reason: 'x' }, A), '13', /12/);
+fail(api('EXTEND_EMP_PLAN', { empId: '1002', monthlyAmount: 5, reason: 'x' }, A), 'too small', /أقل دفعة مناسبة/); fail(api('EXTEND_EMP_PLAN', { empId: '1002', months: 3, startMonth: '2027-01', reason: 'x' }, A), 'past start', /الشهر القادم/);
+fail(api('EXTEND_EMP_PLAN', { empId: '1001', months: 3, reason: 'x' }, A), 'nothing due', /لا يوجد/);
+const before = JSON.stringify(rows(S.INSTALLMENTS)); ok(api('EXTEND_EMP_PLAN', { empId: '1002', months: 4, preview: true }, A), 'preview'); eq(JSON.stringify(rows(S.INSTALLMENTS)), before, 'preview writes nothing');
+r = ok(api('EXTEND_EMP_PLAN', { empId: '1002', monthlyAmount: 100, reason: 'ظروف' }, A), 'extend by amount');
+eq([r.months, r.schedule[0].due, r.schedule[0].amount, r.schedule.reduce((s, x) => s + x.amount, 0)], [Math.ceil(tot / 100), '2027-02-01', 100, tot], 'months follow the payment');
+const byDue = {}; rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1002').forEach(i => { byDue[i.Due_Date] = (byDue[i.Due_Date] || 0) + i.Remaining_Inst_Amount; }); eq(Object.keys(byDue).sort().map(k => byDue[k]), r.schedule.map(x => x.amount), 'invoices add up to the monthly amount');
+eq(inv('1002', 'PH-01').Remaining_Balance + inv('1002', 'PH-02').Remaining_Balance, tot, 'balances unchanged');
+ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1002', 'PH-02').Emp_Inv_ID, amount: 100, paymentMethod: 'CASH', account: true }, fin), 'pay month 1'); eq(inst('1002', 'PH-01')[0][2], 0, 'first month paid');
+// بعد دفعة: مد ثانٍ، والمدفوع يظل محسوباً
+r = ok(api('EXTEND_EMP_PLAN', { empId: '1002', months: 6, startMonth: '2027-03', reason: 'مد ثاني' }, A), 'extend again'); eq([r.total, sumRem('1002'), r.schedule.length], [tot - 100, tot - 100, 6], 'paid part kept');
+eq(rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1002' && i.Status === 'Overdue').length, 0, 'nothing overdue');
+// خصم على الفاتورة يُخصم من آخر قسط، والعضو لا يرى سبب الاستثناء
+ok(api('ADJUST_EMP_INVOICE', { invId: inv('1002', 'PH-02').Emp_Inv_ID, amount: -10, reason: 'خصم' }, fin), 'adjust'); eq(sumRem('1002'), tot - 110, 'schedule follows net');
+{ const v = ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, E['1002']), 'portal 2').myInvoices.find(i => i.Plan_Exception); eq([JSON.parse(v.Plan_Exception).months, /مد ثاني/.test(v.Plan_Exception)], [6, false], 'reason private'); }
+
+// ---- 6) متأخرات سابقة: الجديد لا يولد متأخراً، والتسليم يُمنع حتى السداد
+at(2027, 4, 5); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Delivering' }, coord), 'ph2 delivering'); ctx.__job();
+ok(api('SAVE_PHASE', { phaseId: 'PH-03', phaseName: 'الثالثة', startDate: '2027-04-05', endDate: '2027-04-20' }, coord), 'ph3'); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-03', status: 'Open' }, coord), 'open 3');
+ok(book('1003', 'PH-03', [['BK-301', 1]], { downPaymentType: 'EQUAL' }), 'e3 ph3'); at(2027, 4, 22); supply('PH-03', '2027-04-22');
+eq(inst('1003', 'PH-03').map(x => x[0]), ['2027-05-01', '2027-06-01'], 'overdue debt is not a merge target'); eq(inv('1003', 'PH-03').Plan_Merged_With, '', 'not merged');
+fail(api('EXECUTE_BOOK_DELIVERY', { empId: '1003', phaseId: 'PH-03' }, store), 'overdue blocks', /متأخرة/);
+ok(api('EXTEND_EMP_PLAN', { empId: '1003', months: 5, reason: 'جدولة المتأخر' }, A), 'reschedule overdue'); ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1003', phaseId: 'PH-03' }, store), 'delivery after exception');
+// المدير يلغي الاستثناء على فاتورة بخطة جديدة
+ok(api('CUSTOMIZE_EMP_INSTALLMENTS', { resId: inv('1003', 'PH-03').Res_ID, paymentMethod: 'INSTALLMENT', downPaymentType: 'FIRST_FIXED', downPaymentInput: 50, installmentCount: 3 }, A), 'custom 3');
+eq(inst('1003', 'PH-03').map(x => x[1])[0], 50, 'custom first'); eq([inst('1003', 'PH-03').length, inv('1003', 'PH-03').Plan_Exception], [3, ''], 'custom replaces exception');
+ok(api('CUSTOMIZE_EMP_INSTALLMENTS', { resId: inv('1003', 'PH-03').Res_ID, paymentMethod: 'CASH' }, fin), 'to cash'); eq(inst('1003', 'PH-03').length, 1, 'cash = one');
+// الدفاتر متطابقة: لكل فاتورة تقسيط، مجموع الأقساط = الصافي والمتبقي = المتبقي
+rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k.Emp_Inv_ID === i.Emp_Inv_ID), t = k => Math.round(x.reduce((s, y) => s + y[k], 0) * 100) / 100; eq([t('Scheduled_Amount'), t('Remaining_Inst_Amount')], [i.Net_Final_Invoice_Amount, i.Remaining_Balance], 'reconcile ' + i.Emp_Inv_ID); });
+console.log('PLANS ALL PASSED:', passed, 'checks');

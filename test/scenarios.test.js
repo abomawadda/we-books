@@ -87,8 +87,9 @@ ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK
 assert.strictEqual(ok(api('GET_EMPLOYEE_PORTAL_DATA', {}, e3), 'portal pop').books.find(b => b.Book_ID === 'BK-101').Pop, 3); passed++;
 // القواعد
 fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 4 }], paymentMethod: 'CASH' }, e3), 'max per book', /أقصى عدد/);
-fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-301', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 5, installmentCount: 2 }, e3), 'min down', /مقدم/);
-fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-301', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 9 }, e3), 'max inst', /الأقساط/);
+// التقسيط دفعتان بلا مقدم: القسط الأول المحدد لازم يكون بين صفر والإجمالي
+fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'FIRST_FIXED', downPaymentInput: 0 }, e3), 'first missing', /القسط الأول/);
+fail(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'FIRST_FIXED', downPaymentInput: 111 }, e3), 'first >= total', /أقل من إجمالي/);
 // تخفيض الموظف 1 لا يفقد وقت حجز الشريحة الأولى
 at(2026, 11, 7, 9);
 ok(api('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 2 }, { bookId: 'BK-201', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'PERCENTAGE', downPaymentInput: 25, installmentCount: 2 }, e1), 'e1 same');
@@ -141,18 +142,19 @@ assert.strictEqual(get('1001', 'BK-201').Unallocated_Reason, 'الكتاب لم 
 ok(api('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, coord), 'alloc idempotent');
 assert.strictEqual(rows(S.RES_ITEMS).filter(i => i.Book_ID === 'BK-101').reduce((s, i) => s + Number(i.Allocated_Qty), 0), 3);
 
-// 6) الفواتير: e1 مخصص 1 × 111 = 111 ، تقسيط 25% ⇒ مقدم 28
+// 6) الفواتير: e1 مخصص 1 × 111 = 111 ، تقسيط دفعتين بلا مقدم ⇒ 55 + 56
 let invs = rows(S.EMP_INVOICES);
 const inv1 = invs.find(i => i.Emp_ID === '1001');
 assert.strictEqual(inv1.Net_Final_Invoice_Amount, 111);
-assert.strictEqual(inv1.Down_Payment_Required, 28);
+assert.strictEqual(inv1.Down_Payment_Required, 0);
+assert.deepStrictEqual(rows(S.INSTALLMENTS).filter(x => x.Emp_Inv_ID === inv1.Emp_Inv_ID).map(x => [x.Installment_No, x.Scheduled_Amount, x.Due_Date]), [[1, 55, '2027-02-01'], [2, 56, '2027-03-01']]);
 const inv2 = invs.find(i => i.Emp_ID === '1002');
 assert.strictEqual(inv2.Net_Final_Invoice_Amount, 222);
 assert.strictEqual(inv2.Down_Payment_Required, 222); // دفع كامل
 assert.ok(!invs.find(i => i.Emp_ID === '1003'), 'no invoice for zero allocation');
 
 // 7) التسليم بشروط
-fail(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, store), 'deliver before down', /المقدم/);
+fail(api('EXECUTE_BOOK_DELIVERY', { empId: '1002', phaseId: 'PH-01' }, store), 'cash: deliver before paying', /كامل المبلغ/);
 fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv1.Emp_Inv_ID, amount: 500, paymentMethod: 'CASH' }, fin), 'overpay', /أكبر من المتبقي/);
 fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv1.Emp_Inv_ID, amount: 28, paymentMethod: 'INSTAPAY' }, fin), 'instapay no ref', /مرجع/);
 const p1 = ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv1.Emp_Inv_ID, amount: 28, paymentMethod: 'INSTAPAY', transactionRef: 'IP998877' }, fin), 'pay down');
@@ -241,7 +243,6 @@ at(2027, 4, 15, 9);
 ctx.__job();
 const lateInst = rows(S.INSTALLMENTS).filter(i => i.Status === 'Overdue');
 assert.ok(lateInst.length > 0, 'overdue marked');
-fail(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, store), 'blocked by overdue? or nothing left');
 
 // 15) المخزن لا يصبح سالباً، وأرقام النصوص تحتفظ بأصفارها
 assert.ok(rows(S.EMPLOYEES).find(e => e.Emp_ID === '1003').National_ID_Last4 === '0921');

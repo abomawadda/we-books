@@ -193,7 +193,7 @@ Router.add("/a/late", view => {
       { t: "الموظف", v: o => `${empLink(o.id, o.name)}<div class="text-[11px] text-slate-400 num">${esc(o.id)} · ${esc(o.mobile)}</div>` },
       { t: "المتأخر", cls: "num", v: o => `<b class="text-rose-600">${fmt(o.amount)}</b><div class="text-[11px] text-slate-400">${o.n} قسط</div>` },
       { t: "من", cls: "num", v: o => `${esc(day(o.oldest))}<div class="text-[11px] ${o.days > 14 ? "text-rose-600 font-bold" : "text-amber-600"}">${o.days} يوم</div>` },
-      { t: "تذكير", actions: true, v: o => o.mobile ? `<a class="btn btn-success btn-xs" target="_blank" rel="noopener" href="${esc(Brand.waLink(waNum(o.mobile), lateMsg(o)))}">${ic("message-circle")} واتساب</a>` : `<span class="text-[11px] text-slate-400">بلا موبايل</span>` }
+      { t: "تذكير", actions: true, v: o => (can("EXTEND_EMP_PLAN") ? `<button class="btn btn-outline btn-xs" data-act="extendPlan" data-id="${esc(o.id)}">${ic("calendar-range")} مد المدة</button> ` : "") + (o.mobile ? `<a class="btn btn-success btn-xs" target="_blank" rel="noopener" href="${esc(Brand.waLink(waNum(o.mobile), lateMsg(o)))}">${ic("message-circle")} واتساب</a>` : `<span class="text-[11px] text-slate-400">بلا موبايل</span>`) }
     ], rows, { maxH: 700, emptyIcon: "circle-check", empty: "مفيش متأخرات 🎉" }));
 });
 on("lateCopy", () => { const t = lateRows().map(o => `${o.name} (${o.id}) — ${fmt(o.amount)} ج.م — ${o.days} يوم — ${o.mobile}`).join("\n"); try { navigator.clipboard.writeText(t); toast("اتنسخت القائمة", "success"); } catch (_) {} });
@@ -538,6 +538,7 @@ if (typeof epBody === "function") {
     const lo = leftoverOf(d.resItems.filter(i => i.Emp_ID === id), new Set(invs.map(i => i.Phase_ID)));
     const btns = [a.lah > 0 && a.alayh > 0 && can("TRANSFER_EMPLOYEE_CREDIT") ? `<button class="btn btn-primary btn-sm" data-act="settleCredit" data-id="${esc(id)}">${ic("arrow-left-right")} خصم الرصيد من المتبقي (${fmt(Math.min(a.lah, a.alayh))})</button>` : "",
       a.lah > 0 && !(a.alayh > 0) && can("REFUND_EMPLOYEE_CREDIT") ? `<span class="text-[12px] text-emerald-700">العضو له رصيد ومفيش عليه متبقي — ممكن «رد الرصيد» من الفواتير أو يُخصم من فاتورته الجاية.</span>` : "",
+      invs.some(i => planIsInst(i) && n(i.Remaining_Balance) > 0.004) && can("EXTEND_EMP_PLAN") ? `<button class="btn btn-outline btn-sm" data-act="extendPlan" data-id="${esc(id)}">${ic("calendar-range")} مد مدة السداد</button>` : "",
       lo.length ? `<button class="btn btn-outline btn-sm" data-act="printLeftover" data-id="${esc(id)}">${ic("printer")} طلب بالمتبقي (${lo.length})</button>` : ""].filter(Boolean).join("");
     return ((invs.length || lo.length) ? acctCardHTML(a, { extra: btns ? `<div class="flex flex-wrap items-center gap-2 mt-2.5">${btns}</div>` : "" }) : "") + _epBody0(id);
   };

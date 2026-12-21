@@ -629,9 +629,20 @@ call = async function (action, payload, opts) {
 };
 
 /** هل التوزيع اتعمل للمرحلة؟ قبل التوزيع (حجز/قفل/توريد/استلام) مفيش حاجة اسمها «كتب موصلتش» — كل الكتب لسه في الطريق */
-/** طريقة السداد للفاتورة/الحجز: التقسيط فقط فيه «مقدم وأقساط»، والكاش مبلغ واحد كامل */
+/** طريقة السداد للفاتورة/الحجز: التقسيط دفعتان بلا مقدم، والكاش مبلغ واحد كامل عند الاستلام */
 function planIsInst(x) { return String((x && (x.Payment_Plan_Type || x.Payment_Method_Selected || x.method)) || "") === "INSTALLMENT"; }
-function downWord(x) { return planIsInst(x) ? "المقدم" : "كامل المبلغ"; }
+/** حسبة سطر الكتاب من اليمين للشمال: السعر × العدد = الإجمالي */
+function calcRtl(price, qty, total, unit) {
+  return `<span class="wb-calc" style="direction:rtl;unicode-bidi:isolate;display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:.3rem"><span class="num">${fmt(price)}</span><span>×</span><span class="num">${fmt(qty)}</span><span>=</span><b class="text-slate-700"><span class="num">${fmt(total)}</span>${unit === false ? "" : " ج.م"}</b></span>`;
+}
+/** أقساط العضو من كل المراحل مجمّعة بتاريخ الاستحقاق: القسط الواحد = مجموع ما يخص كل فاتورة في نفس الموعد */
+function instByDue(insts) {
+  const by = {};
+  (insts || []).forEach(i => { const k = String(i.Due_Date).slice(0, 10), o = by[k] = by[k] || { due: k, total: 0, paid: 0, rem: 0, rows: [] };
+    o.total += n(i.Scheduled_Amount); o.paid += n(i.Paid_Amount); o.rem += n(i.Remaining_Inst_Amount); o.rows.push(i); });
+  const R = v => Math.round(v * 100) / 100;
+  return Object.keys(by).sort().map(k => { const o = by[k]; o.total = R(o.total); o.paid = R(o.paid); o.rem = R(o.rem); return o; });
+}
 function allocRan(phase, items) {
   const st = phase && (phase.Effective_Status || phase.Phase_Status);
   if (st === "Delivering" || st === "Completed") return true;

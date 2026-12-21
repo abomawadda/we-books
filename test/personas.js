@@ -89,8 +89,8 @@ at(2027, 1, 5, 10);
     console.log('   تحويل التعهيد على فاتورة الموظف:', r.success ? 'سُجّل على فاتورته هو ' + r.claim.invId + ' (لا تسرّب)' : 'رُفض — ' + r.message);
     if (r.success && r.claim.invId === inv('1001').Emp_Inv_ID) note('التعهيد سجّل تحويلاً على فاتورة غيره'); }
   must(api('REVIEW_PAYMENT_CLAIM', { claimId: c.claim.id, decision: 'Approved', note: 'مطابق' }, A), 'الإدارة تعتمد تحويل التعهيد'); }
-must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: inv('1001').Down_Payment_Required, paymentMethod: 'INSTAPAY', transactionRef: 'IP-E-1' }, fin), 'الموظف يدفع المقدم');
-must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('2001').Emp_Inv_ID, amount: inv('2001').Down_Payment_Required, paymentMethod: 'CASH' }, fin), 'معاش النقابة يدفع المقدم كاش');
+must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001').Emp_Inv_ID, amount: Math.floor(inv('1001').Net_Final_Invoice_Amount / 2), paymentMethod: 'INSTAPAY', transactionRef: 'IP-E-1' }, fin), 'الموظف يدفع القسط الأول');
+must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('2001').Emp_Inv_ID, amount: Math.floor(inv('2001').Net_Final_Invoice_Amount / 2), paymentMethod: 'CASH' }, fin), 'معاش النقابة يدفع القسط الأول كاش');
 if (inv(Rs.newMemberId)) must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv(Rs.newMemberId).Emp_Inv_ID, amount: inv(Rs.newMemberId).Net_Final_Invoice_Amount, paymentMethod: 'CASH' }, fin), 'المعاش الجديد يدفع كاش');
 if (inv(G.newMemberId)) must(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv(G.newMemberId).Emp_Inv_ID, amount: inv(G.newMemberId).Net_Final_Invoice_Amount, paymentMethod: 'CASH' }, fin), 'الزائر يدفع كاش');
 

@@ -307,7 +307,7 @@ renderReport = async function () {
 const registerCols = [
   ["id","الوظيفي"],["name","المستفيد"],["dept","جهة العمل"],["date","تاريخ الحجز"],
   ["qty","محجوز"],["delivered","صافي التسليم"],["cover","قبل الخصم"],["discount","الخصم"],["requested","قيمة الحجز"],
-  ["method","السداد"],["count","الأقساط"],["down","المقدم"],["net","صافي الفاتورة"],["paid","المسدد"],["due","المتبقي"],["credit","دائن"]
+  ["method","السداد"],["count","الأقساط"],["down","المطلوب عند الاستلام"],["net","صافي الفاتورة"],["paid","المسدد"],["due","المتبقي"],["credit","دائن"]
 ];
 function phaseRegister(d,phaseId){
   const people=by(d.employees,"Emp_ID"), bills=by(d.empInvoices.filter(i=>i.Phase_ID===phaseId),"Res_ID");

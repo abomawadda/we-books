@@ -35,12 +35,12 @@ const Emp = {
     Emp.bens = [...new Set(Emp.activeItems().map(i => i.Beneficiary).filter(Boolean))];
     if (Emp.ben && !Emp.bens.includes(Emp.ben)) Emp.ben = "";
     const h = r.myReservations.find(x => x.Phase_ID === APP.phaseId);
-    const s = r.settings;
     APP.plan = {
       method: h ? h.Payment_Method_Selected : (r.employee.installmentAllowed ? "INSTALLMENT" : "CASH"),
-      downType: (h && h.Down_Payment_Type) || "PERCENTAGE",
-      down: h ? n(h.Down_Payment_Input) : Math.max(25, n(s.MIN_DOWN_PAYMENT_PCT)),
-      count: (h && n(h.Installment_Count)) || n(s.DEFAULT_INSTALLMENT_COUNT) || 2,
+      // التقسيط دفعتان بلا مقدم: EQUAL متساويتان · FIRST_FIXED القسط الأول بمبلغ محدد (الحجوزات القديمة بمقدم = متساويتان)
+      downType: h && h.Down_Payment_Type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL",
+      down: h && h.Down_Payment_Type === "FIRST_FIXED" ? n(h.Down_Payment_Input) : "",
+      count: Math.max(2, h && h.Payment_Method_Selected === "INSTALLMENT" ? n(h.Installment_Count) : 2),
       channel: (h && h.Payment_Channel) || ""
     };
     if (!r.employee.installmentAllowed && APP.plan.method === "INSTALLMENT") APP.plan.method = "CASH";
@@ -56,13 +56,32 @@ const Emp = {
     Object.keys(APP.cart).forEach(id => { const b = m[bk(id)]; if (b) { cover += n(b.Cover_Price) * APP.cart[id]; net += n(b.Emp_Selling_Price) * APP.cart[id]; count += APP.cart[id]; } });
     return { cover, net, count, m };
   },
+  /** أقساط لم يحن موعدها من مراحل سابقة: قيمة الحجز الجديد تتضاف عليها (نفس قاعدة الخادم mergeTarget_) */
+  planMerge() {
+    const r = APP.emp || {}, ph = r.activePhase || {};
+    if (n(APP.plan.count) > 2) return null;
+    const own = Emp.invoice && Emp.invoice(); if (own && !own.Plan_Merged_With && own.Plan_Due_Dates) return null;
+    const ids = {}; (r.myInvoices || []).forEach(i => { if (i.Phase_ID !== APP.phaseId && planIsInst(i) && n(i.Remaining_Balance) > 0.004) ids[i.Emp_Inv_ID] = 1; });
+    const today = cairoToday(), dsd = String(ph.Delivery_Start_Date || ph.End_DateTime || "").slice(0, 10), base = dsd > today ? dsd : today;
+    const g = instByDue((r.myInstallments || []).filter(i => ids[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004 && String(i.Due_Date).slice(0, 10) > base));
+    return g.length ? { rows: g, old: r2(g.reduce((s, o) => s + o.rem, 0)) } : null;
+  },
+  /** خطة السداد للعرض: rows = [{label, when, amount, old}] */
   planCalc(total) {
-    const p = APP.plan, s = APP.emp.settings;
-    if (p.method !== "INSTALLMENT") return { down: total, per: 0, last: 0, cnt: 0, minDown: 0, ok: true };
-    const down = p.downType === "PERCENTAGE" ? ceil(total * Math.min(100, Math.max(0, n(p.down))) / 100) : ceil(Math.min(total, Math.max(0, n(p.down))));
-    const cnt = Math.max(1, parseInt(p.count, 10) || 1), rem = Math.max(0, total - down), per = Math.floor(rem / cnt), last = r2(rem - per * (cnt - 1));
-    const minDown = ceil(total * n(s.MIN_DOWN_PAYMENT_PCT) / 100);
-    return { down, per, last, cnt, minDown, ok: down >= minDown };
+    const p = APP.plan;
+    if (p.method !== "INSTALLMENT") return { type: "CASH", rows: [], cnt: 0, ok: true, err: "", merge: null };
+    const merge = Emp.planMerge(), cnt = merge ? merge.rows.length : Math.max(2, parseInt(p.count, 10) || 2);
+    const fixed = p.downType === "FIRST_FIXED" && cnt > 1 && total > 0 && !priceMasked(), first = r2(p.down), mixed = cartPriceStats().hasMixed;
+    let err = "";
+    if (fixed && !(first > 0)) err = "اكتب قيمة القسط الأول";
+    else if (fixed && !mixed && first >= total) err = `القسط الأول لازم يكون أقل من الإجمالي (${fmt(total)} ج.م)`;
+    const amounts = []; let left = total;
+    if (fixed) { const f = Math.min(total, Math.max(0, first)); amounts.push(f); left = r2(total - f); }
+    const k = cnt - amounts.length, each = Math.floor(left / k);
+    for (let i = 1; i <= k; i++) { const a = i === k ? left : each; amounts.push(a); left = r2(left - a); }
+    const nm = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس"], wh = ["أول الشهر اللي بعد الاستلام", "الشهر اللي بعده"];
+    return { type: fixed ? "FIRST_FIXED" : "EQUAL", cnt, ok: !err, err, merge,
+      rows: amounts.map((a, i) => ({ label: cnt === 1 ? "القسط المتبقي" : "القسط " + (nm[i] || i + 1), when: merge ? day(merge.rows[i].due) : (wh[i] || `بعد ${i + 1} شهور من الاستلام`), amount: a, old: merge ? merge.rows[i].rem : 0 })) };
   },
   daysLeft() {
     const ph = APP.emp.activePhase; if (!ph || !ph.End_DateTime) return null;
@@ -81,7 +100,7 @@ function nextMilestone(ph) {
   if (dl && /^\d{4}-\d{2}-\d{2}$/.test(String(ph.Delivery_Start_Date))) dl.setHours(9, 0, 0, 0);
   if (st && st > now) return { label: nm + "يفتح الحجز بعد", at: st, art: "calendar", note: "جهّز قائمة كتب أولادك من دلوقتي" };
   if (ph.Booking_Open && en && en > now) return { label: (ph.Phase_Name ? "الحجز مفتوح - " + ph.Phase_Name : "الحجز مفتوح") + " · ينتهي الحجز في", at: en, art: "books", note: "احجز أو عدّل قبل ما الوقت يخلص" };
-  if (dl && dl > now) return { label: nm + "يبدأ التسليم بعد", at: dl, art: "truck", note: "كتبك في الطريق، جهّز " + (planIsInst(Emp.invoice() || APP.plan) ? "المقدم" : "المبلغ") };
+  if (dl && dl > now) return { label: nm + "يبدأ التسليم بعد", at: dl, art: "truck", note: planIsInst(Emp.invoice() || APP.plan) ? "كتبك في الطريق — تستلم من غير مقدم" : "كتبك في الطريق، جهّز المبلغ" };
   return null;
 }
 function countdownHTML(m) {
@@ -344,7 +363,6 @@ function cartHTML() {
   const t = Emp.totals(), open = Emp.open(), p = APP.plan, s = APP.emp.settings, pc = Emp.planCalc(t.net);
   const ps = cartPriceStats();
   const hadRes = Emp.activeItems().length > 0;
-  const methods = [["INSTALLMENT", "calendar-check", "تقسيط", "مقدم + أقساط شهرية"], ["CASH", "banknote", "نقداً", "كامل القيمة عند الاستلام"], ["INSTAPAY", "send", "إنستاباي", "تحويل كامل القيمة"], ["WALLET", "smartphone", "محفظة", "تحويل كامل القيمة"]];
   const ids = Object.keys(APP.cart);
   // السلة بنفس السلوك في كل طرق الحجز: ١ الكتب (مراجعة) ← ٢ طريقة السداد ← ٣ التأكيد
   let step = Emp.cartStep || "list"; if (step === "confirm") step = "pay"; if (Emp._noList && step === "list") step = "pay"; if (!ids.length || !open) step = "list";
@@ -367,7 +385,7 @@ function cartHTML() {
         <div class="flex-1 min-w-0"><div class="font-bold text-[14px] text-slate-900 truncate">${esc(g.title)}</div>${g.sub ? `<div class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</div>` : ""}</div>
         <div class="text-left shrink-0"><div class="font-bold text-[13.5px] text-brand-800 num">${groupPriceHTML(g)}</div><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3">${g.lines.map(l => `<li class="flex items-center gap-3 py-2.5">
-      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[12px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)}</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[12px] text-slate-500">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? calcRtl(l.price, l.qty, n(l.price) * l.qty) : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
       ${open ? `<div class="stepper scale-90 origin-left"><button data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= (n(s.MAX_QTY_PER_BOOK) || 3) ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>` : `<span class="font-bold num">${l.qty}</span>`}
     </li>`).join("")}</ul></section>`).join("")
     : Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز»"))}
@@ -389,7 +407,7 @@ function cartHTML() {
 }
 /** تنويه بسيط: سعر كل كتاب بعد الخصم مقرّب لأقرب جنيه صحيح */
 function discHowHTML() { return `<p class="text-[11px] text-slate-400 pt-0.5">* الأسعار مقرّبة لأقرب جنيه صحيح.</p>`; }
-/** خطوة السداد: طريقة الدفع والمقدم والأقساط */
+/** خطوة السداد: كاش مرة واحدة أو تقسيط على دفعتين بلا مقدم */
 function payBlock() {
   const t = Emp.totals(), open = Emp.open(), p = APP.plan, s = APP.emp.settings, pc = Emp.planCalc(t.net);
   const ps = cartPriceStats();
@@ -398,18 +416,17 @@ function payBlock() {
       <div class="flex items-center gap-2"><span class="w-9 h-9 rounded-xl flex items-center justify-center ${on ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500"}">${ic(icn, "!w-[18px] !h-[18px]")}</span><b class="text-[14.5px] ${on ? "text-brand-900" : "text-slate-800"}">${t1}</b>${on ? ic("circle-check", "mr-auto text-brand-600") : ""}</div>
       <div class="text-[11.5px] text-slate-500 mt-1.5 leading-snug">${dis ? "غير متاح لحسابك" : t2}</div></button>`; };
   const chBtn = (id, icn, t1) => { const on = ch === id; return `<button data-act="planChannel" data-id="${id}" ${open ? "" : "disabled"} class="flex flex-col items-center gap-1 rounded-2xl py-2.5 ring-1 transition ${on ? "ring-2 ring-gold-400 bg-gold-50 text-brand-900" : "ring-slate-200 bg-white text-slate-600"}"><span class="w-8 h-8 rounded-lg flex items-center justify-center ${on ? "bg-gold-400 text-brand-950" : "bg-slate-100"}">${ic(icn, "!w-4 !h-4")}</span><b class="text-[12.5px]">${t1}</b></button>`; };
+  const planOpt = (id, t1, t2, dis) => { const on = (pc.type === "FIRST_FIXED") === (id === "FIRST_FIXED"); return `<button type="button" data-act="planDownType" data-id="${id}" aria-pressed="${on}" ${dis || !open ? "disabled" : ""} class="text-right rounded-2xl p-3 ring-1 transition disabled:opacity-40 ${on ? "ring-2 ring-gold-400 bg-white" : "ring-slate-200 bg-white"}">
+      <span class="flex items-center gap-1.5"><b class="text-[13.5px] ${on ? "text-brand-900" : "text-slate-800"}">${t1}</b>${on ? ic("circle-check", "mr-auto text-brand-600") : ""}</span><span class="block text-[11.5px] text-slate-500 mt-0.5">${dis ? "بعد ما الأسعار تظهر" : t2}</span></button>`; };
   return `
   <div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">١</span> ${gTxt("هتدفع إزاي؟", "هتدفعي إزاي؟")}</div>
-    <div class="grid grid-cols-2 gap-2">${typeBtn("ONE", "banknote", "كاش", "مرة واحدة — كامل المبلغ عند الاستلام", false)}${typeBtn("INSTALLMENT", "calendar-check", "تقسيط", "مقدم عند الاستلام + أقساط شهرية", !instOk)}</div></div>
-  ${p.method === "INSTALLMENT" ? `<div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">٢</span> نظام التقسيط</div><div class="rounded-2xl ring-1 ring-brand-100 bg-brand-50/30 p-3.5 space-y-3">
-    <div class="grid grid-cols-2 gap-3">
-      <div><div class="label">المقدم</div><div class="seg grid-cols-2"><button data-act="planDownType" data-id="PERCENTAGE" aria-pressed="${p.downType === "PERCENTAGE"}" ${open ? "" : "disabled"}>نسبة %</button><button data-act="planDownType" data-id="FIXED" aria-pressed="${p.downType === "FIXED"}" ${open && !priceMasked() && !ps.allUnpriced && !ps.hasMixed ? "" : "disabled"}>مبلغ</button></div></div>
-      <div><label class="label" for="planDown">${p.downType === "PERCENTAGE" ? "النسبة %" : "المبلغ ج.م"}</label><input id="planDown" type="number" inputmode="decimal" class="input input-sm !h-[44px] num" value="${esc(p.down)}" data-input="planDown" ${open ? "" : "disabled"}></div>
-    </div>
-    <div><div class="label">عدد الأقساط الشهرية</div><div class="flex flex-wrap gap-2">${Array.from({ length: n(s.MAX_INSTALLMENT_COUNT) || 4 }, (_, i) => i + 1).map(c => `<button class="chip !h-9 !w-11 justify-center" data-act="planCount" data-id="${c}" aria-pressed="${n(p.count) === c}" ${open ? "" : "disabled"}>${c}</button>`).join("")}</div></div>
+    <div class="grid grid-cols-2 gap-2">${typeBtn("ONE", "banknote", "كاش", "مرة واحدة — كامل المبلغ عند الاستلام", false)}${typeBtn("INSTALLMENT", "calendar-check", "تقسيط", "دفعتين على شهرين — من غير مقدم", !instOk)}</div></div>
+  ${p.method === "INSTALLMENT" ? `<div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">٢</span> ${pc.cnt === 1 ? "ميعاد السداد" : gTxt("تحب تقسّمها إزاي؟", "تحبي تقسّميها إزاي؟")}</div><div class="rounded-2xl ring-1 ring-brand-100 bg-brand-50/30 p-3.5 space-y-3">
+    ${pc.cnt > 1 ? `<div class="grid grid-cols-2 gap-2">${planOpt("EQUAL", pc.cnt === 2 ? "قسطين متساويين" : pc.cnt + " أقساط متساوية", "نفس المبلغ كل شهر", false)}${planOpt("FIRST_FIXED", "الأول بمبلغ أحدده", pc.cnt === 2 ? "والتاني بالباقي" : "والباقي على الشهور اللي بعده", priceMasked() || ps.allUnpriced)}</div>` : ""}
+    ${pc.type === "FIRST_FIXED" ? `<div><label class="label" for="planDown">قيمة القسط الأول (ج.م)</label><input id="planDown" type="number" inputmode="decimal" min="1" class="input !h-12 num font-bold" style="font-size:17px" placeholder="${fmt(Math.round(t.net / 2)).replace(/[^0-9]/g, "")}" value="${esc(p.down)}" data-input="planDown" ${open ? "" : "disabled"}></div>` : ""}
     <div class="plan-preview">${planPreview(pc)}</div>
   </div></div>` : `<div class="mt-3 rounded-2xl bg-emerald-50 ring-1 ring-emerald-100 px-3.5 py-2.5 text-[13px] text-emerald-900 flex items-center justify-between gap-2"><span>${ic("banknote", "inline -mt-0.5")} هتدفع مرة واحدة عند الاستلام</span><b class="num">${ps.allUnpriced ? "جاري التسعير" : ps.hasMixed ? `${money(t.net)} + غير المسعّر` : money(t.net)}</b></div>`}
-  <div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">${inst ? "٣" : "٢"}</span> ${inst ? "هتدفع المقدم والأقساط بـ" : "هتدفع بـ"}</div>
+  <div class="mt-3"><div class="text-[12.5px] font-bold text-slate-700 mb-1.5"><span class="num">${inst ? "٣" : "٢"}</span> ${inst ? "هتدفع الأقساط بـ" : "هتدفع بـ"}</div>
     <div class="grid grid-cols-3 gap-2">${chBtn("CASH", "banknote", "نقداً")}${chBtn("INSTAPAY", "send", "إنستاباي")}${chBtn("WALLET", "smartphone", "محفظة")}</div>
     ${ch !== "CASH" ? `<p class="text-[11.5px] text-slate-500 mt-1.5">${ic("info", "inline -mt-0.5 text-brand-500")} التحويل على رقم <b class="num">${esc((ch === "INSTAPAY" ? s.PAY_INSTAPAY : s.PAY_WALLET) || s.CONTACT_PHONE || "")}</b>${s.CASH_ACCOUNT_HOLDER ? " باسم " + esc(String(s.CASH_ACCOUNT_HOLDER).replace(/\s*\d{8,}.*$/, "")) : ""} — وابعت صورة التحويل من «مدفوعاتي».</p>` : ""}</div>`;
 }
@@ -436,16 +453,16 @@ function confirmActions(ok) {
   <p class="text-[11.5px] text-slate-400 mt-2 leading-relaxed">${ic("info", "inline -mt-0.5")} الحجز بيتسجل ووقتك بيتحسب لما ${gTxt("تدوس", "تدوسي")} «${hadRes ? "احفظ التعديل" : "أكّد الحجز"}».</p>`;
 }
 function planPreview(pc) {
-  if (priceMasked()) return `<div class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2.5 text-[12.5px] text-amber-900 leading-relaxed">الأسعار مخفية حالياً — اختار نوع السداد وعدد الأقساط فقط، وهتظهر المبالغ الدقيقة في الفاتورة النهائية بعد التوزيع.</div>`;
-  const ps = cartPriceStats();
-  if (ps.allUnpriced) return `<div class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2.5 text-[12.5px] text-amber-900 leading-relaxed"><b>الكتب المختارة جاري تسعيرها حالياً</b> — اختر نسبة المقدم وعدد الأقساط، والمبالغ الدقيقة ستُحسب تلقائياً فور تسعير الكتب.</div>`;
-  const rows = [["عند الاستلام", "مقدم", pc.down]];
-  for (let i = 1; i <= pc.cnt; i++) rows.push([`الشهر ${i}`, `قسط ${i}`, i === pc.cnt ? pc.last : pc.per]);
-  return `${ps.hasMixed ? `<div class="mb-2 rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">الأرقام التالية تخص المسعّر حالياً فقط (<b>${booksWord(ps.pricedQty)}</b>) — وستُعاد الحسبة تلقائياً فور تسعير باقي الكتب (<b>${booksWord(ps.unpricedQty)}</b>).</div>` : ""}<ol class="space-y-0">${rows.map((r, i) => `<li class="flex items-center gap-3 relative py-1.5">
-      ${i < rows.length - 1 ? `<span class="absolute right-[11px] top-7 bottom-[-6px] w-0.5 bg-brand-100"></span>` : ""}
-      <span class="relative z-[1] w-6 h-6 rounded-full ${i ? "bg-brand-100 text-brand-700" : "bg-brand-700 text-white"} text-[11px] font-bold flex items-center justify-center">${i || ic("package-check", "text-[12px]")}</span>
-      <span class="flex-1 text-[13px] text-slate-600">${r[1]} <span class="text-slate-400">· ${r[0]}</span></span><span class="font-bold num text-slate-900 text-[14px]">${moneyTxt(r[2])}</span></li>`).join("")}</ol>
-    ${!pc.ok ? `<div class="mt-2 rounded-xl bg-rose-50 text-rose-700 text-[12.5px] px-3 py-2 flex gap-2">${ic("circle-alert", "mt-0.5")}أقل مقدم مسموح ${moneyTxt(pc.minDown)} (${fmt(APP.emp.settings.MIN_DOWN_PAYMENT_PCT)}%)</div>` : ""}`;
+  const ps = cartPriceStats(), amber = "rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2.5 text-[12.5px] text-amber-900 leading-relaxed";
+  const mergeNote = pc.merge ? `<div class="mb-2 rounded-xl bg-sky-50 ring-1 ring-sky-200 px-3 py-2.5 text-[12.5px] text-sky-900 leading-relaxed">${ic("info", "inline -mt-0.5")} عليك <b class="num">${fmt(pc.merge.old)}</b> ج.م باقي من مرحلة سابقة — قيمة الحجز ده هتتضاف على ${pc.cnt === 1 ? "القسط المتبقي" : "الأقساط المتبقية"} في نفس ${pc.cnt === 1 ? "ميعاده" : "مواعيدها"}. لو محتاج مدة أطول كلّم المسؤول.</div>` : "";
+  if (priceMasked() || ps.allUnpriced) return mergeNote + `<div class="${amber}">${priceMasked() ? "الأسعار مخفية حالياً" : "<b>الكتب المختارة جاري تسعيرها حالياً</b>"} — ${pc.cnt === 1 ? "المبلغ هيتحدد" : "القسطين هيتحسبوا بالتساوي"} أول ما السعر يظهر، ومن غير مقدم.</div>`;
+  return mergeNote + `${ps.hasMixed ? `<div class="mb-2 rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[11.5px] text-amber-900 leading-relaxed">الأرقام للمسعّر حالياً فقط (<b>${booksWord(ps.pricedQty)}</b>) — و${booksWord(ps.unpricedQty)} هتتضاف بعد التسعير${pc.type === "FIRST_FIXED" ? " على القسط التاني" : ""}.</div>` : ""}<ol class="space-y-0">
+    <li class="flex items-center gap-3 relative py-1.5"><span class="absolute right-[11px] top-7 bottom-[-6px] w-0.5 bg-brand-100"></span><span class="relative z-[1] w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center">${ic("package-check", "text-[12px]")}</span><span class="flex-1 text-[13px] text-slate-600">عند الاستلام</span><b class="text-[13px] text-emerald-700">مفيش مقدم</b></li>
+    ${pc.rows.map((r, i) => `<li class="flex items-center gap-3 relative py-1.5">
+      ${i < pc.rows.length - 1 ? `<span class="absolute right-[11px] top-7 bottom-[-6px] w-0.5 bg-brand-100"></span>` : ""}
+      <span class="relative z-[1] w-6 h-6 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold flex items-center justify-center">${i + 1}</span>
+      <span class="flex-1 min-w-0 text-[13px] text-slate-700 leading-snug"><b>${r.label}</b><span class="block text-[11.5px] text-slate-500">${esc(r.when)}${r.old ? ` · باقي ${fmt(r.old)} + الحجز ده ${fmt(r.amount)}` : ""}</span></span><span class="font-bold num text-slate-900 text-[14px]">${moneyTxt(r2(r.amount + r.old))}</span></li>`).join("")}</ol>
+    ${pc.ok ? "" : `<div class="mt-2 rounded-xl bg-rose-50 text-rose-700 text-[12.5px] px-3 py-2 flex gap-2">${ic("circle-alert", "mt-0.5")}${esc(pc.err)}</div>`}`;
 }
 function refreshCartViews() {
   { const cd = document.getElementById("cartDiv"); if (cd && typeof cartDivider === "function") cd.innerHTML = cartDivider(); const nk = document.getElementById("nextKid"); if (nk && typeof nextKidCard === "function") nk.innerHTML = nextKidCard(); }
@@ -1447,9 +1464,8 @@ on("cartInc", id => {
 });
 on("cartDec", id => { id = keyFor(id); APP.cart[id] = (APP.cart[id] || 0) - 1; if (APP.cart[id] <= 0) delete APP.cart[id]; cartChanged(id); });
 on("planMethod", v => { APP.plan.method = v; Emp.dirty = true; refreshCartViews(); });
-on("planDownType", v => { APP.plan.downType = v; APP.plan.down = v === "PERCENTAGE" ? Math.max(25, n(APP.emp.settings.MIN_DOWN_PAYMENT_PCT)) : ceil(Emp.planCalc(Emp.totals().net).minDown); Emp.dirty = true; refreshCartViews(); });
-on("planCount", v => { APP.plan.count = n(v); Emp.dirty = true; refreshCartViews(); });
-on("planDown", v => { APP.plan.down = v; Emp.dirty = true; const html = planPreview(Emp.planCalc(Emp.totals().net)); $$(".plan-preview").forEach(el => el.innerHTML = html); });
+on("planDownType", v => { APP.plan.downType = v; if (v === "FIRST_FIXED" && !(n(APP.plan.down) > 0)) APP.plan.down = Math.ceil(Emp.totals().net / 2) || ""; Emp.dirty = true; refreshCartViews(); });
+on("planDown", v => { APP.plan.down = v; Emp.dirty = true; const pc = Emp.planCalc(Emp.totals().net), html = planPreview(pc); $$(".plan-preview").forEach(el => el.innerHTML = html); $$('.cart-body [data-act="submitRes"], .wiz-pay [data-act="submitRes"]').forEach(b => { b.disabled = !pc.ok; }); });
 Router.add("/e/cart", view => {
   if (!APP.emp.activePhase) { view.innerHTML = Art.empty("cart", "السلة فاضية", "اختار كتب أولادك من «احجز» 😊", `<a href="#/e/books" class="btn btn-primary btn-sm mt-4">${ic("library")} ابدأ الحجز</a>`); return; }
   const t = Emp.totals();
@@ -1460,7 +1476,7 @@ Router.add("/e/cart", view => {
 });
 on("cartStep", v => {
   if (v === "list" && Router.current === "/e/wiz") { Emp.cartStep = "pay"; return wzGo("review"); }
-  if (v === "confirm" && APP.plan.method === "INSTALLMENT" && !Emp.planCalc(Emp.totals().net).ok) return toast("راجع المقدم الأول", "warning");
+  if (v === "confirm" && APP.plan.method === "INSTALLMENT" && !Emp.planCalc(Emp.totals().net).ok) return toast("راجع قيمة القسط الأول", "warning");
   Emp.cartStep = v; refreshCartViews(); const c = document.querySelector(".cart-body,.wiz-pay"); if (c && c.scrollIntoView) c.scrollIntoView({ block: "start", behavior: "smooth" });
 });
 on("cartLater", async () => {
@@ -1525,8 +1541,8 @@ function resSummaryHTML(lines, opts) {
     <div class="flex justify-between text-emerald-600 font-semibold"><span>${ps.hasMixed ? "توفيرك في المسعّر" : "توفيرك"}</span><span class="num">${moneyTxt(cover - net)}</span></div>
     ${ps.hasMixed ? `<div class="text-[11.5px] text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg px-2.5 py-2 leading-relaxed">+ <b>${booksWord(ps.unpricedQty)}</b> جاري تسعيرها حالياً — ستُضاف للإجمالي وخطة الأقساط تلقائياً بخصم العاملين عند التوريد.</div>` : ""}`}
     <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b class="text-slate-900">${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</b><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(net)}</span></div>
-    ${ps.allUnpriced ? `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>السداد المختار</span><b>${esc(payLabel())}${p.method === "INSTALLMENT" ? ` · ${fmt(p.count)} ${n(p.count) > 2 ? "أقساط" : "قسط"}` : ""}</b></div>`
-      : p.method === "INSTALLMENT" ? `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>${ps.hasMixed ? "مقدم المسعّر حالياً" : "مقدم عند الاستلام"}</span><b class="num">${moneyTxt(pc.down)}</b></div><div class="flex justify-between text-[12px] text-slate-600"><span>${ps.hasMixed ? `قسط المسعّر (${pc.cnt} شهور)` : `ثم ${pc.cnt} أقساط شهرية`}</span><b class="num">${moneyTxt(pc.per)}${pc.last !== pc.per ? " (الأخير " + fmt(pc.last) + ")" : ""}</b></div>`
+    ${ps.allUnpriced || priceMasked() ? `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>السداد المختار</span><b>${esc(payLabel())}${p.method === "INSTALLMENT" ? " · من غير مقدم" : ""}</b></div>`
+      : p.method === "INSTALLMENT" ? pc.rows.map((r, i) => `<div class="flex justify-between gap-2 text-[12px] text-slate-600 ${i ? "" : "pt-1"}"><span>${r.label} <span class="text-slate-400">· ${esc(r.when)}</span></span><b class="num whitespace-nowrap">${moneyTxt(r2(r.amount + r.old))}</b></div>`).join("") + (pc.merge ? `<div class="text-[11.5px] text-sky-800">شامل ${fmt(pc.merge.old)} ج.م باقي من مرحلة سابقة</div>` : "")
       : `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>السداد</span><b>${esc(Doc.methodAr(p.method))} عند الاستلام</b></div>`}
   </div>
   <div class="mt-3 rounded-2xl bg-brand-50 text-brand-900 text-[12px] p-3 flex gap-2">${ic("info", "mt-0.5 shrink-0")}<span>يمكنك تعديل حجزك في أي وقت حتى إغلاق المرحلة، وسيصلك إشعار فور تجهيز الكتب للاستلام.</span></div>`;
@@ -1536,14 +1552,14 @@ on("submitRes", async () => {
   if (_submittingRes) return;
   const items = Object.keys(APP.cart).map(id => ({ bookId: bk(id), beneficiary: bn(id), qty: APP.cart[id] }));
   const t = Emp.totals(), pc = Emp.planCalc(t.net);
-  if (APP.plan.method === "INSTALLMENT" && items.length && !pc.ok) return toast(`أقل مقدم مسموح ${moneyTxt(pc.minDown)}`, "warning");
+  if (APP.plan.method === "INSTALLMENT" && items.length && !pc.ok) return toast(pc.err, "warning");
   if (!items.length && !(await UI.confirm({ title: "إلغاء الحجز", message: "الاستمارة فارغة، وسيتم إلغاء حجزك في هذه المرحلة بالكامل. متابعة؟", tone: "danger", ok: "إلغاء الحجز" }))) return;
   _submittingRes = true;
   let r;
   try {
     // R02: نرسل نسخة الحجز التي بُنيت عليها السلة + معرّف ثابت لهذه المحاولة (الإعادة التلقائية تستخدم نفس الحمولة)
     const _h = (APP.emp.myReservations || []).find(x => x.Phase_ID === APP.phaseId) || null;
-    r = await call("SUBMIT_OR_UPDATE_RESERVATION", { baseRev: _h ? String(_h.Last_Modified_At || "") : "", opId: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), phaseId: APP.phaseId, items, paymentMethod: APP.plan.method, paymentChannel: payChannel(), downPaymentType: APP.plan.downType, downPaymentInput: n(APP.plan.down), installmentCount: APP.plan.count }, { block: true });
+    r = await call("SUBMIT_OR_UPDATE_RESERVATION", { baseRev: _h ? String(_h.Last_Modified_At || "") : "", opId: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), phaseId: APP.phaseId, items, paymentMethod: APP.plan.method, paymentChannel: payChannel(), downPaymentType: pc.type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL", downPaymentInput: pc.type === "FIRST_FIXED" ? r2(APP.plan.down) : 0, installmentCount: 2 }, { block: true });
   } finally { _submittingRes = false; }
   if (!r.success) return toast(r.message, "danger");
   if (r.queued) { if (Emp._cartSheet) { Emp._cartSheet.close(); Emp._cartSheet = null; } return UI.open(`<div class="text-center py-4"><div class="text-4xl">${r.busy ? "⏳" : "📴"}</div><h3 class="text-xl font-bold mt-3">حجزك اتحفظ على موبايلك</h3><p class="text-sm text-slate-600 mt-1">${esc(r.message)} — هيوصلك تأكيد أول ما يتبعت. ما تمسحش التطبيق لحد ما يتبعت 🙏</p></div>`, { footer: `<button data-close class="btn btn-primary w-full">تمام</button>` }); }
@@ -2036,7 +2052,7 @@ function wzReviewHTML() {
       <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-brand-50/60"><span class="text-[22px]">${g.emoji}</span><div class="flex-1 min-w-0"><b class="block text-[14px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</span>` : ""}</div>
         <div class="text-left shrink-0"><b class="num text-[13.5px] text-brand-800">${groupPriceHTML(g)}</b><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>
       <ul class="divide-y divide-slate-100 px-3.5">${g.lines.map(l => `<li class="flex items-center gap-2.5 py-2.5 text-[13px]">
-        <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[11.5px] text-slate-500 num">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? `${fmt(l.price)} × ${l.qty} = <b class="text-slate-700">${fmt(n(l.price) * l.qty)} ج.م</b>` : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
+        <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 leading-snug">${esc(typeof bookLbl === "function" ? bookLbl(Emp.bookMap()[l.code], l.name) : l.name)}</div><div class="text-[11.5px] text-slate-500">${priceMasked() ? PRICE_HIDDEN_HTML : n(l.price) ? calcRtl(l.price, l.qty, n(l.price) * l.qty) : `<span class="text-amber-700">يتسعّر مع الشحنة</span>`}</div></div>
         <div class="stepper scale-90 origin-left shrink-0"><button type="button" data-act="cartInc" data-id="${esc(l.key)}" ${l.qty >= maxQ ? "disabled" : ""}>${ic("plus")}</button><span>${l.qty}</span><button type="button" data-act="cartDec" data-id="${esc(l.key)}">${ic(l.qty === 1 ? "trash-2" : "minus")}</button></div>
       </li>`).join("")}</ul>
       <div class="px-3.5 pb-2.5 pt-1 border-t border-slate-100"><button type="button" class="btn btn-ghost btn-sm text-brand-700" data-act="wzEdit" data-id="${esc(g.lines[0].ben || "")}|${esc(g.lines[0].grade || "")}">${ic("pencil", "!w-3.5 !h-3.5")} تعديل أو إضافة كتب</button></div></section>`).join("")
@@ -2169,7 +2185,7 @@ function resShareText() {
   const grpTot = g => g.count && !n(g.net) ? "جاري التسعير" : g.unpriced > 0 ? `${fmt(g.net)} ج.م (+ ${g.unpriced} جاري التسعير)` : `${fmt(g.net)} ج.م`;
   return `📚 ${(Brand.get && Brand.get().platform) || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""} = ${n(l.price) ? fmt(l.qty * n(l.price)) + " ج.م" : "يتسعّر مع الشحنة"}`).join("\n") + `\nالإجمالي: ${grpTot(g)}`).join("\n\n")
     + (ps.allUnpriced ? `\n\nالكتب (${booksWord(t.count)}) جاري تسعيرها حالياً وتُثبَّت بخصم العاملين عند التوريد\nالسداد المختار: ${payLabel()}`
-      : `\n\n${ps.hasMixed ? `إجمالي المسعّر (${booksWord(ps.pricedQty)}): ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)\n+ ${booksWord(ps.unpricedQty)} جاري تسعيرها حالياً وتُضاف تلقائياً عند التوريد` : `الإجمالي: ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)`}` + (APP.plan.method === "INSTALLMENT" ? `\nالسداد: ${payLabel()} · ${pc.cnt} أقساط` : `\nالسداد: ${payLabel()}`));
+      : `\n\n${ps.hasMixed ? `إجمالي المسعّر (${booksWord(ps.pricedQty)}): ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)\n+ ${booksWord(ps.unpricedQty)} جاري تسعيرها حالياً وتُضاف تلقائياً عند التوريد` : `الإجمالي: ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)`}` + (APP.plan.method === "INSTALLMENT" ? `\nالسداد: ${payLabel()} (من غير مقدم)\n` + pc.rows.map(r => `• ${r.label} (${r.when}): ${fmt(r2(r.amount + r.old))} ج.م`).join("\n") : `\nالسداد: ${payLabel()}`));
 }
 on("shareWa", () => { window.open("https://wa.me/?text=" + encodeURIComponent(resShareText()), "_blank"); });
 
@@ -2213,7 +2229,7 @@ Router.add("/e/orders", view => {
         return `<section class="card overflow-hidden">
         <div class="hero text-white p-5"><div class="text-brand-200 text-sm">صافي فاتورتك</div><div class="text-3xl font-bold num mt-1">${money(inv.Net_Final_Invoice_Amount)}</div>
           <div class="mt-3">${UI.progress(paidPct, "bg-gold-400")}</div><div class="flex justify-between text-[12px] text-brand-200 mt-1.5"><span>مسدد ${moneyTxt(inv.Total_Paid_Amount)}</span><span>${Math.round(paidPct)}%</span></div></div>
-        <div class="p-4 grid grid-cols-2 gap-2">${UI.stat("قبل الخصم", `<span class="line-through text-slate-400">${fmt(inv.Total_Cover_Amount)}</span>`)}${UI.stat("وفّرت", `<span class="text-emerald-600">${moneyTxt(inv.Total_Savings)}</span>`)}${UI.stat("المقدم المطلوب", moneyTxt(inv.Down_Payment_Required))}${UI.stat(otherCr > 0 && invRem > 0 ? "صافي المطلوب" : "المتبقي", `<span class="${netRem ? "text-rose-600" : "text-emerald-600"}">${moneyTxt(netRem)}</span>`)}
+        <div class="p-4 grid grid-cols-2 gap-2">${UI.stat("قبل الخصم", `<span class="line-through text-slate-400">${fmt(inv.Total_Cover_Amount)}</span>`)}${UI.stat("وفّرت", `<span class="text-emerald-600">${moneyTxt(inv.Total_Savings)}</span>`)}${planIsInst(inv) ? UI.stat("عند الاستلام", `<span class="text-emerald-600">مفيش مقدم</span>`) : UI.stat("عند الاستلام", moneyTxt(inv.Down_Payment_Required))}${UI.stat(otherCr > 0 && invRem > 0 ? "صافي المطلوب" : "المتبقي", `<span class="${netRem ? "text-rose-600" : "text-emerald-600"}">${moneyTxt(netRem)}</span>`)}
           ${otherCr > 0 && invRem > 0 ? `<div class="col-span-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs p-2.5 font-semibold num">بعد خصم رصيدك السابق (${moneyTxt(otherCr)}) من متبقي الفاتورة (${moneyTxt(invRem)})</div>` : ""}
           ${n(inv.Credit_Balance) ? `<div class="col-span-2 rounded-xl bg-emerald-50 text-emerald-700 text-sm p-3 font-semibold">لك رصيد مستحق الرد ${moneyTxt(inv.Credit_Balance)}</div>` : ""}</div>
         <div class="px-4 pb-4 flex items-center justify-between text-[12px] text-slate-500"><span>${esc(inv.Emp_Inv_ID)}</span>${pill(inv.Invoice_Status)}</div></section>`;
@@ -2240,7 +2256,7 @@ on("printInv", () => {
   const priorCredit = Math.round((r.myInvoices || []).filter(x => x.Emp_Inv_ID !== inv.Emp_Inv_ID).reduce((s, x) => s + n(x.Credit_Balance), 0) * 100) / 100;
   Doc.show("فاتورة " + inv.Emp_Inv_ID, Doc.invoice({ no: inv.Emp_Inv_ID, date: inv.Issue_Date, phase: r.activePhase.Phase_Name, status: inv.Invoice_Status, method: inv.Payment_Plan_Type, count: n(inv.Installments_Count), emp: docEmp(),
     lines: Emp.phaseItems().map(i => ({ code: i.Book_ID, name: (bm[i.Book_ID] || {}).Book_Name || i.Book_ID, grade: (bm[i.Book_ID] || {}).Grade, ben: i.Beneficiary, req: n(i.Requested_Qty), choice: i.Waitlist_Choice, alloc: n(i.Allocated_Qty), deliv: n(i.Delivered_Qty), ret: n(i.Returned_Qty), price: i.Unit_Emp_Price, cover: i.Unit_Cover_Price })),
-    adj: n(h.Invoice_Adjustment), adjReason: h.Adjustment_Reason, paid: inv.Total_Paid_Amount, remaining: inv.Remaining_Balance, credit: inv.Credit_Balance, priorCredit, down: inv.Down_Payment_Required,
+    adj: n(h.Invoice_Adjustment), adjReason: h.Adjustment_Reason, paid: inv.Total_Paid_Amount, remaining: inv.Remaining_Balance, credit: inv.Credit_Balance, priorCredit, merged: !!inv.Plan_Merged_With, extended: !!inv.Plan_Exception,
     schedule: Emp.installments().map(x => ({ label: x.Admin_Custom_Notes || "قسط " + x.Installment_No, due: x.Due_Date, amount: x.Scheduled_Amount, paid: x.Paid_Amount, status: x.Status })) }), { file: inv.Emp_Inv_ID, ref: inv.Emp_Inv_ID });
 });
 /** طلب الحجز كمستند (صورة أو PDF) — من السلة الحالية */
@@ -2256,7 +2272,7 @@ on("printRes", () => {
   lines.sort((a, b) => a._g - b._g);
   const pc = Emp.planCalc(Emp.totals().net);
   Doc.show("طلب حجز", Doc.reservation({ no: h.Res_ID || "مسودة", date: h.Created_At || new Date().toISOString(), phase: r.activePhase.Phase_Name, status: Emp.dirty || !h.Res_ID ? "غير محفوظ" : "مؤكد", emp: docEmp(), lines,
-    plan: { method: APP.plan.method, down: pc.down, count: pc.cnt, per: pc.per, last: pc.last } }), { file: "طلب-حجز-" + (h.Res_ID || APP.user.empId), ref: Emp.dirty ? "" : h.Res_ID });
+    plan: { method: APP.plan.method, rows: Emp.dirty || !priceMasked() ? pc.rows : [], old: pc.merge ? pc.merge.old : 0 } }), { file: "طلب-حجز-" + (h.Res_ID || APP.user.empId), ref: Emp.dirty ? "" : h.Res_ID });
 });
 on("printRcptE", no => {
   const p = APP.emp.myPayments.find(x => x.Receipt_No === no); if (!p) return; const inv = APP.emp.myInvoices.find(i => i.Emp_Inv_ID === p.Emp_Inv_ID) || {};
