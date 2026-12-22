@@ -4498,6 +4498,16 @@ const OperationsEngine = {
     return list.filter(r => r.a > 0).map(r => r.p ? r : { d: r.d, a: r.a });
   },
 
+  /** يوم وصول مجموع المدفوع إلى نص القسط الأول على الأقل ("" لو لم يصل أو نزل عنه بإلغاء/رد) — هو الذي يحدد شهر القسط الأول */
+  firstPaymentDate_: function(list, paid, firstAmount) {
+    const min = FinancialEngine.roundCurrency(firstAmount / 2);
+    if (!(paid > 0.004) || paid + 0.004 < min) return "";
+    let sum = 0;
+    const hit = list.map(p => ({ d: Util.str(p.Payment_Date).slice(0, 10), a: Util.num(p.Amount) })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0)
+      .find(p => (sum += p.a) + 0.004 >= min);
+    return hit ? hit.d : "";
+  },
+
   /** فاتورة تحركت مواعيدها (دفعة أولى/استلام): الفواتير المضافة على أقساطها تتحرك معها. moved = { invId: { قديم: جديد } } */
   followMerged_: function(moved) {
     const S = this.S(), phases = {}, done = {};
@@ -4556,7 +4566,7 @@ const OperationsEngine = {
       if (net === 0 && paid === 0 && (!old || h.Res_Status === "Cancelled")) return; // فاتورة محذوفة أو بلا قيمة
       const dsd = Util.str(phase.Delivery_Start_Date).slice(0, 10), base = (old && old.Plan_Base_Date) || (dsd && dsd > today ? dsd : today);
       const isInst = h.Payment_Method_Selected === "INSTALLMENT";
-      // القسط الأول في شهر أول دفعة (أياً كان وقتها)، وإلا شهر الاستلام، والباقي شهراً بعد شهر. قبل الاستلام والدفع: موعد مبدئي بلا تاريخ معروض.
+      // القسط الأول في شهر أول دفعة (لما المدفوع يوصل نص القسط الأول — قاعدة داخلية لا تُعرض للعضو)، وإلا شهر الاستلام، والباقي شهراً بعد شهر. قبل الاستلام والدفع: موعد مبدئي بلا تاريخ معروض.
       // المواعيد ثابتة فقط في: المضافة على أقساط مرحلة سابقة، وجدولة المدير (FIXED)، والاستثناء (Plan_Schedule)
       const anchor = isInst && old ? Util.str(old.Plan_Anchor) : "", labels = {};
       let dates = isInst && old ? Util.str(old.Plan_Due_Dates).split(",").filter(Boolean) : [];
@@ -4576,7 +4586,8 @@ const OperationsEngine = {
       const auto = isInst && !merged && !custom.length && anchor !== "FIXED";
       if (auto) {
         const firstOf = list => list.map(x => Util.str(x).slice(0, 10)).filter(Boolean).sort()[0] || "";
-        const start = firstOf(payments.filter(p => Util.str(p.Emp_Inv_ID) === invId && Util.num(p.Amount) > 0).map(p => p.Payment_Date))
+        const start = this.firstPaymentDate_(payments.filter(p => Util.str(p.Emp_Inv_ID) === invId), paid,
+            net > 0 ? FinancialEngine.installmentPlan(net, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(today, count, 0)).schedule[0].amount : 0)
           || firstOf(mine.filter(i => Util.num(i.Delivered_Qty) > 0).map(i => i.Delivered_At));
         const was = dates;
         dates = FinancialEngine.monthlyDates(start || (dsd > today ? dsd : today), count, 0);

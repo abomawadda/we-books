@@ -161,11 +161,15 @@ rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k
   [[2027, 1, 5], [2027, 1, 31]].forEach(([y, m, d]) => { go(y, m, d); c.__job(); eq([late(), plan9().map(x => x[1])], [0, ['مع الاستلام', 'الشهر اللي بعده']], 'no date before receipt'); });
   // دفعة قبل الاستلام: شهرها هو الأول، وإلغاؤها يرجّع «مع الاستلام»، والاستلام يثبّت الشهر
   const pay9 = a => ok(call('RECORD_EMPLOYEE_PAYMENT', { empInvId: iv9().Emp_Inv_ID, amount: a, paymentMethod: 'CASH' }, A9), 'pay 9').receiptNo, void9 = no => ok(call('VOID_EMPLOYEE_PAYMENT', { receiptNo: no, reason: 'خطأ' }, A9), 'void 9');
-  let rc = pay9(10); eq(plan9(), [['2027-01-31', ''], ['2027-02-28', '']], 'first payment before receipt'); go(2027, 2, 1); void9(rc); eq(plan9().map(x => x[1]), ['مع الاستلام', 'الشهر اللي بعده'], 'void ⇒ back to receipt');
+  const half9 = () => { const f = c.__DB.getAllRecords(T.INSTALLMENTS).find(i => i.Installment_No === 1).Scheduled_Amount; return Math.ceil(f / 2 * 100) / 100; };
+  let rc = pay9(half9() - 1); eq(plan9().map(x => x[1]), ['مع الاستلام', 'الشهر اللي بعده'], 'below half of first: no anchor'); void9(rc);
+  k.now += 6e4; rc = pay9(half9()); eq(plan9(), [['2027-01-31', ''], ['2027-02-28', '']], 'first payment before receipt'); go(2027, 2, 1); void9(rc); eq(plan9().map(x => x[1]), ['مع الاستلام', 'الشهر اللي بعده'], 'void ⇒ back to receipt');
   go(2027, 2, 2); ok(call('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, A9), 'deliver 9'); eq(plan9(), [['2027-02-28', ''], ['2027-03-31', '']], 'receipt month then next');
   [[2027, 2, 2, 0], [2027, 2, 28, 0], [2027, 3, 1, 1], [2027, 3, 31, 1], [2027, 4, 1, 2]].forEach(([y, m, d, x]) => { go(y, m, d); c.__job(); eq(late(), x, 'overdue on ' + [y, m, d]); });
   // أول دفعة متأخرة: القسط الأول شهرها والثاني اللي بعده، ودفعة لاحقة لا تحرّك شيئاً
-  rc = pay9(10); eq([plan9(), late()], [[['2027-04-30', ''], ['2027-05-31', '']], 0], 'late first payment re-anchors'); go(2027, 5, 3); pay9(10); eq(plan9().map(x => x[0]), ['2027-04-30', '2027-05-31'], 'second payment moves nothing');
+  rc = pay9(10); eq([plan9().map(x => x[0]), late()], [['2027-02-28', '2027-03-31'], 2], 'small payment does not lift overdue'); go(2027, 4, 6);
+  const rest9 = pay9(half9() - 10); eq([plan9(), late()], [[['2027-04-30', ''], ['2027-05-31', '']], 0], 'late first payment re-anchors'); go(2027, 5, 3); pay9(10); eq(plan9().map(x => x[0]), ['2027-04-30', '2027-05-31'], 'second payment moves nothing');
+  void9(rest9); go(2027, 5, 4); eq(plan9().map(x => x[0]), ['2027-02-28', '2027-03-31'], 'void below half ⇒ back to receipt month');
   const core = require('fs').readFileSync(require('path').join(__dirname, '../web/js/core.js'), 'utf8'), src = core.slice(core.indexOf('const day = v'), core.indexOf('\n', core.indexOf('const dueTxt')));
   const dueTxt = new Function(src + ';return dueTxt')();
   eq(['2027-02-28', '2028-02-29', '2028-02-28', '2027-12-31', '2027-01-02', ''].map(x => dueTxt(x)), ['فبراير 2027', 'فبراير 2028', '2028-02-28', 'ديسمبر 2027', '2027-01-02', ''], 'month label'); eq(dueTxt('2027-01-31', 0), '2027-01-31', 'cash keeps its date');
