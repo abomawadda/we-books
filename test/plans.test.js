@@ -110,4 +110,42 @@ eq(inst('1003', 'PH-03').map(x => x[1])[0], 50, 'custom first'); eq([inst('1003'
 ok(api('CUSTOMIZE_EMP_INSTALLMENTS', { resId: inv('1003', 'PH-03').Res_ID, paymentMethod: 'CASH' }, fin), 'to cash'); eq(inst('1003', 'PH-03').length, 1, 'cash = one');
 // الدفاتر متطابقة: لكل فاتورة تقسيط، مجموع الأقساط = الصافي والمتبقي = المتبقي
 rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k.Emp_Inv_ID === i.Emp_Inv_ID), t = k => Math.round(x.reduce((s, y) => s + y[k], 0) * 100) / 100; eq([t('Scheduled_Amount'), t('Remaining_Inst_Amount')], [i.Net_Final_Invoice_Amount, i.Remaining_Balance], 'reconcile ' + i.Emp_Inv_ID); });
+// ---- 8) مراجعة 22 ديسمبر: إلغاء إيصال بعد المد · المرحلة الجديدة بعد المد · تعديل خطة فات موعدها
+{
+  const clock2 = { now: new Date(2026, 10, 5, 9).getTime() }, at2 = (y, m, d, h = 9) => { clock2.now = new Date(y, m - 1, d, h).getTime(); };
+  const { ctx: c } = makeContext(clock2), T = c.__S, api2 = (a, p, t) => c.__api(a, p || {}, t), all = n => c.__DB.getAllRecords(n);
+  ok(c.__init(true), 'init 8');
+  const tok = (u, p) => ok(api2('LOGIN_ADMIN', { username: u, password: p }), u).sessionToken, A2 = tok('admin', 'Admin@2026'), co = tok('coord', 'Coord@2026'), fi = tok('finance', 'Finance@2026'), st = tok('store', 'Store@2026');
+  const EE = {}; [['1001', '4512', '01012345678'], ['1002', '8834', '01122334455'], ['1003', '0921', '01233445566']].forEach(([id, l4, m]) => { EE[id] = ok(api2('LOGIN_EMPLOYEE', { empId: id, natIdLast4: l4, mobile: m }), id).sessionToken; });
+  const bk2 = (e, ph, ids) => ok(api2('SUBMIT_OR_UPDATE_RESERVATION', { empId: e, phaseId: ph, items: ids.map(b => ({ bookId: b, qty: 1 })), paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, EE[e]), 'book ' + e);
+  const iv = (e, ph) => all(T.EMP_INVOICES).find(i => i.Emp_ID === e && i.Phase_ID === ph), ins = (e, ph) => all(T.INSTALLMENTS).filter(i => i.Emp_Inv_ID === iv(e, ph).Emp_Inv_ID).sort((a, b) => a.Due_Date < b.Due_Date ? -1 : 1);
+  const sup2 = (ph, date) => { const bm = {}; all(T.BOOKS).forEach(b => { bm[b.Book_ID] = b; }); const po = ok(api2('GENERATE_PO_SNAPSHOT', { phaseId: ph }, co), 'po').snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0);
+    ok(api2('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: ph, supplierInvoiceNo: 'V-' + ph, invoiceDate: date, volumeDiscountPct: 0, items: po.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: bm[p.Book_ID].Cover_Price, itemDiscPct: 20 })) }, st), 'inv');
+    ok(api2('RUN_ALLOCATION_ENGINE', { phaseId: ph }, co), 'alloc'); };
+  const pay2 = (e, ph, a) => ok(api2('RECORD_EMPLOYEE_PAYMENT', { empInvId: iv(e, ph).Emp_Inv_ID, amount: a, paymentMethod: 'CASH' }, fi), 'pay').receiptNo, undo = no => ok(api2('VOID_EMPLOYEE_PAYMENT', { receiptNo: no, reason: 'خطأ' }, A2), 'void');
+  const good = (e, ph, l) => { const v = iv(e, ph), x = ins(e, ph), s = k => Math.round(x.reduce((a, i) => a + i[k], 0) * 100) / 100; eq([s('Scheduled_Amount'), s('Remaining_Inst_Amount'), x.filter(i => i.Status === 'Overdue').length], [v.Net_Final_Invoice_Amount, v.Remaining_Balance, 0], l); };
+  ['1001', '1002', '1003'].forEach(e => bk2(e, 'PH-01', ['BK-101', 'BK-102'])); at2(2027, 1, 2); sup2('PH-01', '2027-01-02');
+  // إيصالان قبل المد ودفعة بعده، ثم يُلغى أحد القديمين
+  const r1 = pay2('1001', 'PH-01', 50); at2(2027, 1, 2, 10); const r2 = pay2('1001', 'PH-01', 20.5); at2(2027, 1, 3); ok(api2('EXTEND_EMP_PLAN', { empId: '1001', months: 6, reason: 'x' }, A2), 'ext');
+  at2(2027, 1, 4); const first = ins('1001', 'PH-01').find(i => i.Installment_No === 1).Scheduled_Amount, r3 = pay2('1001', 'PH-01', first);
+  at2(2027, 1, 10); undo(r1); good('1001', 'PH-01', 'void after extension: spread, not overdue');
+  eq(ins('1001', 'PH-01').filter(i => i.Installment_No === 0).map(i => i.Scheduled_Amount), [20.5], 'paid line keeps only what is still paid');
+  eq(ins('1001', 'PH-01').find(i => i.Installment_No === 1).Paid_Amount, first, 'later payment still counts for month 1');
+  const snap = JSON.stringify(ins('1001', 'PH-01')); c.__job(); eq(JSON.stringify(ins('1001', 'PH-01')), snap, 'stable on re-sync');
+  undo(r2); good('1001', 'PH-01', 'second void'); eq(ins('1001', 'PH-01').some(i => i.Installment_No === 0), false, 'paid line gone'); undo(r3); good('1001', 'PH-01', 'void of a later payment');
+  pay2('1001', 'PH-01', 50); good('1001', 'PH-01', 'pay again'); eq(ins('1001', 'PH-01')[0].Paid_Amount > 0, true, 'new payment covers month 1');
+  // مرحلة جديدة لعضو مدته ممدودة 6 شهور: على أول قسطين فقط
+  ok(api2('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, co), 'dlv'); ok(api2('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'ث', startDate: '2027-01-10', endDate: '2027-01-20' }, co), 'p2'); ok(api2('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, co), 'open');
+  bk2('1001', 'PH-02', ['BK-301']); bk2('1003', 'PH-02', ['BK-301']); at2(2027, 1, 22); sup2('PH-02', '2027-01-22');
+  eq(ins('1001', 'PH-02').map(i => i.Due_Date), ['2027-03-01', '2027-04-01'], 'exception does not extend the new phase'); good('1001', 'PH-02', 'ph2 sums'); eq(iv('1001', 'PH-02').Plan_Merged_With, iv('1001', 'PH-01').Emp_Inv_ID, 'merged marker');
+  // تعديل خطة: قبل أول قسط مسموح للمالية بنفس المواعيد، وبعده للمدير ومن الشهر القادم
+  const plan = (e, t) => api2('CUSTOMIZE_EMP_INSTALLMENTS', { resId: iv(e, 'PH-01').Res_ID, paymentMethod: 'INSTALLMENT', downPaymentType: 'FIRST_FIXED', downPaymentInput: 60, installmentCount: 2 }, t);
+  ok(plan('1002', fi), 'finance before first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-02-01', '2027-03-01'], 'dates kept');
+  at2(2027, 4, 10); c.__job(); fail(plan('1002', fi), 'finance after first due', /لمدير المنظومة/);
+  ok(plan('1002', A2), 'admin after first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-05-01', '2027-06-01'], 'starts next month'); good('1002', 'PH-01', 'nothing born overdue');
+  // إلغاء إيصال بعد انتهاء كل مواعيد الجدول: قسط جديد الشهر القادم
+  const r4 = pay2('1003', 'PH-01', 40); ok(api2('EXTEND_EMP_PLAN', { empId: '1003', months: 1, reason: 'x' }, A2), 'ext 1'); at2(2027, 5, 10); undo(r4);
+  eq(ins('1003', 'PH-01').filter(i => i.Due_Date === '2027-06-01').map(i => i.Remaining_Inst_Amount), [40], 'late void lands next month');
+}
+
 console.log('PLANS ALL PASSED:', passed, 'checks');
