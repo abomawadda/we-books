@@ -81,6 +81,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   // ---------------------------------------------------------------- أدوات
   title() { return (APP && APP.title) || "مبادرة الكتب الخارجية"; },
   money(v) { const x = Math.round(n(v) * 100) / 100; return x.toLocaleString("en-US", { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }); },
+  due(v, no, label) { const t = dueTxt(v, no, label); return /^\d{4}-/.test(t) || !t ? Doc.date(v) : t; },
   date(v) { const s = String(v || "").slice(0, 10) || new Date().toISOString().slice(0, 10), m = s.match(/^(\d{4})-(\d\d)-(\d\d)$/); return m ? `${+m[3]}/${+m[2]}/${m[1]}` : s; },
   dateTime(v) {
     if (!v) return "—";
@@ -206,7 +207,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
       + (split ? `<tr class="tot-row"><td colspan="4" style="text-align:right;font-weight:800">الإجمالي${order.length > 1 ? ` (${order.length} ${order.length > 2 ? "أفراد" : "فردين"})` : ""}</td><td class="c num"><b>${lines.reduce((a, l) => a + qOf(l), 0)}</b></td><td></td><td></td><td class="l num"><b>${Doc.money(gross)}</b></td></tr>` : "");
     // فاتورة قصيرة ← ملخص الإجماليات في شريط مضغوط لتكفي صفحة A5 واحدة؛ الطويلة تبقى بالتفصيل
     const rowsCount = lines.length + (split ? order.length + 1 : 0), compact = rowsCount <= 26;
-    const sched = (d.schedule || []).length ? `<table><thead><tr><th>القسط</th><th class="c">الاستحقاق</th><th class="l">القيمة</th><th class="l">المسدد</th><th class="c">الحالة</th></tr></thead><tbody>${d.schedule.map(s => `<tr><td>${esc(s.label)}</td><td class="c num">${esc(Doc.date(s.due))}</td><td class="l num">${Doc.money(s.amount)}</td><td class="l num">${Doc.money(s.paid)}</td><td class="c"><span class="badge ${s.status === "Paid" ? "g" : s.status === "Overdue" ? "r" : ""}">${esc(ar(s.status))}</span></td></tr>`).join("")}</tbody></table>` : "";
+    const sched = (d.schedule || []).length ? `<table><thead><tr><th>القسط</th><th class="c">الاستحقاق</th><th class="l">القيمة</th><th class="l">المسدد</th><th class="c">الحالة</th></tr></thead><tbody>${d.schedule.map(s => `<tr><td>${esc(s.label)}</td><td class="c num">${esc(Doc.due(s.due, s.no, s.dl))}</td><td class="l num">${Doc.money(s.amount)}</td><td class="l num">${Doc.money(s.paid)}</td><td class="c"><span class="badge ${s.status === "Paid" ? "g" : s.status === "Overdue" ? "r" : ""}">${esc(ar(s.status))}</span></td></tr>`).join("")}</tbody></table>` : "";
     const invRem = n(d.remaining), priorCr = Math.max(0, n(d.priorCredit));
     const creditApplied = Math.min(invRem, priorCr);
     const netDue = Math.max(0, Math.round((invRem - priorCr) * 100) / 100);

@@ -169,8 +169,8 @@ function getDatabaseSchemaDefinition_() {
     { name: S.SUP_INV_ITEMS, color: "#ea580c", headers: ["Sup_Inv_Item_ID", "Sup_Inv_ID", "Book_ID", "Ordered_Qty", "Received_Qty", "Variance_Qty", "Cover_Price_Invoiced", "Item_Discount_Pct_Invoiced", "Unit_Price_After_First_Disc", "Allocated_Volume_Disc_Per_Unit", "Actual_Unit_Net_Cost", "Total_Line_Net_Cost", "Matching_Flag", "Admin_Decision_Notes", "Damaged_Qty", "Price_Mismatch"] },
     { name: S.INVENTORY, color: "#15803d", headers: ["Trans_ID", "Trans_Timestamp", "Phase_ID", "Book_ID", "Batch_Ref_ID", "Movement_Type", "Qty_Change", "Unit_Actual_Cost", "Reference_Doc_ID", "Recorded_By", "Notes"] },
     { name: S.DELIVERY_RETURNS, color: "#16a34a", headers: ["Doc_ID", "Doc_Type", "Phase_ID", "Party_ID", "Trans_Date", "Book_ID", "Qty", "Unit_Price_Applied", "Total_Amount_Impact", "Return_Reason", "Handled_By", "Printed_Receipt_No", "Received_By", "Res_Item_ID"] },
-    { name: S.EMP_INVOICES, color: "#0f766e", headers: ["Emp_Inv_ID", "Phase_ID", "Emp_ID", "Res_ID", "Issue_Date", "Total_Allocated_Amount", "Total_Delivered_Amount", "Total_Returns_Credit", "Net_Final_Invoice_Amount", "Down_Payment_Required", "Installments_Count", "Total_Paid_Amount", "Remaining_Balance", "Payment_Plan_Type", "Invoice_Status", "Total_Cover_Amount", "Total_Savings", "Plan_Base_Date", "Credit_Balance", "Plan_Due_Dates", "Plan_Merged_With", "Plan_Schedule", "Plan_Exception"] },
-    { name: S.INSTALLMENTS, color: "#0d9488", headers: ["Inst_ID", "Emp_Inv_ID", "Emp_ID", "Installment_No", "Due_Date", "Scheduled_Amount", "Paid_Amount", "Remaining_Inst_Amount", "Status", "Admin_Custom_Notes"] },
+    { name: S.EMP_INVOICES, color: "#0f766e", headers: ["Emp_Inv_ID", "Phase_ID", "Emp_ID", "Res_ID", "Issue_Date", "Total_Allocated_Amount", "Total_Delivered_Amount", "Total_Returns_Credit", "Net_Final_Invoice_Amount", "Down_Payment_Required", "Installments_Count", "Total_Paid_Amount", "Remaining_Balance", "Payment_Plan_Type", "Invoice_Status", "Total_Cover_Amount", "Total_Savings", "Plan_Base_Date", "Credit_Balance", "Plan_Due_Dates", "Plan_Merged_With", "Plan_Schedule", "Plan_Exception", "Plan_Anchor"] },
+    { name: S.INSTALLMENTS, color: "#0d9488", headers: ["Inst_ID", "Emp_Inv_ID", "Emp_ID", "Installment_No", "Due_Date", "Scheduled_Amount", "Paid_Amount", "Remaining_Inst_Amount", "Status", "Admin_Custom_Notes", "Due_Label"] },
     { name: S.EMP_PAYMENTS, color: "#059669", headers: ["Payment_ID", "Receipt_No", "Emp_ID", "Emp_Inv_ID", "Payment_Date", "Amount", "Payment_Method", "Transaction_Ref", "Collected_By", "Is_Voided", "Void_Reason", "Voided_By", "Payment_Type", "Idem_Key", "Group_No"] },
     { name: S.SUP_LEDGER, color: "#be123c", headers: ["Sup_Trans_ID", "Supplier_ID", "Phase_ID", "Trans_Date", "Trans_Type", "Reference_ID", "Debit_Amount", "Credit_Amount", "Payment_Channel", "Document_Ref", "Recorded_By", "Notes"] },
     { name: S.EXPENSES, color: "#9f1239", headers: ["Expense_ID", "Expense_Date", "Phase_ID", "Expense_Category", "Amount", "Beneficiary_Name", "Allocation_Method", "Receipt_Doc_No", "Recorded_By", "Notes"] },
@@ -238,10 +238,11 @@ const FinancialEngine = {
   /** نوع خطة التقسيط: EQUAL أقساط متساوية · FIRST_FIXED قسط أول بمبلغ محدد والباقي بعده. القيم القديمة (مقدم نسبة/مبلغ) تُعامل كأقساط متساوية */
   planType: function(type) { return type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL"; },
 
-  /** مواعيد شهرية: أول كل شهر بدءاً من الشهر التالي لـ baseDate */
-  monthlyDates: function(baseDate, count) {
+  /** مواعيد بالشهر (بلا يوم محدد): العضو يدفع في أي يوم من الشهر، فالاستحقاق يُحفظ آخر يوم فيه — بدءاً من الشهر التالي لـ baseDate (from = 0: من شهر baseDate نفسه) */
+  monthlyDates: function(baseDate, count, from) {
+    const first = from === undefined ? 1 : from;
     const base = Util.parseDate(baseDate) || new Date(), out = [];
-    for (let i = 1; i <= count; i++) out.push(Utilities.formatDate(new Date(base.getFullYear(), base.getMonth() + i, 1), Util.tz(), "yyyy-MM-dd"));
+    for (let i = first; i < first + count; i++) out.push(Utilities.formatDate(new Date(base.getFullYear(), base.getMonth() + i + 1, 0), Util.tz(), "yyyy-MM-dd"));
     return out;
   },
 
@@ -1707,7 +1708,7 @@ const OperationsEngine = {
           Util.require(firstAmount > 0, "اكتب قيمة القسط الأول.");
           Util.require(!allPriced || firstAmount < totalEmp, "القسط الأول (" + firstAmount + " ج.م) لازم يكون أقل من إجمالي الحجز (" + totalEmp + " ج.م) — أو اختر الدفع كاش.");
         }
-        plan = FinancialEngine.installmentPlan(totalEmp, planType, firstAmount, FinancialEngine.monthlyDates(phase.Delivery_Start_Date, instCount));
+        plan = FinancialEngine.installmentPlan(totalEmp, planType, firstAmount, FinancialEngine.monthlyDates(phase.Delivery_Start_Date, instCount, 0));
         // الحد الائتماني: المؤجل في هذا الحجز + المتبقي على الموظف من مراحل أخرى
         const limit = Util.num(emp.Max_Credit_Limit) || settings.DEFAULT_CREDIT_LIMIT || 0;
         const otherOpen = DB_Engine.getAllRecords(S.EMP_INVOICES)
@@ -4356,7 +4357,7 @@ const OperationsEngine = {
       const t = totals.get(h.Res_ID);
       if (!t) return;
       const emp = FinancialEngine.roundCurrency(t.emp), instal = h.Payment_Method_Selected === "INSTALLMENT";
-      const plan = instal && emp ? FinancialEngine.installmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(Util.today(), Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS)) : null;
+      const plan = instal && emp ? FinancialEngine.installmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(Util.today(), Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS, 0)) : null;
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, {
         Total_Emp_Value: emp, Total_Cover_Value: FinancialEngine.roundCurrency(t.cover),
         Calculated_Down_Payment: plan ? plan.downPaymentAmount : emp, Installment_Value: plan ? plan.averageInstallmentValue : 0,
@@ -4472,7 +4473,7 @@ const OperationsEngine = {
     const dates = {};
     installments.forEach(x => {
       const id = Util.str(x.Emp_Inv_ID), due = Util.str(x.Due_Date).slice(0, 10);
-      if (mine[id] && Util.num(x.Remaining_Inst_Amount) > 0.004 && due > base) (dates[due] = dates[due] || {})[id] = 1;
+      if (mine[id] && Util.num(x.Remaining_Inst_Amount) > 0.004 && due.slice(0, 7) >= base.slice(0, 7) && !x.Due_Label) (dates[due] = dates[due] || {})[id] = 1;
     });
     const list = Object.keys(dates).sort().slice(0, FinancialEngine.PLAN_PARTS), invIds = {};
     list.forEach(d => Object.assign(invIds, dates[d]));
@@ -4490,11 +4491,31 @@ const OperationsEngine = {
     const pre = list.find(r => r.p), gap = pre ? RC(pre.a - Math.max(0, paidBefore)) : 0;
     if (!(gap > 0.004)) return null;
     pre.a = RC(pre.a - gap);
-    let open = list.filter(r => !r.p && r.d > today);
+    let open = list.filter(r => !r.p && r.d.slice(0, 7) > today.slice(0, 7));
     if (!open.length) { open = [{ d: FinancialEngine.monthlyDates(today, 1)[0], a: 0 }]; list.push(open[0]); }
     const each = Math.floor(gap / open.length);
     open.forEach((r, i) => { r.a = RC(r.a + (i === open.length - 1 ? gap - each * i : each)); });
     return list.filter(r => r.a > 0).map(r => r.p ? r : { d: r.d, a: r.a });
+  },
+
+  /** فاتورة تحركت مواعيدها (دفعة أولى/استلام): الفواتير المضافة على أقساطها تتحرك معها. moved = { invId: { قديم: جديد } } */
+  followMerged_: function(moved) {
+    const S = this.S(), phases = {}, done = {};
+    let ids = Object.keys(moved);
+    while (ids.length) {
+      const next = [];
+      DB_Engine.getAllRecords(S.EMP_INVOICES).forEach(v => {
+        const id = Util.str(v.Emp_Inv_ID), src = Util.str(v.Plan_Merged_With).split(",").find(x => ids.indexOf(x) !== -1);
+        if (!src || done[id] || Util.str(v.Plan_Schedule)) return;
+        const was = Util.str(v.Plan_Due_Dates), now = was.split(",").map(d => moved[src][d] || d).join(",");
+        done[id] = 1;
+        if (now === was) return;
+        DB_Engine.updateRecordByPK(S.EMP_INVOICES, "Emp_Inv_ID", id, { Plan_Due_Dates: now });
+        moved[id] = moved[src]; next.push(id); phases[Util.str(v.Phase_ID)] = 1;
+      });
+      ids = next;
+    }
+    Object.keys(phases).forEach(p => this.syncEmployeeInvoicesForPhase_(p));
   },
 
   syncEmployeeInvoicesForPhase_: function(phaseId) {
@@ -4510,7 +4531,7 @@ const OperationsEngine = {
     const otherInst = DB_Engine.getAllRecords(S.INSTALLMENTS).filter(i => String(i.Emp_Inv_ID).indexOf(prefix) !== 0);
     const payments = DB_Engine.getAllRecords(S.EMP_PAYMENTS).filter(p => !Util.bool(p.Is_Voided));
     const today = Util.today();
-    const newInv = [], newInst = [];
+    const newInv = [], newInst = [], moved = {};
 
     headers.forEach(h => {
       const empId = Util.str(h.Emp_ID);
@@ -4535,7 +4556,9 @@ const OperationsEngine = {
       if (net === 0 && paid === 0 && (!old || h.Res_Status === "Cancelled")) return; // فاتورة محذوفة أو بلا قيمة
       const dsd = Util.str(phase.Delivery_Start_Date).slice(0, 10), base = (old && old.Plan_Base_Date) || (dsd && dsd > today ? dsd : today);
       const isInst = h.Payment_Method_Selected === "INSTALLMENT";
-      // مواعيد الأقساط تُثبَّت على الفاتورة عند إصدارها فلا تتحرك مع أي سداد أو تعديل لاحق
+      // القسط الأول في شهر أول دفعة (أياً كان وقتها)، وإلا شهر الاستلام، والباقي شهراً بعد شهر. قبل الاستلام والدفع: موعد مبدئي بلا تاريخ معروض.
+      // المواعيد ثابتة فقط في: المضافة على أقساط مرحلة سابقة، وجدولة المدير (FIXED)، والاستثناء (Plan_Schedule)
+      const anchor = isInst && old ? Util.str(old.Plan_Anchor) : "", labels = {};
       let dates = isInst && old ? Util.str(old.Plan_Due_Dates).split(",").filter(Boolean) : [];
       let merged = isInst && old && dates.length ? Util.str(old.Plan_Merged_With) : "";
       let custom = isInst && old ? this.planRows_(old.Plan_Schedule) : [], released = null;
@@ -4545,11 +4568,20 @@ const OperationsEngine = {
         released = this.releaseVoidedPaid_(custom, net, before, today);
         if (released) { custom = released; dates = released.filter(r => !r.p).map(r => r.d); }
       }
-      if (isInst && !dates.length) {
-        const count = Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS;
-        const m = count > FinancialEngine.PLAN_PARTS ? null : this.mergeTarget_(empId, base, otherInv, otherInst);
-        dates = m ? m.dates : FinancialEngine.monthlyDates(base, count);
-        merged = m ? m.invIds.join(",") : "";
+      const count = Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS;
+      if (isInst && !dates.length && !anchor && count <= FinancialEngine.PLAN_PARTS) {
+        const m = this.mergeTarget_(empId, dsd > today ? dsd : today, otherInv, otherInst);
+        if (m) { dates = m.dates; merged = m.invIds.join(","); }
+      }
+      const auto = isInst && !merged && !custom.length && anchor !== "FIXED";
+      if (auto) {
+        const firstOf = list => list.map(x => Util.str(x).slice(0, 10)).filter(Boolean).sort()[0] || "";
+        const start = firstOf(payments.filter(p => Util.str(p.Emp_Inv_ID) === invId && Util.num(p.Amount) > 0).map(p => p.Payment_Date))
+          || firstOf(mine.filter(i => Util.num(i.Delivered_Qty) > 0).map(i => i.Delivered_At));
+        const was = dates;
+        dates = FinancialEngine.monthlyDates(start || (dsd > today ? dsd : today), count, 0);
+        if (!start) dates.forEach((d, i) => { labels[d] = i === 0 ? "مع الاستلام" : i === 1 ? "الشهر اللي بعده" : "بعد الاستلام بـ" + i + " شهور"; });
+        if (was.length === dates.length && was.join() !== dates.join()) { const mv = moved[invId] = {}; was.forEach((d, i) => { mv[d] = dates[i]; }); }
       }
       const plan = !isInst ? FinancialEngine.cashPlan(net, base)
         : custom.length ? FinancialEngine.fitSchedule(custom, net)
@@ -4569,7 +4601,7 @@ const OperationsEngine = {
         newInst.push({
           Inst_ID: invId + "-INST-" + sc.installmentNo, Emp_Inv_ID: invId, Emp_ID: empId, Installment_No: sc.installmentNo,
           Due_Date: sc.dueDate, Scheduled_Amount: sc.amount, Paid_Amount: cov, Remaining_Inst_Amount: rem,
-          Status: rem === 0 ? "Paid" : (overdue ? "Overdue" : (cov > 0 ? "Partial" : "Scheduled")), Admin_Custom_Notes: sc.label
+          Status: rem === 0 ? "Paid" : (overdue ? "Overdue" : (cov > 0 ? "Partial" : "Scheduled")), Admin_Custom_Notes: sc.label, Due_Label: labels[sc.dueDate] || ""
         });
       });
 
@@ -4588,12 +4620,14 @@ const OperationsEngine = {
         Total_Cover_Amount: FinancialEngine.roundCurrency(cover), Total_Savings: FinancialEngine.roundCurrency(cover - net),
         Plan_Base_Date: base, Credit_Balance: credit,
         Plan_Due_Dates: isInst && net > 0 ? dates.join(",") : "", Plan_Merged_With: isInst && net > 0 ? merged : "",
-        Plan_Schedule: released ? JSON.stringify(released) : custom.length ? old.Plan_Schedule : "", Plan_Exception: custom.length ? (old.Plan_Exception || "") : ""
+        Plan_Schedule: released ? JSON.stringify(released) : custom.length ? old.Plan_Schedule : "", Plan_Exception: custom.length ? (old.Plan_Exception || "") : "",
+        Plan_Anchor: !isInst || !(net > 0) ? "" : anchor || (auto ? "AUTO" : "")
       });
     });
 
     DB_Engine.overwriteTableData(S.EMP_INVOICES, otherInv.concat(newInv));
     DB_Engine.overwriteTableData(S.INSTALLMENTS, otherInst.concat(newInst));
+    if (Object.keys(moved).length) this.followMerged_(moved);
   },
 
   // --------------------------------------------------------------------------
@@ -5058,9 +5092,10 @@ const OperationsEngine = {
       const inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => Util.str(i.Res_ID) === Util.str(h.Res_ID));
       const total = inv ? Util.num(inv.Net_Final_Invoice_Amount) : Util.num(h.Total_Emp_Value);
       if (inst && type === "FIRST_FIXED") Util.require(first > 0 && (!total || first < total), "القسط الأول لازم يكون أكبر من صفر وأقل من قيمة الفاتورة (" + total + " ج.م).");
-      // بدأ شهر أول قسط: الخطة الجديدة تبدأ من الشهر القادم (لا تولد متأخرة) — وهذا تأجيل، فهو لمدير المنظومة فقط
-      const today = Util.today(), orig = Util.str(inv && inv.Plan_Base_Date).slice(0, 10) || today, late = F.monthlyDates(orig, 1)[0] <= today, from = late ? today : orig;
-      Util.require(!inst || !inv || !late || session.role === "Admin", "موعد أول قسط في الفاتورة عدّى. إعادة الجدولة من الشهر القادم لمدير المنظومة فقط.");
+      // عليها قسط متأخر: خطة مدير المنظومة تبدأ من الشهر القادم (تأجيل). المالية تعدّل ما لم يتأخر، والمواعيد كما هي
+      const today = Util.today(), late = !!inv && DB_Engine.getAllRecords(S.INSTALLMENTS).some(x => x.Emp_Inv_ID === inv.Emp_Inv_ID && Util.num(x.Remaining_Inst_Amount) > 0.004 && Util.str(x.Due_Date) < today);
+      Util.require(!inst || !late || session.role === "Admin", "على الفاتورة قسط متأخر. إعادة الجدولة من الشهر القادم لمدير المنظومة فقط.");
+      const fixed = inst && late && session.role === "Admin";
       const upd = {
         Payment_Method_Selected: method, Down_Payment_Type: inst ? type : "PERCENTAGE", Down_Payment_Input: inst ? first : 100,
         Calculated_Down_Payment: inst ? 0 : total, Installment_Count: inst ? count : 0, Installment_Value: inst ? Math.ceil(total / count) : 0, Last_Modified_At: Util.nowPrecise()
@@ -5068,7 +5103,7 @@ const OperationsEngine = {
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, upd);
       // خطة جديدة لهذه الفاتورة بمواعيدها هي: يُلغى أي دمج أو جدولة استثنائية سابقة عليها
       if (inv) DB_Engine.updateRecordByPK(S.EMP_INVOICES, "Emp_Inv_ID", inv.Emp_Inv_ID, {
-        Plan_Due_Dates: inst ? F.monthlyDates(from, count).join(",") : "", Plan_Merged_With: "", Plan_Schedule: "", Plan_Exception: "" });
+        Plan_Due_Dates: fixed ? F.monthlyDates(today, count).join(",") : "", Plan_Anchor: fixed ? "FIXED" : inst ? "AUTO" : "", Plan_Merged_With: "", Plan_Schedule: "", Plan_Exception: "" });
       this.syncEmployeeInvoicesForPhase_(h.Phase_ID);
       DB_Engine.logAudit(session.userId, session.role, "Installments", "CUSTOMIZE_PLAN", h.Res_ID, h, upd);
       return { success: true, message: "تم تعديل خطة السداد: " + (!inst ? "دفع كامل." : type === "FIRST_FIXED" ? "القسط الأول " + first + " ج.م والباقي على " + (count - 1) + " شهر." : count + " أقساط متساوية.") };
@@ -5100,8 +5135,8 @@ const OperationsEngine = {
       Util.require(months >= 1 && months <= F.PLAN_MAX_MONTHS, "حدد عدد الشهور من 1 إلى " + F.PLAN_MAX_MONTHS + " أو قيمة الدفعة الشهرية.");
       const today = Util.today(), sm = Util.str(payload.startMonth).slice(0, 7);
       Util.require(!sm || /^\d{4}-(0[1-9]|1[0-2])$/.test(sm), "شهر البداية غير صالح.");
-      const next = F.monthlyDates(today, 1)[0], start = sm ? sm + "-01" : next;
-      Util.require(start >= next, "أول قسط لازم يكون من الشهر القادم (" + next + ") أو بعده.");
+      const next = F.monthlyDates(today, 1)[0], start = sm ? F.monthlyDates(new Date(Number(sm.slice(0, 4)), Number(sm.slice(5, 7)) - 2, 1), 1)[0] : next;
+      Util.require(start >= next, "أول قسط لازم يكون من الشهر القادم (" + next.slice(0, 7) + ") أو بعده.");
       Util.require(start <= F.monthlyDates(today, F.PLAN_MAX_MONTHS)[F.PLAN_MAX_MONTHS - 1], "شهر البداية بعيد — اختر شهراً خلال سنة.");
       const y = Number(start.slice(0, 4)), mo = Number(start.slice(5, 7));
       const dates = [start].concat(months > 1 ? F.monthlyDates(new Date(y, mo - 1, 1), months - 1) : []);
@@ -5134,7 +5169,7 @@ const OperationsEngine = {
       });
       Object.keys(phases).forEach(p => this.syncEmployeeInvoicesForPhase_(p));
       DB_Engine.logAudit(session.userId, session.role, "Installments", "EXTEND_PLAN", empId, { invoices: out.invoices, firstDue: invs.map(i => firstDue[i.Emp_Inv_ID] || "") }, { months: months, total: total, schedule: rows, reason: reason });
-      return Object.assign(out, { message: "تم مد السداد: " + total + " ج.م على " + months + " شهر بدءاً من " + rows[0].due + "." });
+      return Object.assign(out, { message: "تم مد السداد: " + total + " ج.م على " + months + " شهر بدءاً من شهر " + Number(rows[0].due.slice(5, 7)) + "/" + rows[0].due.slice(0, 4) + "." });
     });
   },
 

@@ -179,11 +179,11 @@ const lateRows = () => {
   const d = A(), today = cairoToday(), { e } = maps(), by = {};
   d.installments.filter(i => n(i.Remaining_Inst_Amount) > 0 && String(i.Due_Date).slice(0, 10) < today).forEach(i => {
     const inv = d.empInvoices.find(x => x.Emp_Inv_ID === i.Emp_Inv_ID) || {}; const id = inv.Emp_ID || i.Emp_ID; if (!id) return;
-    const o = by[id] = by[id] || { id, name: empName(e, id), mobile: (e[id] || {}).Mobile || "", amount: 0, n: 0, oldest: i.Due_Date };
-    o.amount += n(i.Remaining_Inst_Amount); o.n++; if (String(i.Due_Date) < String(o.oldest)) o.oldest = i.Due_Date; });
+    const o = by[id] = by[id] || { id, name: empName(e, id), mobile: (e[id] || {}).Mobile || "", amount: 0, n: 0, oldest: i.Due_Date, no: i.Installment_No };
+    o.amount += n(i.Remaining_Inst_Amount); o.n++; if (String(i.Due_Date) < String(o.oldest)) { o.oldest = i.Due_Date; o.no = i.Installment_No; } });
   return Object.values(by).map(o => Object.assign(o, { days: Math.floor((new Date(today) - new Date(String(o.oldest).slice(0, 10))) / 864e5) })).sort((a, b) => b.days - a.days || b.amount - a.amount);
 };
-const lateMsg = o => `السلام عليكم أ/ ${o.name}\nتذكير ودّي من مبادرة الكتب: عليك ${o.n > 1 ? o.n + " أقساط متأخرة" : "قسط متأخر"} بإجمالي ${fmt(o.amount)} ج.م (من ${day(o.oldest)}).\nتقدر تدفع من «مدفوعاتي» ← ادفع الآن (إنستاباي/محفظة) أو نقداً للمسؤول. شكراً لتعاونك 🌷`;
+const lateMsg = o => `السلام عليكم أ/ ${o.name}\nتذكير ودّي من مبادرة الكتب: عليك ${o.n > 1 ? o.n + " أقساط متأخرة" : "قسط متأخر"} بإجمالي ${fmt(o.amount)} ج.م (من ${dueTxt(o.oldest, o.no)}).\nتقدر تدفع من «مدفوعاتي» ← ادفع الآن (إنستاباي/محفظة) أو نقداً للمسؤول. شكراً لتعاونك 🌷`;
 const waNum = m => { m = String(m || "").replace(/\D/g, ""); return m.startsWith("0") ? "2" + m : m; };
 Router.add("/a/late", view => {
   const rows = lateRows(), tot = rows.reduce((s, o) => s + o.amount, 0);
@@ -192,7 +192,7 @@ Router.add("/a/late", view => {
     + UI.section(`${ic("triangle-alert", "text-rose-500")} القائمة`, "الأقدم تأخيراً أولاً", (rows.length ? `<div class="flex justify-end mb-2"><button class="btn btn-outline btn-xs" data-act="lateCopy">${ic("copy")} نسخ القائمة كلها</button></div>` : "") + UI.table([
       { t: "الموظف", v: o => `${empLink(o.id, o.name)}<div class="text-[11px] text-slate-400 num">${esc(o.id)} · ${esc(o.mobile)}</div>` },
       { t: "المتأخر", cls: "num", v: o => `<b class="text-rose-600">${fmt(o.amount)}</b><div class="text-[11px] text-slate-400">${o.n} قسط</div>` },
-      { t: "من", cls: "num", v: o => `${esc(day(o.oldest))}<div class="text-[11px] ${o.days > 14 ? "text-rose-600 font-bold" : "text-amber-600"}">${o.days} يوم</div>` },
+      { t: "من", cls: "num", v: o => `${esc(dueTxt(o.oldest, o.no))}<div class="text-[11px] ${o.days > 14 ? "text-rose-600 font-bold" : "text-amber-600"}">${o.days} يوم</div>` },
       { t: "تذكير", actions: true, v: o => (can("EXTEND_EMP_PLAN") ? `<button class="btn btn-outline btn-xs" data-act="extendPlan" data-id="${esc(o.id)}">${ic("calendar-range")} مد المدة</button> ` : "") + (o.mobile ? `<a class="btn btn-success btn-xs" target="_blank" rel="noopener" href="${esc(Brand.waLink(waNum(o.mobile), lateMsg(o)))}">${ic("message-circle")} واتساب</a>` : `<span class="text-[11px] text-slate-400">بلا موبايل</span>`) }
     ], rows, { maxH: 700, emptyIcon: "circle-check", empty: "مفيش متأخرات 🎉" }));
 });

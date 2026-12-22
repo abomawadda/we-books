@@ -63,7 +63,7 @@ const Emp = {
     const own = Emp.invoice && Emp.invoice(); if (own && !own.Plan_Merged_With && own.Plan_Due_Dates) return null;
     const ids = {}; (r.myInvoices || []).forEach(i => { if (i.Phase_ID !== APP.phaseId && planIsInst(i) && n(i.Remaining_Balance) > 0.004) ids[i.Emp_Inv_ID] = 1; });
     const today = cairoToday(), dsd = String(ph.Delivery_Start_Date || ph.End_DateTime || "").slice(0, 10), base = dsd > today ? dsd : today;
-    const g = instByDue((r.myInstallments || []).filter(i => ids[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004 && String(i.Due_Date).slice(0, 10) > base)).slice(0, 2); // أول قسطين باقيين بحد أقصى
+    const g = instByDue((r.myInstallments || []).filter(i => ids[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004 && !i.Due_Label && String(i.Due_Date).slice(0, 7) >= base.slice(0, 7))).slice(0, 2); // أول قسطين باقيين بحد أقصى
     return g.length ? { rows: g, old: r2(g.reduce((s, o) => s + o.rem, 0)) } : null;
   },
   /** خطة السداد للعرض: rows = [{label, when, amount, old}] */
@@ -81,7 +81,7 @@ const Emp = {
     for (let i = 1; i <= k; i++) { const a = i === k ? left : each; amounts.push(a); left = r2(left - a); }
     const nm = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس"];
     return { type: fixed ? "FIRST_FIXED" : "EQUAL", cnt, ok: !err, err, merge,
-      rows: amounts.map((a, i) => ({ label: cnt === 1 ? "القسط المتبقي" : "القسط " + (nm[i] || i + 1), when: merge ? day(merge.rows[i].due) : "", amount: a, old: merge ? merge.rows[i].rem : 0 })) };
+      rows: amounts.map((a, i) => ({ label: cnt === 1 ? "القسط المتبقي" : "القسط " + (nm[i] || i + 1), when: merge ? dueTxt(merge.rows[i].due, 1, merge.rows[i].label) : "", amount: a, old: merge ? merge.rows[i].rem : 0 })) };
   },
   daysLeft() {
     const ph = APP.emp.activePhase; if (!ph || !ph.End_DateTime) return null;
@@ -305,7 +305,7 @@ Router.add("/e/home", view => {
   ${next && acc.netDue > 0 ? `<section class="card card-pad mt-4 lg:mt-6">
       <div class="flex items-center justify-between"><h2 class="card-title">${ic("wallet", "text-brand-600")} القسط القادم</h2><a href="#/e/pay" class="text-[12.5px] font-semibold text-brand-700">كل الأقساط ←</a></div>
       <div class="mt-3 rounded-2xl ${next.Status === "Overdue" ? "bg-rose-50 ring-1 ring-rose-100" : "bg-brand-50"} p-4 flex flex-wrap items-end justify-between gap-2">
-        <div><div class="text-[13px] ${next.Status === "Overdue" ? "text-rose-700" : "text-brand-700"} font-semibold">${esc(next.Admin_Custom_Notes || "قسط")} · ${next.Status === "Overdue" ? "متأخر من" : "موعده"} ${esc(day(next.Due_Date))}</div>
+        <div><div class="text-[13px] ${next.Status === "Overdue" ? "text-rose-700" : "text-brand-700"} font-semibold">${esc(next.Admin_Custom_Notes || "قسط")} · ${next.Status === "Overdue" ? "متأخر من" : "موعده"} ${esc(dueTxt(next.Due_Date, next.Installment_No, next.Due_Label))}</div>
         <div class="text-3xl font-bold text-slate-900 num mt-1">${money(netNextDue)}</div>
         ${acc.lah > 0 ? `<div class="text-[11.5px] text-emerald-700 mt-0.5">بعد خصم رصيد لك (${moneyTxt(acc.lah)}) من ${moneyTxt(next.Remaining_Inst_Amount)}</div>` : ""}</div>
         <div class="text-[12.5px] text-slate-500">صافي المتبقي عليك <b class="num text-slate-800">${moneyTxt(acc.netDue)}</b></div></div>
@@ -2256,7 +2256,7 @@ on("printInv", () => {
   Doc.show("فاتورة " + inv.Emp_Inv_ID, Doc.invoice({ no: inv.Emp_Inv_ID, date: inv.Issue_Date, phase: r.activePhase.Phase_Name, status: inv.Invoice_Status, method: inv.Payment_Plan_Type, count: n(inv.Installments_Count), emp: docEmp(),
     lines: Emp.phaseItems().map(i => ({ code: i.Book_ID, name: (bm[i.Book_ID] || {}).Book_Name || i.Book_ID, grade: (bm[i.Book_ID] || {}).Grade, ben: i.Beneficiary, req: n(i.Requested_Qty), choice: i.Waitlist_Choice, alloc: n(i.Allocated_Qty), deliv: n(i.Delivered_Qty), ret: n(i.Returned_Qty), price: i.Unit_Emp_Price, cover: i.Unit_Cover_Price })),
     adj: n(h.Invoice_Adjustment), adjReason: h.Adjustment_Reason, paid: inv.Total_Paid_Amount, remaining: inv.Remaining_Balance, credit: inv.Credit_Balance, priorCredit, merged: !!inv.Plan_Merged_With, extended: !!inv.Plan_Exception,
-    schedule: Emp.installments().map(x => ({ label: x.Admin_Custom_Notes || "قسط " + x.Installment_No, due: x.Due_Date, amount: x.Scheduled_Amount, paid: x.Paid_Amount, status: x.Status })) }), { file: inv.Emp_Inv_ID, ref: inv.Emp_Inv_ID });
+    schedule: Emp.installments().map(x => ({ label: x.Admin_Custom_Notes || "قسط " + x.Installment_No, due: x.Due_Date, no: x.Installment_No, dl: x.Due_Label, amount: x.Scheduled_Amount, paid: x.Paid_Amount, status: x.Status })) }), { file: inv.Emp_Inv_ID, ref: inv.Emp_Inv_ID });
 });
 /** طلب الحجز كمستند (صورة أو PDF) — من السلة الحالية */
 on("printRes", () => {

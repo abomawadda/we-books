@@ -147,7 +147,7 @@ let invs = rows(S.EMP_INVOICES);
 const inv1 = invs.find(i => i.Emp_ID === '1001');
 assert.strictEqual(inv1.Net_Final_Invoice_Amount, 111);
 assert.strictEqual(inv1.Down_Payment_Required, 0);
-assert.deepStrictEqual(rows(S.INSTALLMENTS).filter(x => x.Emp_Inv_ID === inv1.Emp_Inv_ID).map(x => [x.Installment_No, x.Scheduled_Amount, x.Due_Date]), [[1, 55, '2027-02-01'], [2, 56, '2027-03-01']]);
+assert.deepStrictEqual(rows(S.INSTALLMENTS).filter(x => x.Emp_Inv_ID === inv1.Emp_Inv_ID).map(x => [x.Installment_No, x.Scheduled_Amount, x.Due_Date]), [[1, 55, '2027-01-31'], [2, 56, '2027-02-28']]);
 const inv2 = invs.find(i => i.Emp_ID === '1002');
 assert.strictEqual(inv2.Net_Final_Invoice_Amount, 222);
 assert.strictEqual(inv2.Down_Payment_Required, 222); // دفع كامل
