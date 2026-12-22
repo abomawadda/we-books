@@ -63,7 +63,7 @@ const Emp = {
     const own = Emp.invoice && Emp.invoice(); if (own && !own.Plan_Merged_With && own.Plan_Due_Dates) return null;
     const ids = {}; (r.myInvoices || []).forEach(i => { if (i.Phase_ID !== APP.phaseId && planIsInst(i) && n(i.Remaining_Balance) > 0.004) ids[i.Emp_Inv_ID] = 1; });
     const today = cairoToday(), dsd = String(ph.Delivery_Start_Date || ph.End_DateTime || "").slice(0, 10), base = dsd > today ? dsd : today;
-    const g = instByDue((r.myInstallments || []).filter(i => ids[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004 && String(i.Due_Date).slice(0, 10) > base));
+    const g = instByDue((r.myInstallments || []).filter(i => ids[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004 && String(i.Due_Date).slice(0, 10) > base)).slice(0, 2); // أول قسطين باقيين بحد أقصى
     return g.length ? { rows: g, old: r2(g.reduce((s, o) => s + o.rem, 0)) } : null;
   },
   /** خطة السداد للعرض: rows = [{label, when, amount, old}] */
