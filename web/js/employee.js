@@ -79,9 +79,9 @@ const Emp = {
     if (fixed) { const f = Math.min(total, Math.max(0, first)); amounts.push(f); left = r2(total - f); }
     const k = cnt - amounts.length, each = Math.floor(left / k);
     for (let i = 1; i <= k; i++) { const a = i === k ? left : each; amounts.push(a); left = r2(left - a); }
-    const nm = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس"], wh = ["أول الشهر اللي بعد الاستلام", "الشهر اللي بعده"];
+    const nm = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس"];
     return { type: fixed ? "FIRST_FIXED" : "EQUAL", cnt, ok: !err, err, merge,
-      rows: amounts.map((a, i) => ({ label: cnt === 1 ? "القسط المتبقي" : "القسط " + (nm[i] || i + 1), when: merge ? day(merge.rows[i].due) : (wh[i] || `بعد ${i + 1} شهور من الاستلام`), amount: a, old: merge ? merge.rows[i].rem : 0 })) };
+      rows: amounts.map((a, i) => ({ label: cnt === 1 ? "القسط المتبقي" : "القسط " + (nm[i] || i + 1), when: merge ? day(merge.rows[i].due) : "", amount: a, old: merge ? merge.rows[i].rem : 0 })) };
   },
   daysLeft() {
     const ph = APP.emp.activePhase; if (!ph || !ph.End_DateTime) return null;
@@ -460,7 +460,7 @@ function planPreview(pc) {
     ${pc.rows.map((r, i) => `<li class="flex items-center gap-3 relative py-1.5">
       ${i < pc.rows.length - 1 ? `<span class="absolute right-[11px] top-7 bottom-[-6px] w-0.5 bg-brand-100"></span>` : ""}
       <span class="relative z-[1] w-6 h-6 rounded-full bg-brand-100 text-brand-700 text-[11px] font-bold flex items-center justify-center">${i + 1}</span>
-      <span class="flex-1 min-w-0 text-[13px] text-slate-700 leading-snug"><b>${r.label}</b><span class="block text-[11.5px] text-slate-500">${esc(r.when)}${r.old ? ` · باقي ${fmt(r.old)} + الحجز ده ${fmt(r.amount)}` : ""}</span></span><span class="font-bold num text-slate-900 text-[14px]">${moneyTxt(r2(r.amount + r.old))}</span></li>`).join("")}</ol>
+      <span class="flex-1 min-w-0 text-[13px] text-slate-700 leading-snug"><b>${r.label}</b>${r.when ? `<span class="block text-[11.5px] text-slate-500">${esc(r.when)}${r.old ? ` · باقي ${fmt(r.old)} + الحجز ده ${fmt(r.amount)}` : ""}</span>` : ""}</span><span class="font-bold num text-slate-900 text-[14px]">${moneyTxt(r2(r.amount + r.old))}</span></li>`).join("")}</ol>
     ${pc.ok ? "" : `<div class="mt-2 rounded-xl bg-rose-50 text-rose-700 text-[12.5px] px-3 py-2 flex gap-2">${ic("circle-alert", "mt-0.5")}${esc(pc.err)}</div>`}`;
 }
 function refreshCartViews() {
@@ -1541,7 +1541,7 @@ function resSummaryHTML(lines, opts) {
     ${ps.hasMixed ? `<div class="text-[11.5px] text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-lg px-2.5 py-2 leading-relaxed">+ <b>${booksWord(ps.unpricedQty)}</b> جاري تسعيرها حالياً — ستُضاف للإجمالي وخطة الأقساط تلقائياً بخصم العاملين عند التوريد.</div>` : ""}`}
     <div class="flex justify-between items-baseline pt-1.5 border-t border-slate-200"><b class="text-slate-900">${ps.hasMixed ? "إجمالي المسعّر حالياً" : "الإجمالي"}</b><span class="text-xl font-bold text-brand-800 num">${ps.allUnpriced ? `<span class="text-[15px] text-amber-700">جاري التسعير</span>` : money(net)}</span></div>
     ${ps.allUnpriced || priceMasked() ? `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>السداد المختار</span><b>${esc(payLabel())}</b></div>`
-      : p.method === "INSTALLMENT" ? pc.rows.map((r, i) => `<div class="flex justify-between gap-2 text-[12px] text-slate-600 ${i ? "" : "pt-1"}"><span>${r.label} <span class="text-slate-400">· ${esc(r.when)}</span></span><b class="num whitespace-nowrap">${moneyTxt(r2(r.amount + r.old))}</b></div>`).join("") + (pc.merge ? `<div class="text-[11.5px] text-sky-800">شامل ${fmt(pc.merge.old)} ج.م باقي من مرحلة سابقة</div>` : "")
+      : p.method === "INSTALLMENT" ? pc.rows.map((r, i) => `<div class="flex justify-between gap-2 text-[12px] text-slate-600 ${i ? "" : "pt-1"}"><span>${r.label}${r.when ? ` <span class="text-slate-400">· ${esc(r.when)}</span>` : ""}</span><b class="num whitespace-nowrap">${moneyTxt(r2(r.amount + r.old))}</b></div>`).join("") + (pc.merge ? `<div class="text-[11.5px] text-sky-800">شامل ${fmt(pc.merge.old)} ج.م باقي من مرحلة سابقة</div>` : "")
       : `<div class="flex justify-between text-[12px] text-slate-600 pt-1"><span>السداد</span><b>${esc(Doc.methodAr(p.method))} عند الاستلام</b></div>`}
   </div>
   <div class="mt-3 rounded-2xl bg-brand-50 text-brand-900 text-[12px] p-3 flex gap-2">${ic("info", "mt-0.5 shrink-0")}<span>يمكنك تعديل حجزك في أي وقت حتى إغلاق المرحلة، وسيصلك إشعار فور تجهيز الكتب للاستلام.</span></div>`;
@@ -2184,7 +2184,7 @@ function resShareText() {
   const grpTot = g => g.count && !n(g.net) ? "جاري التسعير" : g.unpriced > 0 ? `${fmt(g.net)} ج.م (+ ${g.unpriced} جاري التسعير)` : `${fmt(g.net)} ج.م`;
   return `📚 ${(Brand.get && Brand.get().platform) || "منصة حجز الكتب المخفضة"}\nحجز: ${APP.user.fullName} (${APP.user.empId})\n\n` + gs.map(g => `${g.emoji} ${g.title}${g.sub ? " — " + g.sub : ""}\n` + g.lines.map(l => `• ${l.name}${l.qty > 1 ? " ×" + l.qty : ""} = ${n(l.price) ? fmt(l.qty * n(l.price)) + " ج.م" : "يتسعّر مع الشحنة"}`).join("\n") + `\nالإجمالي: ${grpTot(g)}`).join("\n\n")
     + (ps.allUnpriced ? `\n\nالكتب (${booksWord(t.count)}) جاري تسعيرها حالياً وتُثبَّت بخصم العاملين عند التوريد\nالسداد المختار: ${payLabel()}`
-      : `\n\n${ps.hasMixed ? `إجمالي المسعّر (${booksWord(ps.pricedQty)}): ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)\n+ ${booksWord(ps.unpricedQty)} جاري تسعيرها حالياً وتُضاف تلقائياً عند التوريد` : `الإجمالي: ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)`}` + (APP.plan.method === "INSTALLMENT" ? `\nالسداد: ${payLabel()}\n` + pc.rows.map(r => `• ${r.label} (${r.when}): ${fmt(r2(r.amount + r.old))} ج.م`).join("\n") : `\nالسداد: ${payLabel()}`));
+      : `\n\n${ps.hasMixed ? `إجمالي المسعّر (${booksWord(ps.pricedQty)}): ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)\n+ ${booksWord(ps.unpricedQty)} جاري تسعيرها حالياً وتُضاف تلقائياً عند التوريد` : `الإجمالي: ${fmt(t.net)} ج.م (وفّرت ${fmt(t.cover - t.net)} ج.م)`}` + (APP.plan.method === "INSTALLMENT" ? `\nالسداد: ${payLabel()}\n` + pc.rows.map(r => `• ${r.label}${r.when ? ` (${r.when})` : ""}: ${fmt(r2(r.amount + r.old))} ج.م`).join("\n") : `\nالسداد: ${payLabel()}`));
 }
 on("shareWa", () => { window.open("https://wa.me/?text=" + encodeURIComponent(resShareText()), "_blank"); });
 
