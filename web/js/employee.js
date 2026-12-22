@@ -109,7 +109,7 @@ function countdownHTML(m) {
   return `<section class="card card-pad mt-4 lg:mt-6 overflow-hidden"><div class="flex items-center gap-4">
     <div class="hidden sm:block shrink-0">${Art[m.art]("w-36 h-auto")}</div>
     <div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-2"><h2 class="card-title">${ic("clock", "text-brand-600")} ${esc(m.label)}</h2><span class="text-[12px] text-slate-400 num">${esc(m.at.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }))}</span></div>
-      <div class="flex gap-2 mt-3" id="cdBox" data-at="${m.at.getTime()}">${box("d", "يوم")}${box("h", "ساعة")}${box("m", "دقيقة")}${box("s", "ثانية")}</div>
+      <div class="flex gap-2 mt-3" id="cdBox" data-at="${m.at.getTime()}">${box("s", "ثانية")}${box("m", "دقيقة")}${box("h", "ساعة")}${box("d", "يوم")}</div>
       <div class="text-[12.5px] text-slate-500 mt-2.5">${esc(m.note)}</div></div></div></section>`;
 }
 /** تحديث العداد كل ثانية طالما هو ظاهر */
