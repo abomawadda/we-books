@@ -24,8 +24,8 @@ const moneyTxt = v => priceMasked() ? PRICE_HIDDEN_TXT : fmt(v) + " ج.م";
 const priceTag = (b, html) => priceMasked() || (b && b.Price_Hidden) ? PRICE_HIDDEN_HTML : html;
 const day = v => String(v || "").slice(0, 10);
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-/** استحقاق قسط: بالشهر بلا يوم («فبراير 2027») — الخادم يحفظه آخر يوم في الشهر. no = 0 (كاش/مسدد سابق) أو أي يوم آخر ⇒ التاريخ كما هو */
-const dueTxt = (v, no) => { const s = day(v), m = s.match(/^(\d{4})-(\d\d)-(\d\d)$/); return m && String(no ?? "") !== "0" && +m[3] === new Date(+m[1], +m[2], 0).getDate() ? `${AR_MONTHS[m[2] - 1]} ${m[1]}` : s; };
+/** استحقاق قسط: بالشهر بلا يوم («فبراير 2027») — الخادم يحفظه آخر يوم في الشهر. no = 0 (كاش/مسدد سابق) أو أي يوم آخر ⇒ التاريخ كما هو. label (Due_Label): قبل الاستلام وأول دفعة ⇒ «مع الاستلام» بلا شهر */
+const dueTxt = (v, no, label) => { if (label) return label; const s = day(v), m = s.match(/^(\d{4})-(\d\d)-(\d\d)$/); return m && String(no ?? "") !== "0" && +m[3] === new Date(+m[1], +m[2], 0).getDate() ? `${AR_MONTHS[m[2] - 1]} ${m[1]}` : s; };
 /** أعمدة المبالغ في جداول الإدارة (تُضاف لها «ج.م» تلقائياً لو القيمة رقم مجرد) */
 const MONEY_COL = /^(القيمة|القيمة التقديرية|قيمة الحجز|قيمة الغلاف|قبل الخصم|المسدد|المحصل|المحصّل|التكلفة|متوسط التكلفة|بالتكلفة|المتبقي|مدين|دائن|مدين \(منصرف\)|دائن \(وارد\)|سعر الموظف|الصافي|المقدم|المطلوب قبل الاستلام|المتأخر|المبلغ|الرصيد|رصيد دائن|الحد الائتماني|التوفير|توفير الخصم الإضافي|إيراد الموظفين|إجمالي الهامش|بعد خصم الأصناف)$/;
 /** تاريخ موحّد للعرض في الإدارة: 2026-11-05 10:00 ← 5/11/2026 · 10:00 (النصوص فقط، لا القيم ولا الحسابات) */
@@ -644,7 +644,7 @@ function instByDue(insts) {
   (insts || []).forEach(i => { const k = String(i.Due_Date).slice(0, 10), o = by[k] = by[k] || { due: k, total: 0, paid: 0, rem: 0, rows: [] };
     o.total += n(i.Scheduled_Amount); o.paid += n(i.Paid_Amount); o.rem += n(i.Remaining_Inst_Amount); o.rows.push(i); });
   const R = v => Math.round(v * 100) / 100;
-  return Object.keys(by).sort().map(k => { const o = by[k]; o.total = R(o.total); o.paid = R(o.paid); o.rem = R(o.rem); return o; });
+  return Object.keys(by).sort().map(k => { const o = by[k]; o.total = R(o.total); o.paid = R(o.paid); o.rem = R(o.rem); o.label = o.rows.every(i => i.Due_Label) ? o.rows[0].Due_Label : ""; return o; });
 }
 function allocRan(phase, items) {
   const st = phase && (phase.Effective_Status || phase.Phase_Status);
