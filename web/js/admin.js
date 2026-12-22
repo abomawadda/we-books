@@ -256,7 +256,7 @@ Router.add("/a/dash", view => {
   const drift = poDrift(APP.phaseId);
   if (drift && (drift.rows.length || drift.changed.length)) alerts.unshift(["triangle-alert", "red", `تغيّرت الحجوزات بعد طلب التوريد`, `${fmt(drift.changed.length)} موظف عدّل${drift.more ? ` · زيادة ${fmt(drift.more)} نسخة تحتاج توريداً` : ""}${drift.less ? ` · نقص ${fmt(drift.less)}` : ""}`, "/a/po"]);
   if (waiting && ["Receiving", "Delivering", "Completed"].includes(st)) alerts.push(["hourglass", "amber", `${waiting} نسخة في قائمة الانتظار`, "أدخل فاتورة النواقص وشغّل التوزيع، أو رحّلهم للمرحلة التالية.", "/a/alloc"]);
-  if (notPaidDown) alerts.push(["hand-coins", "amber", `${notPaidDown} موظف (كاش) لم يسدد`, "الدفع الكاش كامل قبل التسليم — التقسيط بلا مقدم.", "/a/collect"]);
+  if (notPaidDown) alerts.push(["hand-coins", "amber", `${notPaidDown} موظف (كاش) لم يسدد`, "الدفع الكاش كامل قبل التسليم.", "/a/collect"]);
   const openPO = d.poSnapshots.filter(p => p.Phase_ID === APP.phaseId && p.Line_Status === "Open").reduce((s, p) => s + n(p.Outstanding_Qty), 0);
   if (openPO) alerts.push(["truck", "blue", `المكتبة مدينة بـ ${openPO} نسخة`, "نواقص لم تُورَّد بعد من طلبات التوريد.", "/a/po"]);
   const refunds = d.empInvoices.filter(i => n(i.Credit_Balance) > 0).length;
@@ -3806,7 +3806,7 @@ Router.add("/a/delivery", view => {
   if (noPhase(view)) return;
   const d = A(), { b } = maps();
   const docs = d.deliveryReturns.filter(x => x.Phase_ID === APP.phaseId).slice(-80).reverse();
-  view.innerHTML = UI.pageHead("التسليم والمرتجعات", "الكاش يُسدَّد كاملاً قبل التسليم، والتقسيط يستلم بلا مقدم، ولمن ليس عليه متأخرات")
+  view.innerHTML = UI.pageHead("التسليم والمرتجعات", "تسليم الكتب وتسجيل المرتجعات")
     + `<div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qDel", Q.del, "ابحث برقم الموظف أو اسمه")}
       <div class="flex gap-2 overflow-x-auto max-w-full pb-1 -mx-1 px-1">${(() => { const c = delCounts(); return [["", "الكل"], ["ready", "✅ جاهز للتسليم"], ["nodown", "⛔ كاش لم يُسدَّد"], ["done", "استلم"]].map(f => `<button class="chip" data-act="delF" data-id="${f[0]}" aria-pressed="${(Q.delF || "") === f[0]}">${f[1]} <span class="num opacity-70">${fmt(c[f[0]])}</span></button>`).join(""); })()}</div></div>
     <div id="delList">${deliveryList()}</div><div class="h-5"></div>`
@@ -3955,7 +3955,7 @@ function finList() {
     && (!f || (f === "due" ? n(i.Remaining_Balance) > 0 : f === "down" ? n(i.Total_Paid_Amount) < n(i.Down_Payment_Required) : f === "credit" ? n(i.Credit_Balance) > 0 : i.Invoice_Status === f)));
   return UI.table([
     { t: "الموظف", v: i => `<div class="flex items-center gap-2.5">${UI.avatar(empName(e, i.Emp_ID), "w-9 h-9 text-xs")}<div><div class="font-semibold text-slate-900">${empLink(i.Emp_ID, empName(e, i.Emp_ID))}</div><div class="text-[11.5px] text-slate-400 num">${esc(i.Emp_ID)}</div></div></div>` },
-    { t: "الصافي", cls: "num", v: i => { const h = resHeaderOf(i.Res_ID), a = n(h.Invoice_Adjustment); return `<b>${fmt(i.Net_Final_Invoice_Amount)}</b>` + (a ? `<div class="text-[11px] ${a < 0 ? "text-emerald-600" : "text-amber-600"}" title="${esc(h.Adjustment_Reason)}">${a < 0 ? "خصم" : "إضافة"} ${fmt(Math.abs(a))}</div>` : ""); } }, { t: "عند الاستلام", cls: "num", v: i => planIsInst(i) ? `<span class="text-slate-400">بلا مقدم</span>` : fmt(i.Down_Payment_Required) }, { t: "المسدد", cls: "num", v: i => `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>` },
+    { t: "الصافي", cls: "num", v: i => { const h = resHeaderOf(i.Res_ID), a = n(h.Invoice_Adjustment); return `<b>${fmt(i.Net_Final_Invoice_Amount)}</b>` + (a ? `<div class="text-[11px] ${a < 0 ? "text-emerald-600" : "text-amber-600"}" title="${esc(h.Adjustment_Reason)}">${a < 0 ? "خصم" : "إضافة"} ${fmt(Math.abs(a))}</div>` : ""); } }, { t: "عند الاستلام", cls: "num", v: i => planIsInst(i) ? `<span class="text-slate-400">—</span>` : fmt(i.Down_Payment_Required) }, { t: "المسدد", cls: "num", v: i => `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>` },
     { t: "المتبقي", cls: "num", v: i => {
       const pcr = empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total, rem = n(i.Remaining_Balance), netR = Math.max(0, Math.round((rem - pcr) * 100) / 100);
       if (pcr > 0 && rem > 0) return `<b class="${netR ? "text-rose-600" : "text-emerald-600"}">${fmt(netR)}</b><div class="text-[10.5px] text-emerald-700">فاتورة ${fmt(rem)} − له ${fmt(pcr)}</div>`;
@@ -4028,7 +4028,7 @@ on("collect", async id => {
 on("refund", id => { const i = A().empInvoices.find(x => x.Emp_Inv_ID === id); return act("REFUND_EMPLOYEE_CREDIT", { empInvId: id }, { title: "رد رصيد", message: `رد ${moneyTxt(i.Credit_Balance)} للموظف وتسجيل إيصال رد؟`, ok: "رد الرصيد" }); });
 on("changePlan", async resId => {
   const h = resHeaderOf(resId), i = A().empInvoices.find(x => x.Res_ID === resId) || {}, boss = APP.user.role === "Admin", fixed = h.Down_Payment_Type === "FIRST_FIXED";
-  const v = await UI.form({ title: "تعديل خطة السداد", intro: `الفاتورة ${fmt(i.Net_Final_Invoice_Amount || h.Total_Emp_Value)} ج.م. التقسيط دفعتان بلا مقدم${boss ? "، وتقدر تزوّد الشهور كاستثناء" : " — زيادة المدة عند مدير المنظومة"}.`,
+  const v = await UI.form({ title: "تعديل خطة السداد", intro: `الفاتورة ${fmt(i.Net_Final_Invoice_Amount || h.Total_Emp_Value)} ج.م`,
     fields: [{ name: "m", label: "طريقة السداد", type: "seg", value: planIsInst(h) ? "INSTALLMENT" : "CASH", options: [["INSTALLMENT", "تقسيط"], ["CASH", "دفعة واحدة"]] },
       { name: "t", label: "توزيع الأقساط", type: "seg", value: fixed ? "FIRST_FIXED" : "EQUAL", options: [["EQUAL", "متساوية"], ["FIRST_FIXED", "الأول بمبلغ محدد"]] },
       { name: "first", label: "القسط الأول (ج.م) — لو بمبلغ محدد", type: "number", value: fixed ? n(h.Down_Payment_Input) : "", min: 0 },
@@ -4402,7 +4402,7 @@ function edBody() {
   <div class="mt-4"><div class="label">الكتب في الحجز</div>${Object.keys(s.lines).length ? benOrder.filter(x => groups[x]).map(ben => `<div class="mt-2"><div class="text-[12px] font-bold ${ben ? "text-sky-700" : "text-brand-700"} mb-1">${ben ? "لـ " + esc(ben) : "للعضو وأبنائه"}</div><ul class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-100">${groups[ben].map(k => { const bk = b[k.split(SEP)[0]] || {}; return `<li class="flex items-center gap-3 px-3 py-2"><div class="flex-1 min-w-0"><div class="font-semibold text-[13px] truncate">${esc(bk.Book_Name || k)}</div>${bookSub(b, k.split(SEP)[0])}<div class="text-[11px] text-slate-400">${calcRtl(bk.Emp_Selling_Price, s.lines[k], n(bk.Emp_Selling_Price) * s.lines[k])}</div></div>${step(k, s.lines[k])}</li>`; }).join("")}</ul></div>`).join("") : `<div class="text-[12.5px] text-slate-400 py-3">لا كتب بعد — حفظ حجز فارغ يلغي الحجز.</div>`}</div>
   <div class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
     <div class="col-span-2 sm:col-span-1"><div class="label">طريقة السداد</div><select class="input !h-10" data-change="edF" data-k="method">${[["INSTALLMENT", "تقسيط"], ["CASH", "نقدي كامل"], ["INSTAPAY", "إنستاباي"], ["WALLET", "محفظة"], ["PAYROLL", "خصم من المرتب"]].map(o => `<option value="${o[0]}" ${s.method === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select></div>
-    ${s.method === "INSTALLMENT" ? `<div><div class="label">التقسيط (دفعتين بلا مقدم)</div><select class="input !h-10" data-change="edF" data-k="downType"><option value="EQUAL" ${s.downType === "EQUAL" ? "selected" : ""}>قسطين متساويين</option><option value="FIRST_FIXED" ${s.downType === "FIRST_FIXED" ? "selected" : ""}>الأول بمبلغ محدد</option></select></div>${s.downType === "FIRST_FIXED" ? `<div><div class="label">القسط الأول (ج.م)</div><input class="input !h-10 num" type="number" min="1" value="${esc(s.down)}" data-change="edF" data-k="down"></div>` : ""}` : ""}
+    ${s.method === "INSTALLMENT" ? `<div><div class="label">التقسيط</div><select class="input !h-10" data-change="edF" data-k="downType"><option value="EQUAL" ${s.downType === "EQUAL" ? "selected" : ""}>قسطين متساويين</option><option value="FIRST_FIXED" ${s.downType === "FIRST_FIXED" ? "selected" : ""}>الأول بمبلغ محدد</option></select></div>${s.downType === "FIRST_FIXED" ? `<div><div class="label">القسط الأول (ج.م)</div><input class="input !h-10 num" type="number" min="1" value="${esc(s.down)}" data-change="edF" data-k="down"></div>` : ""}` : ""}
   </div>`;
 }
 on("edQ", v => { Ed.s.q = v.trim(); const el = $("#edBody"); if (!el) return; const pos = document.activeElement && document.activeElement.selectionStart; el.innerHTML = edBody(); const i = el.querySelector('[data-input="edQ"]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (_) {} } });

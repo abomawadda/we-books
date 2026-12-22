@@ -352,7 +352,7 @@ function planTotalHTML() {
   const open = Object.values(inv).filter(i => n(i.Remaining_Balance) > 0.004), ext = open.some(i => i.Plan_Exception); if (open.length < 2 && !ext) return "";
   const phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id, today = cairoToday();
   const g = instByDue((r.myInstallments || []).filter(i => inv[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004)); if (!g.length) return "";
-  return `<div class="rounded-2xl ring-2 ring-brand-200 bg-brand-50/40 p-3.5 mb-3"><b class="block text-[14.5px] text-brand-900">${ic("layers", "inline -mt-0.5")} المطلوب منك كل شهر</b><div class="text-[12px] text-slate-600">${ext ? "المسؤول مدّ لك مدة السداد 🤝" : "كل المراحل مع بعض — المرحلة الجديدة اتضافت على المتبقي"}</div>
+  return `<div class="rounded-2xl ring-2 ring-brand-200 bg-brand-50/40 p-3.5 mb-3"><b class="block text-[14.5px] text-brand-900">${ic("layers", "inline -mt-0.5")} المطلوب منك كل شهر</b><div class="text-[12px] text-slate-600">${ext ? "المسؤول مدّ لك مدة السداد 🤝" : "كل المراحل"}</div>
     <ol class="mt-2 divide-y divide-brand-100">${g.map(o => `<li class="flex items-center gap-3 py-2"><div class="flex-1 min-w-0"><b class="num text-[13.5px] ${o.due < today ? "text-rose-600" : "text-slate-800"}">${esc(day(o.due))}</b>${o.due < today ? ` <span class="text-[11px] font-bold text-rose-600">متأخر</span>` : ""}<div class="text-[11.5px] text-slate-500 leading-snug">${o.rows.map(i => `${esc(phName(inv[i.Emp_Inv_ID].Phase_ID))}: ${fmt(i.Remaining_Inst_Amount)}`).join(" + ")}</div></div><b class="num text-[15px] text-brand-900 whitespace-nowrap">${moneyTxt(o.rem)}</b></li>`).join("")}</ol></div>`;
 }
 Router.add("/e/pay", view => {
@@ -1072,14 +1072,14 @@ function simHTML() {
     </div>
     <div class="grid grid-cols-2 gap-2">
       <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${!inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='CASH';simRefresh()"><b class="block text-[13.5px]">كاش دفعة واحدة</b><span class="text-[11px] opacity-80">سداد كامل عند الاستلام</span></button>
-      <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='INSTALLMENT';simRefresh()"><b class="block text-[13.5px]">تقسيط شهري</b><span class="text-[11px] opacity-80">دفعتين من غير مقدم</span></button>
+      <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='INSTALLMENT';simRefresh()"><b class="block text-[13.5px]">تقسيط شهري</b><span class="text-[11px] opacity-80">دفعتين</span></button>
     </div>
     ${inst ? `<div class="rounded-2xl bg-brand-50/50 ring-1 ring-brand-100 p-3 space-y-3">
       <div class="seg grid-cols-2"><button type="button" aria-pressed="${!fixed}" onclick="SIM.type='EQUAL';simRefresh()">قسطين متساويين</button><button type="button" aria-pressed="${fixed}" onclick="SIM.type='FIRST_FIXED';SIM.first=SIM.first||Math.ceil(SIM.total/2);simRefresh()">الأول بمبلغ أحدده</button></div>
       ${fixed ? `<div><label class="label">قيمة القسط الأول (ج.م)</label><input type="number" min="1" max="${net}" class="input !h-11 num font-bold" value="${a1}" onchange="SIM.first=Math.max(0,Number(this.value)||0);simRefresh()"></div>` : ""}
     </div>` : ""}
     <div class="hero rounded-2xl text-white p-4 space-y-2">
-      <div class="flex items-center justify-between text-xs text-brand-100"><span>${inst ? "عند الاستلام" : "صافي المطلوب عند الاستلام"}</span><b class="text-xl text-white">${inst ? "مفيش مقدم" : `<span class="num">${fmt(net)}</span> ج.م`}</b></div>
+      ${inst ? "" : `<div class="flex items-center justify-between text-xs text-brand-100"><span>صافي المطلوب عند الاستلام</span><b class="text-xl text-white"><span class="num">${fmt(net)}</span> ج.م</b></div>`}
       ${creditUsed > 0 ? `<div class="rounded-xl px-2.5 py-1.5 text-[11.5px] text-emerald-100 num" style="background:rgba(16,185,129,.28)">✓ تم خصم رصيدك الدائن الحالي (${fmt(creditUsed)} ج.م) تلقائياً</div>` : ""}
       ${inst ? [["القسط الأول", a1], ["القسط الثاني", a2]].map(r => `<div class="flex items-center justify-between text-xs pt-2 border-t border-white/15"><span>${r[0]}</span><b class="text-base text-gold-300"><span class="num">${fmt(r[1])}</span> ج.م</b></div>`).join("") : ""}
     </div>
