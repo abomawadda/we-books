@@ -353,7 +353,7 @@ function planTotalHTML() {
   const phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id, today = cairoToday();
   const g = instByDue((r.myInstallments || []).filter(i => inv[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004)); if (!g.length) return "";
   return `<div class="rounded-2xl ring-2 ring-brand-200 bg-brand-50/40 p-3.5 mb-3"><b class="block text-[14.5px] text-brand-900">${ic("layers", "inline -mt-0.5")} المطلوب منك كل شهر</b><div class="text-[12px] text-slate-600">${ext ? "المسؤول مدّ لك مدة السداد 🤝" : "كل المراحل"}</div>
-    <ol class="mt-2 divide-y divide-brand-100">${g.map(o => `<li class="flex items-center gap-3 py-2"><div class="flex-1 min-w-0"><b class="num text-[13.5px] ${o.due < today ? "text-rose-600" : "text-slate-800"}">${esc(day(o.due))}</b>${o.due < today ? ` <span class="text-[11px] font-bold text-rose-600">متأخر</span>` : ""}<div class="text-[11.5px] text-slate-500 leading-snug">${o.rows.map(i => `${esc(phName(inv[i.Emp_Inv_ID].Phase_ID))}: ${fmt(i.Remaining_Inst_Amount)}`).join(" + ")}</div></div><b class="num text-[15px] text-brand-900 whitespace-nowrap">${moneyTxt(o.rem)}</b></li>`).join("")}</ol></div>`;
+    <ol class="mt-2 divide-y divide-brand-100">${g.map(o => `<li class="flex items-center gap-3 py-2"><div class="flex-1 min-w-0"><b class="num text-[13.5px] ${o.due < today ? "text-rose-600" : "text-slate-800"}">${esc(dueTxt(o.due, o.rows[0].Installment_No))}</b>${o.due < today ? ` <span class="text-[11px] font-bold text-rose-600">متأخر</span>` : ""}<div class="text-[11.5px] text-slate-500 leading-snug">${o.rows.map(i => `${esc(phName(inv[i.Emp_Inv_ID].Phase_ID))}: ${fmt(i.Remaining_Inst_Amount)}`).join(" + ")}</div></div><b class="num text-[15px] text-brand-900 whitespace-nowrap">${moneyTxt(o.rem)}</b></li>`).join("")}</ol></div>`;
 }
 Router.add("/e/pay", view => {
   const r = APP.emp, invs = (r.myInvoices || []).slice(), phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id;
@@ -365,7 +365,7 @@ Router.add("/e/pay", view => {
   const instRow = (s, i) => { const st = s.Status === "Scheduled" ? (n(s.Remaining_Inst_Amount) ? "Scheduled" : "Paid") : s.Status;
     const dot = st === "Paid" ? "bg-emerald-500 text-white" : st === "Overdue" ? "bg-rose-500 text-white" : st === "Partial" ? "bg-amber-400 text-white" : "bg-white ring-2 ring-slate-200 text-slate-400";
     return `<li class="flex items-center gap-3 py-2"><span class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] shrink-0 ${dot}">${st === "Paid" ? ic("check") : i + 1}</span>
-      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] truncate">${esc(s.Admin_Custom_Notes || "قسط " + s.Installment_No)}</div><div class="text-[11.5px] text-slate-500 num">${esc(day(s.Due_Date))}</div></div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-[13.5px] truncate">${esc(s.Admin_Custom_Notes || "قسط " + s.Installment_No)}</div><div class="text-[11.5px] text-slate-500 num">${esc(dueTxt(s.Due_Date, s.Installment_No))}</div></div>
       <div class="text-left num"><b>${fmt(s.Scheduled_Amount)}</b>${n(s.Remaining_Inst_Amount) && st !== "Scheduled" ? `<div class="text-[11px] text-rose-600">باقي ${fmt(s.Remaining_Inst_Amount)}</div>` : ""}</div></li>`; };
   const byInv = invs.map(inv => { const its = allInst.filter(i => i.Emp_Inv_ID === inv.Emp_Inv_ID), invCr = n(inv.Credit_Balance), invRem = n(inv.Remaining_Balance);
     return `<div class="rounded-2xl ring-1 ring-slate-200 p-3 mb-3"><div class="flex items-center justify-between gap-2"><b class="text-[14px]">${esc(phName(inv.Phase_ID))}</b><span class="text-[12px] num ${invRem ? "text-rose-600" : invCr ? "text-emerald-700 font-bold" : "text-emerald-600"}">${invRem ? "عليها " + fmt(invRem) + " ج.م" : invCr ? "لك رصيد " + fmt(invCr) + " ج.م" : "مسددة ✅"}</span></div>
@@ -511,6 +511,8 @@ const payS = () => (APP.emp && APP.emp.settings) || {};
 /** القسط الجاي = كل المستحق في أقرب موعد من كل المراحل */
 const nextInst = () => { const g = instByDue(APP.emp.myInstallments).find(o => o.rem > 0.004); return g ? Object.assign({}, g.rows.find(i => n(i.Remaining_Inst_Amount) > 0), { Remaining_Inst_Amount: g.rem, Due_Date: g.due, _rows: g.rows }) : undefined; };
 const daysTo = d => Math.ceil((new Date(String(d).slice(0, 10) + "T12:00:00") - new Date()) / 864e5);
+/** قسط بالشهر: موعده الشهر كله (مش يوم) */
+const byMonth = i => /^[^\d]/.test(dueTxt(i.Due_Date, i.Installment_No)), thisMonth = i => day(i.Due_Date).slice(0, 7) === cairoToday().slice(0, 7);
 const creditTotal = () => (APP.emp.myInvoices || []).reduce((s, i) => s + n(i.Credit_Balance), 0);
 
 // (1) ادفع الآن + (2) رصيد مستحق الرد (صافي فقط) + (3) تقويم الأقساط + (5) كشف حساب صافي
@@ -523,9 +525,9 @@ function payToolsHTML() {
   const grossDue = nx ? n(nx.Remaining_Inst_Amount) : acc.alayh;
   const due = acc.netDue > 0.004 ? Math.max(0, Math.min(acc.netDue, Math.round((grossDue - acc.lah) * 100) / 100)) : 0;
   const d = nx ? daysTo(nx.Due_Date) : null;
-  const when = d === null ? "" : d < 0 ? `<span class="text-rose-600 font-bold">متأخر ${-d} يوم</span>` : d === 0 ? "<b>النهارده</b>" : `بعد ${d} يوم`;
+  const when = d === null ? "" : d < 0 ? `<span class="text-rose-600 font-bold">متأخر ${-d} يوم</span>` : byMonth(nx) ? (thisMonth(nx) ? "<b>الشهر ده</b>" : "") : d === 0 ? "<b>النهارده</b>" : `بعد ${d} يوم`;
   return `${due > 0.004 ? `<section class="card overflow-hidden mb-4 ring-2 ring-brand-200"><div class="p-4" style="background:linear-gradient(135deg,#f5f3ff,#fff)">
-      <div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">${ic("wallet", "!w-5 !h-5")}</span><div class="flex-1"><div class="text-[12px] text-slate-500">${nx && planIsInst(invs.find(v => v.Emp_Inv_ID === nx.Emp_Inv_ID)) ? "صافي القسط الجاي " + (when ? "· " + when : "") : "صافي المتبقي عليك"}</div><div class="font-display font-bold text-[22px] num text-brand-900">${fmt(due)} <span class="text-[12px]">ج.م</span></div>${acc.lah > 0 ? `<div class="text-[11px] text-emerald-700 num">بعد خصم رصيد لك ${fmt(acc.lah)} ج.م</div>` : ""}${nx ? `<div class="text-[11.5px] text-slate-500 num">${esc(day(nx.Due_Date))}</div>` : ""}</div>
+      <div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">${ic("wallet", "!w-5 !h-5")}</span><div class="flex-1"><div class="text-[12px] text-slate-500">${nx && planIsInst(invs.find(v => v.Emp_Inv_ID === nx.Emp_Inv_ID)) ? "صافي القسط الجاي " + (when ? "· " + when : "") : "صافي المتبقي عليك"}</div><div class="font-display font-bold text-[22px] num text-brand-900">${fmt(due)} <span class="text-[12px]">ج.م</span></div>${acc.lah > 0 ? `<div class="text-[11px] text-emerald-700 num">بعد خصم رصيد لك ${fmt(acc.lah)} ج.م</div>` : ""}${nx ? `<div class="text-[11.5px] text-slate-500 num">${esc(dueTxt(nx.Due_Date, nx.Installment_No))}</div>` : ""}</div>
       <button class="btn btn-primary !h-11" data-act="payNow">${ic("send")} ادفع الآن</button></div>
       <div class="grid ${hasRemInst ? "grid-cols-2" : "grid-cols-1"} gap-2 mt-3">${hasRemInst ? `<button class="btn btn-outline btn-sm" data-act="instIcs">${ic("calendar-check")} أضف الأقساط للتقويم</button>` : ""}${hasFinOps ? `<button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button>` : ""}</div></div></section>`
     : hasFinOps ? `<div class="grid grid-cols-1 gap-2 mb-4"><button class="btn btn-outline btn-sm" data-act="stmtPdf">${ic("file-text")} كشف حساب PDF</button></div>` : ""}
@@ -553,7 +555,7 @@ on("askRefund", () => {
 on("instIcs", () => {
   const its = instByDue(APP.emp.myInstallments).filter(o => o.rem > 0.004).map(o => ({ Inst_ID: "due-" + o.due, Due_Date: o.due, Remaining_Inst_Amount: o.rem })); if (!its.length) return toast("مفيش أقساط متبقية 🎉", "success");
   const d8 = d => String(d).slice(0, 10).replace(/-/g, ""), now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
-  const ev = its.map(i => ["BEGIN:VEVENT", "UID:" + i.Inst_ID + "@we-books", "DTSTAMP:" + now, "DTSTART;VALUE=DATE:" + d8(i.Due_Date), "SUMMARY:قسط مبادرة الكتب " + fmt(i.Remaining_Inst_Amount) + " ج.م",
+  const ev = its.map(i => ["BEGIN:VEVENT", "UID:" + i.Inst_ID + "@we-books", "DTSTAMP:" + now, "DTSTART;VALUE=DATE:" + d8(i.Due_Date), "SUMMARY:قسط مبادرة الكتب " + (byMonth(i) ? dueTxt(i.Due_Date) + " — " : "") + fmt(i.Remaining_Inst_Amount) + " ج.م",
     "BEGIN:VALARM", "TRIGGER:-P2D", "ACTION:DISPLAY", "DESCRIPTION:قسط الكتب بعد يومين", "END:VALARM", "END:VEVENT"].join("\r\n")).join("\r\n");
   const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//we-books//AR", ev, "END:VCALENDAR"].join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "أقساط-الكتب.ics"; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
@@ -572,7 +574,7 @@ on("stmtPdf", () => {
     <div class="meta"><div class="box"><h4>العضو</h4>${Doc.kv("الاسم", esc(APP.user.fullName))}${Doc.kv("الرقم", `<span class="num">${esc(APP.user.empId)}</span>`)}</div>
       <div class="box"><h4>ملخص صافي الحساب</h4>${Doc.kv("إجمالي الفواتير", `<span class="num">${Doc.money(net)}</span>`)}${Doc.kv("المسدد", `<span class="num">${Doc.money(paid)}</span>`)}${acc.lah > 0 ? Doc.kv("رصيد دائن (لك)", `<span class="num" style="color:#047857">${Doc.money(acc.lah)}</span>`) : ""}${acc.netCredit > 0.004 ? Doc.kv("صافي رصيدك (لك)", `<b class="num" style="color:#047857">${Doc.money(acc.netCredit)}</b>`) : Doc.kv("صافي المتبقي عليك", `<b class="num" style="color:${acc.netDue > 0 ? "#be123c" : "#047857"}">${Doc.money(acc.netDue)}</b>`)}</div></div>
     <h4 style="margin:2mm 0 1mm">الفواتير</h4>${t(["المرحلة", "الفاتورة", "الصافي", "المسدد", "عليه", "رصيد له"], invs.map(i => `<tr><td>${esc(phName(i.Phase_ID))}</td><td class="num">${esc(i.Emp_Inv_ID)}</td><td class="l num">${Doc.money(i.Net_Final_Invoice_Amount)}</td><td class="l num">${Doc.money(i.Total_Paid_Amount)}</td><td class="l num"><b>${Doc.money(i.Remaining_Balance)}</b></td><td class="l num" style="color:#047857">${n(i.Credit_Balance) ? Doc.money(i.Credit_Balance) : "—"}</td></tr>`).join(""))}
-    ${inst.length ? "" : "<!--"}<h4 style="margin:2mm 0 1mm">الأقساط</h4>${t(["القسط", "الاستحقاق", "القيمة", "المسدد", "الباقي"], inst.map(i => `<tr><td>${esc(i.Admin_Custom_Notes || "قسط " + i.Installment_No)}</td><td class="c num">${esc(Doc.date(i.Due_Date))}</td><td class="l num">${Doc.money(i.Scheduled_Amount)}</td><td class="l num">${Doc.money(i.Paid_Amount)}</td><td class="l num">${Doc.money(i.Remaining_Inst_Amount)}</td></tr>`).join(""))}
+    ${inst.length ? "" : "<!--"}<h4 style="margin:2mm 0 1mm">الأقساط</h4>${t(["القسط", "الاستحقاق", "القيمة", "المسدد", "الباقي"], inst.map(i => `<tr><td>${esc(i.Admin_Custom_Notes || "قسط " + i.Installment_No)}</td><td class="c num">${esc(Doc.due(i.Due_Date, i.Installment_No))}</td><td class="l num">${Doc.money(i.Scheduled_Amount)}</td><td class="l num">${Doc.money(i.Paid_Amount)}</td><td class="l num">${Doc.money(i.Remaining_Inst_Amount)}</td></tr>`).join(""))}
     ${inst.length ? "" : "-->"}
     <h4 style="margin:2mm 0 1mm">الإيصالات</h4>${t(["الإيصال", "التاريخ", "الوسيلة", "المبلغ"], pays.map(p => `<tr><td class="num">${esc(p.Receipt_No)}</td><td class="c num">${esc(String(p.Payment_Date).slice(0, 10))}</td><td>${esc(ar(p.Payment_Method))}</td><td class="l num">${Doc.money(p.Amount)}</td></tr>`).join(""))}
     ${Doc.foot(APP.user.empId)}`, "", "", "dense");
@@ -586,7 +588,7 @@ on("rcptInfo", no => {
   UI.open(`<div class="grid grid-cols-2 gap-2">${UI.stat("المبلغ", fmt(Math.abs(n(p.Amount))) + " ج.م")}${UI.stat("الوسيلة", esc(ar(p.Payment_Method)))}${UI.stat("التاريخ", esc(dt(p.Payment_Date)))}${UI.stat("المرحلة", esc(phName))}</div>
     ${p.Transaction_Ref ? `<div class="text-[12.5px] text-slate-600 mt-2">رقم التحويل: <b class="num">${esc(p.Transaction_Ref)}</b></div>` : ""}
     <div class="label mt-4">فاتورة ${esc(p.Emp_Inv_ID)} بعد السداد</div><div class="grid grid-cols-3 gap-2">${UI.stat("الصافي", fmt(inv.Net_Final_Invoice_Amount))}${UI.stat("المسدد", fmt(inv.Total_Paid_Amount))}${UI.stat("الباقي", fmt(inv.Remaining_Balance))}</div>
-    ${inst.length && planIsInst(inv) ? `<div class="label mt-4">أقساط الفاتورة</div><ul class="divide-y divide-slate-100 text-[13px]">${inst.map(i => `<li class="flex justify-between py-1.5"><span>${esc(i.Admin_Custom_Notes || "قسط " + i.Installment_No)} · <span class="num">${esc(day(i.Due_Date))}</span></span><span class="${n(i.Remaining_Inst_Amount) ? "text-amber-700" : "text-emerald-600"}">${n(i.Remaining_Inst_Amount) ? "باقي " + fmt(i.Remaining_Inst_Amount) : "مسدد ✓"}</span></li>`).join("")}</ul>` : ""}
+    ${inst.length && planIsInst(inv) ? `<div class="label mt-4">أقساط الفاتورة</div><ul class="divide-y divide-slate-100 text-[13px]">${inst.map(i => `<li class="flex justify-between py-1.5"><span>${esc(i.Admin_Custom_Notes || "قسط " + i.Installment_No)} · <span class="num">${esc(dueTxt(i.Due_Date, i.Installment_No))}</span></span><span class="${n(i.Remaining_Inst_Amount) ? "text-amber-700" : "text-emerald-600"}">${n(i.Remaining_Inst_Amount) ? "باقي " + fmt(i.Remaining_Inst_Amount) : "مسدد ✓"}</span></li>`).join("")}</ul>` : ""}
     <button class="btn btn-outline w-full mt-4" data-act="printRcptE" data-id="${esc(no)}">${ic("printer")} الإيصال</button>`, { title: "إيصال " + no });
 });
 // (4) مقارنة بالسنة الدراسية اللي فاتت
@@ -611,7 +613,8 @@ Notif.list = function () {
   if (APP.user && APP.user.userType === "EMPLOYEE" && APP.emp) {
     const nx = nextInst();
     if (nx) { const d = daysTo(nx.Due_Date);
-      if (d <= 3) out.unshift({ id: "inst-" + nx.Inst_ID + "-" + (d < 0 ? "late" : d), icon: d < 0 ? "triangle-alert" : "calendar-clock", tone: d < 0 ? "red" : "amber", title: d < 0 ? `قسطك متأخر ${-d} يوم` : d === 0 ? "قسطك النهارده" : `قسطك بعد ${d} يوم`, body: `${fmt(nx.Remaining_Inst_Amount)} ج.م — ادفع من «مدفوعاتي»`, href: "#/e/pay" }); }
+      const mo = byMonth(nx);
+      if (d < 0 || (mo ? thisMonth(nx) : d <= 3)) out.unshift({ id: "inst-" + nx.Inst_ID + "-" + (d < 0 ? "late" : mo ? "month" : d), icon: d < 0 ? "triangle-alert" : "calendar-clock", tone: d < 0 ? "red" : "amber", title: d < 0 ? `قسطك متأخر ${-d} يوم` : mo ? `قسط ${dueTxt(nx.Due_Date)}` : d === 0 ? "قسطك النهارده" : `قسطك بعد ${d} يوم`, body: `${fmt(nx.Remaining_Inst_Amount)} ج.م — ادفع من «مدفوعاتي»`, href: "#/e/pay" }); }
     const cr = creditTotal(); if (cr > 0) out.unshift({ id: "credit-" + cr, icon: "wallet", tone: "green", title: `ليك رصيد ${fmt(cr)} ج.م`, body: "تقدر تطلب استرداده من «مدفوعاتي»", href: "#/e/pay" });
   }
   return out;

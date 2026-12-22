@@ -43,7 +43,7 @@ ctx.__DB.updateRecordByPK(S.RES_HEADER, 'Res_ID', r.resId, { Down_Payment_Type: 
 
 // ---- 2) الفاتورة والتسليم بلا مقدم
 at(2027, 1, 2); supply('PH-01', '2027-01-02');
-eq(inst('1001', 'PH-01'), [['2027-02-01', Math.floor(T1 / 2), Math.floor(T1 / 2)], ['2027-03-01', T1 - Math.floor(T1 / 2), T1 - Math.floor(T1 / 2)]], 'equal schedule');
+eq(inst('1001', 'PH-01'), [['2027-02-28', Math.floor(T1 / 2), Math.floor(T1 / 2)], ['2027-03-31', T1 - Math.floor(T1 / 2), T1 - Math.floor(T1 / 2)]], 'equal schedule');
 eq(inst('1002', 'PH-01').map(x => x[1]), [150, inv('1002', 'PH-01').Net_Final_Invoice_Amount - 150], 'fixed schedule');
 eq([inv('1003', 'PH-01').Down_Payment_Required, inst('1003', 'PH-01').length], [0, 2], 'old header: no down');
 ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, store), 'deliver without down payment');
@@ -55,11 +55,11 @@ ok(api('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'الثانية', startDate:
 ok(book('1001', 'PH-02', [['BK-301', 1]], { downPaymentType: 'EQUAL' }), 'e1 ph2'); ok(book('1002', 'PH-02', [['BK-301', 1]], { downPaymentType: 'FIRST_FIXED', downPaymentInput: 40 }), 'e2 ph2');
 at(2027, 1, 22); supply('PH-02', '2027-01-22');
 const N1 = inv('1001', 'PH-02').Net_Final_Invoice_Amount, rest1 = T1 - Math.floor(T1 / 2);
-eq(inst('1001', 'PH-02'), [['2027-03-01', N1, N1]], 'new phase lands on the single remaining installment');
+eq(inst('1001', 'PH-02'), [['2027-03-31', N1, N1]], 'new phase lands on the single remaining installment');
 eq(inv('1001', 'PH-02').Plan_Merged_With, inv('1001', 'PH-01').Emp_Inv_ID, 'merged marker');
-eq(inst('1002', 'PH-02'), [['2027-02-01', 40, 40], ['2027-03-01', N1 - 40, N1 - 40]], 'two remaining: member split kept');
+eq(inst('1002', 'PH-02'), [['2027-02-28', 40, 40], ['2027-03-31', N1 - 40, N1 - 40]], 'two remaining: member split kept');
 // السداد لا يحرّك المواعيد بعد الإصدار
-const share = rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1001' && i.Due_Date === '2027-03-01').reduce((s, i) => s + i.Remaining_Inst_Amount, 0); eq(share, N1 + rest1, 'consolidated March');
+const share = rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1001' && i.Due_Date === '2027-03-31').reduce((s, i) => s + i.Remaining_Inst_Amount, 0); eq(share, N1 + rest1, 'consolidated March');
 
 // ---- 4) تحصيل على الحساب كله
 fail(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1001', 'PH-01').Emp_Inv_ID, amount: share + 1, paymentMethod: 'CASH', account: true }, fin), 'over account', /حساب العضو/);
@@ -68,7 +68,7 @@ const pay = { empInvId: inv('1001', 'PH-02').Emp_Inv_ID, amount: rest1 + 10, pay
 r = ok(api('RECORD_EMPLOYEE_PAYMENT', pay, fin), 'account pay'); eq(r.receipts.length, 2, 'two receipts');
 eq([inv('1001', 'PH-01').Remaining_Balance, inv('1001', 'PH-02').Remaining_Balance], [0, N1 - 10], 'oldest first');
 const again = ok(api('RECORD_EMPLOYEE_PAYMENT', pay, fin), 'replay'); eq([again.duplicate, again.receipts], [true, r.receipts], 'idempotent');
-eq(inst('1001', 'PH-02').map(x => x[0]), ['2027-03-01'], 'due date is stable after old invoice is paid');
+eq(inst('1001', 'PH-02').map(x => x[0]), ['2027-03-31'], 'due date is stable after old invoice is paid');
 fail(api('RECORD_EMPLOYEE_PAYMENT', Object.assign({}, pay, { idemKey: 'k2', amount: 5 }), fin), 'dup ref', /مسجَّل/);
 ok(api('VOID_EMPLOYEE_PAYMENT', { receiptNo: r.receipts[1], reason: 'خطأ' }, A), 'void group');
 eq([inv('1001', 'PH-01').Remaining_Balance, inv('1001', 'PH-02').Remaining_Balance], [rest1, N1], 'whole payment voided');
@@ -86,7 +86,7 @@ fail(api('EXTEND_EMP_PLAN', { empId: '1002', monthlyAmount: 5, reason: 'x' }, A)
 fail(api('EXTEND_EMP_PLAN', { empId: '1001', months: 3, reason: 'x' }, A), 'nothing due', /لا يوجد/);
 const before = JSON.stringify(rows(S.INSTALLMENTS)); ok(api('EXTEND_EMP_PLAN', { empId: '1002', months: 4, preview: true }, A), 'preview'); eq(JSON.stringify(rows(S.INSTALLMENTS)), before, 'preview writes nothing');
 r = ok(api('EXTEND_EMP_PLAN', { empId: '1002', monthlyAmount: 100, reason: 'ظروف' }, A), 'extend by amount');
-eq([r.months, r.schedule[0].due, r.schedule[0].amount, r.schedule.reduce((s, x) => s + x.amount, 0)], [Math.ceil(tot / 100), '2027-02-01', 100, tot], 'months follow the payment');
+eq([r.months, r.schedule[0].due, r.schedule[0].amount, r.schedule.reduce((s, x) => s + x.amount, 0)], [Math.ceil(tot / 100), '2027-02-28', 100, tot], 'months follow the payment');
 const byDue = {}; rows(S.INSTALLMENTS).filter(i => i.Emp_ID === '1002').forEach(i => { byDue[i.Due_Date] = (byDue[i.Due_Date] || 0) + i.Remaining_Inst_Amount; }); eq(Object.keys(byDue).sort().map(k => byDue[k]), r.schedule.map(x => x.amount), 'invoices add up to the monthly amount');
 eq(inv('1002', 'PH-01').Remaining_Balance + inv('1002', 'PH-02').Remaining_Balance, tot, 'balances unchanged');
 ok(api('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv('1002', 'PH-02').Emp_Inv_ID, amount: 100, paymentMethod: 'CASH', account: true }, fin), 'pay month 1'); eq(inst('1002', 'PH-01')[0][2], 0, 'first month paid');
@@ -101,7 +101,7 @@ ok(api('ADJUST_EMP_INVOICE', { invId: inv('1002', 'PH-02').Emp_Inv_ID, amount: -
 at(2027, 4, 5); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Delivering' }, coord), 'ph2 delivering'); ctx.__job();
 ok(api('SAVE_PHASE', { phaseId: 'PH-03', phaseName: 'الثالثة', startDate: '2027-04-05', endDate: '2027-04-20' }, coord), 'ph3'); ok(api('SET_PHASE_STATUS', { phaseId: 'PH-03', status: 'Open' }, coord), 'open 3');
 ok(book('1003', 'PH-03', [['BK-301', 1]], { downPaymentType: 'EQUAL' }), 'e3 ph3'); at(2027, 4, 22); supply('PH-03', '2027-04-22');
-eq(inst('1003', 'PH-03').map(x => x[0]), ['2027-05-01', '2027-06-01'], 'overdue debt is not a merge target'); eq(inv('1003', 'PH-03').Plan_Merged_With, '', 'not merged');
+eq(inst('1003', 'PH-03').map(x => x[0]), ['2027-05-31', '2027-06-30'], 'overdue debt is not a merge target'); eq(inv('1003', 'PH-03').Plan_Merged_With, '', 'not merged');
 fail(api('EXECUTE_BOOK_DELIVERY', { empId: '1003', phaseId: 'PH-03' }, store), 'overdue blocks', /متأخرة/);
 ok(api('EXTEND_EMP_PLAN', { empId: '1003', months: 5, reason: 'جدولة المتأخر' }, A), 'reschedule overdue'); ok(api('EXECUTE_BOOK_DELIVERY', { empId: '1003', phaseId: 'PH-03' }, store), 'delivery after exception');
 // المدير يلغي الاستثناء على فاتورة بخطة جديدة
@@ -137,15 +137,28 @@ rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k
   // مرحلة جديدة لعضو مدته ممدودة 6 شهور: على أول قسطين فقط
   ok(api2('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, co), 'dlv'); ok(api2('SAVE_PHASE', { phaseId: 'PH-02', phaseName: 'ث', startDate: '2027-01-10', endDate: '2027-01-20' }, co), 'p2'); ok(api2('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, co), 'open');
   bk2('1001', 'PH-02', ['BK-301']); bk2('1003', 'PH-02', ['BK-301']); at2(2027, 1, 22); sup2('PH-02', '2027-01-22');
-  eq(ins('1001', 'PH-02').map(i => i.Due_Date), ['2027-03-01', '2027-04-01'], 'exception does not extend the new phase'); good('1001', 'PH-02', 'ph2 sums'); eq(iv('1001', 'PH-02').Plan_Merged_With, iv('1001', 'PH-01').Emp_Inv_ID, 'merged marker');
+  eq(ins('1001', 'PH-02').map(i => i.Due_Date), ['2027-03-31', '2027-04-30'], 'exception does not extend the new phase'); good('1001', 'PH-02', 'ph2 sums'); eq(iv('1001', 'PH-02').Plan_Merged_With, iv('1001', 'PH-01').Emp_Inv_ID, 'merged marker');
   // تعديل خطة: قبل أول قسط مسموح للمالية بنفس المواعيد، وبعده للمدير ومن الشهر القادم
   const plan = (e, t) => api2('CUSTOMIZE_EMP_INSTALLMENTS', { resId: iv(e, 'PH-01').Res_ID, paymentMethod: 'INSTALLMENT', downPaymentType: 'FIRST_FIXED', downPaymentInput: 60, installmentCount: 2 }, t);
-  ok(plan('1002', fi), 'finance before first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-02-01', '2027-03-01'], 'dates kept');
+  ok(plan('1002', fi), 'finance before first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-02-28', '2027-03-31'], 'dates kept');
   at2(2027, 4, 10); c.__job(); fail(plan('1002', fi), 'finance after first due', /لمدير المنظومة/);
-  ok(plan('1002', A2), 'admin after first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-05-01', '2027-06-01'], 'starts next month'); good('1002', 'PH-01', 'nothing born overdue');
+  ok(plan('1002', A2), 'admin after first due'); eq(ins('1002', 'PH-01').map(i => i.Due_Date), ['2027-05-31', '2027-06-30'], 'starts next month'); good('1002', 'PH-01', 'nothing born overdue');
   // إلغاء إيصال بعد انتهاء كل مواعيد الجدول: قسط جديد الشهر القادم
   const r4 = pay2('1003', 'PH-01', 40); ok(api2('EXTEND_EMP_PLAN', { empId: '1003', months: 1, reason: 'x' }, A2), 'ext 1'); at2(2027, 5, 10); undo(r4);
-  eq(ins('1003', 'PH-01').filter(i => i.Due_Date === '2027-06-01').map(i => i.Remaining_Inst_Amount), [40], 'late void lands next month');
+  eq(ins('1003', 'PH-01').filter(i => i.Due_Date === '2027-06-30').map(i => i.Remaining_Inst_Amount), [40], 'late void lands next month');
 }
 
+// ---- 9) المواعيد بالشهر: القسط متأخر فقط لما شهره يخلص، والعرض اسم الشهر
+{
+  const k = { now: new Date(2026, 10, 5, 9).getTime() }, go = (y, m, d) => { k.now = new Date(y, m - 1, d, 9).getTime(); }, { ctx: c } = makeContext(k), T = c.__S, call = (a, p, t) => c.__api(a, p || {}, t);
+  ok(c.__init(true), 'init 9'); const A9 = ok(call('LOGIN_ADMIN', { username: 'admin', password: 'Admin@2026' }), 'admin').sessionToken, e9 = ok(call('LOGIN_EMPLOYEE', { empId: '1001', natIdLast4: '4512', mobile: '01012345678' }), 'emp').sessionToken;
+  ok(call('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, e9), 'book 9'); go(2027, 1, 2);
+  const po = ok(call('GENERATE_PO_SNAPSHOT', { phaseId: 'PH-01' }, A9), 'po 9').snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0);
+  ok(call('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplierInvoiceNo: 'M-1', invoiceDate: '2027-01-02', volumeDiscountPct: 0, items: po.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: 200, itemDiscPct: 20 })) }, A9), 'inv 9'); ok(call('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, A9), 'alloc 9');
+  const late = () => c.__DB.getAllRecords(T.INSTALLMENTS).filter(i => i.Status === 'Overdue').length;
+  [[2027, 2, 2, 0], [2027, 2, 28, 0], [2027, 3, 1, 1], [2027, 3, 31, 1], [2027, 4, 1, 2]].forEach(([y, m, d, x]) => { go(y, m, d); c.__job(); eq(late(), x, 'overdue on ' + [y, m, d]); });
+  const core = require('fs').readFileSync(require('path').join(__dirname, '../web/js/core.js'), 'utf8'), src = core.slice(core.indexOf('const day = v'), core.indexOf('\n', core.indexOf('const dueTxt')));
+  const dueTxt = new Function(src + ';return dueTxt')();
+  eq(['2027-02-28', '2028-02-29', '2028-02-28', '2027-12-31', '2027-01-02', ''].map(x => dueTxt(x)), ['فبراير 2027', 'فبراير 2028', '2028-02-28', 'ديسمبر 2027', '2027-01-02', ''], 'month label'); eq(dueTxt('2027-01-31', 0), '2027-01-31', 'cash keeps its date');
+}
 console.log('PLANS ALL PASSED:', passed, 'checks');

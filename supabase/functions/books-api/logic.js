@@ -238,10 +238,10 @@ const FinancialEngine = {
   /** نوع خطة التقسيط: EQUAL أقساط متساوية · FIRST_FIXED قسط أول بمبلغ محدد والباقي بعده. القيم القديمة (مقدم نسبة/مبلغ) تُعامل كأقساط متساوية */
   planType: function(type) { return type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL"; },
 
-  /** مواعيد شهرية: أول كل شهر بدءاً من الشهر التالي لـ baseDate */
+  /** مواعيد بالشهر (بلا يوم محدد): العضو يدفع في أي يوم من الشهر، فالاستحقاق يُحفظ آخر يوم فيه — بدءاً من الشهر التالي لـ baseDate */
   monthlyDates: function(baseDate, count) {
     const base = Util.parseDate(baseDate) || new Date(), out = [];
-    for (let i = 1; i <= count; i++) out.push(Utilities.formatDate(new Date(base.getFullYear(), base.getMonth() + i, 1), Util.tz(), "yyyy-MM-dd"));
+    for (let i = 1; i <= count; i++) out.push(Utilities.formatDate(new Date(base.getFullYear(), base.getMonth() + i + 1, 0), Util.tz(), "yyyy-MM-dd"));
     return out;
   },
 
@@ -4472,7 +4472,7 @@ const OperationsEngine = {
     const dates = {};
     installments.forEach(x => {
       const id = Util.str(x.Emp_Inv_ID), due = Util.str(x.Due_Date).slice(0, 10);
-      if (mine[id] && Util.num(x.Remaining_Inst_Amount) > 0.004 && due > base) (dates[due] = dates[due] || {})[id] = 1;
+      if (mine[id] && Util.num(x.Remaining_Inst_Amount) > 0.004 && due.slice(0, 7) > base.slice(0, 7)) (dates[due] = dates[due] || {})[id] = 1;
     });
     const list = Object.keys(dates).sort().slice(0, FinancialEngine.PLAN_PARTS), invIds = {};
     list.forEach(d => Object.assign(invIds, dates[d]));
@@ -4490,7 +4490,7 @@ const OperationsEngine = {
     const pre = list.find(r => r.p), gap = pre ? RC(pre.a - Math.max(0, paidBefore)) : 0;
     if (!(gap > 0.004)) return null;
     pre.a = RC(pre.a - gap);
-    let open = list.filter(r => !r.p && r.d > today);
+    let open = list.filter(r => !r.p && r.d.slice(0, 7) > today.slice(0, 7));
     if (!open.length) { open = [{ d: FinancialEngine.monthlyDates(today, 1)[0], a: 0 }]; list.push(open[0]); }
     const each = Math.floor(gap / open.length);
     open.forEach((r, i) => { r.a = RC(r.a + (i === open.length - 1 ? gap - each * i : each)); });
@@ -5058,9 +5058,9 @@ const OperationsEngine = {
       const inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => Util.str(i.Res_ID) === Util.str(h.Res_ID));
       const total = inv ? Util.num(inv.Net_Final_Invoice_Amount) : Util.num(h.Total_Emp_Value);
       if (inst && type === "FIRST_FIXED") Util.require(first > 0 && (!total || first < total), "القسط الأول لازم يكون أكبر من صفر وأقل من قيمة الفاتورة (" + total + " ج.م).");
-      // بدأ شهر أول قسط: الخطة الجديدة تبدأ من الشهر القادم (لا تولد متأخرة) — وهذا تأجيل، فهو لمدير المنظومة فقط
-      const today = Util.today(), orig = Util.str(inv && inv.Plan_Base_Date).slice(0, 10) || today, late = F.monthlyDates(orig, 1)[0] <= today, from = late ? today : orig;
-      Util.require(!inst || !inv || !late || session.role === "Admin", "موعد أول قسط في الفاتورة عدّى. إعادة الجدولة من الشهر القادم لمدير المنظومة فقط.");
+      // انتهى شهر أول قسط: الخطة الجديدة تبدأ من الشهر القادم (لا تولد متأخرة) — وهذا تأجيل، فهو لمدير المنظومة فقط
+      const today = Util.today(), orig = Util.str(inv && inv.Plan_Base_Date).slice(0, 10) || today, late = F.monthlyDates(orig, 1)[0] < today, from = late ? today : orig;
+      Util.require(!inst || !inv || !late || session.role === "Admin", "شهر أول قسط في الفاتورة خلص. إعادة الجدولة من الشهر القادم لمدير المنظومة فقط.");
       const upd = {
         Payment_Method_Selected: method, Down_Payment_Type: inst ? type : "PERCENTAGE", Down_Payment_Input: inst ? first : 100,
         Calculated_Down_Payment: inst ? 0 : total, Installment_Count: inst ? count : 0, Installment_Value: inst ? Math.ceil(total / count) : 0, Last_Modified_At: Util.nowPrecise()
@@ -5100,8 +5100,8 @@ const OperationsEngine = {
       Util.require(months >= 1 && months <= F.PLAN_MAX_MONTHS, "حدد عدد الشهور من 1 إلى " + F.PLAN_MAX_MONTHS + " أو قيمة الدفعة الشهرية.");
       const today = Util.today(), sm = Util.str(payload.startMonth).slice(0, 7);
       Util.require(!sm || /^\d{4}-(0[1-9]|1[0-2])$/.test(sm), "شهر البداية غير صالح.");
-      const next = F.monthlyDates(today, 1)[0], start = sm ? sm + "-01" : next;
-      Util.require(start >= next, "أول قسط لازم يكون من الشهر القادم (" + next + ") أو بعده.");
+      const next = F.monthlyDates(today, 1)[0], start = sm ? F.monthlyDates(new Date(Number(sm.slice(0, 4)), Number(sm.slice(5, 7)) - 2, 1), 1)[0] : next;
+      Util.require(start >= next, "أول قسط لازم يكون من الشهر القادم (" + next.slice(0, 7) + ") أو بعده.");
       Util.require(start <= F.monthlyDates(today, F.PLAN_MAX_MONTHS)[F.PLAN_MAX_MONTHS - 1], "شهر البداية بعيد — اختر شهراً خلال سنة.");
       const y = Number(start.slice(0, 4)), mo = Number(start.slice(5, 7));
       const dates = [start].concat(months > 1 ? F.monthlyDates(new Date(y, mo - 1, 1), months - 1) : []);
@@ -5134,7 +5134,7 @@ const OperationsEngine = {
       });
       Object.keys(phases).forEach(p => this.syncEmployeeInvoicesForPhase_(p));
       DB_Engine.logAudit(session.userId, session.role, "Installments", "EXTEND_PLAN", empId, { invoices: out.invoices, firstDue: invs.map(i => firstDue[i.Emp_Inv_ID] || "") }, { months: months, total: total, schedule: rows, reason: reason });
-      return Object.assign(out, { message: "تم مد السداد: " + total + " ج.م على " + months + " شهر بدءاً من " + rows[0].due + "." });
+      return Object.assign(out, { message: "تم مد السداد: " + total + " ج.م على " + months + " شهر بدءاً من شهر " + Number(rows[0].due.slice(5, 7)) + "/" + rows[0].due.slice(0, 4) + "." });
     });
   },
 
