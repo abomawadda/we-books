@@ -321,7 +321,7 @@ function phaseRegister(d,phaseId){
       qty:sum(items,"Requested_Qty"),delivered:items.reduce((s,i)=>s+Math.max(0,n(i.Delivered_Qty)-n(i.Returned_Qty)),0),
       cover:pending?null:cover,discount:pending?null:r2(cover-value),requested:pending?null:value,
       method:Doc.methodAr(method),count:method==="INSTALLMENT"?n(inv?.Installments_Count??h.Installment_Count):0,
-      down:inv?n(inv.Down_Payment_Required):pending?null:n(h.Calculated_Down_Payment),
+      down:inv?n(inv.Down_Payment_Required):pending?null:method==="INSTALLMENT"?0:value,
       net:inv?n(inv.Net_Final_Invoice_Amount):null,paid:inv?n(inv.Total_Paid_Amount):null,due:inv?n(inv.Remaining_Balance):null,credit:inv?n(inv.Credit_Balance):null,
       inv:inv?.Emp_Inv_ID||"",pending,status:inv?.Invoice_Status||"pending"};
   }).sort((a,b)=>a.dept.localeCompare(b.dept,"ar")||a.name.localeCompare(b.name,"ar"));

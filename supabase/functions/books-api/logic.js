@@ -1176,10 +1176,11 @@ const OperationsEngine = {
     });
     if (!n) return { items: 0 };
     DB_Engine.overwriteTableData(S.RES_ITEMS, all);
+    const hdrs = {}; DB_Engine.getAllRecords(S.RES_HEADER).forEach(h => hdrs[Util.str(h.Res_ID)] = h);
     Object.keys(resIds).forEach(rid => {
       const mine = all.filter(i => Util.str(i.Res_ID) === rid && !this.isCancelledItem_(i));
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", rid, {
-        Total_Emp_Value: R(mine.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0)),
+        ...this.planTotals_(hdrs[rid], mine.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0)),
         Total_Cover_Value: R(mine.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Cover_Price), 0)) });
     });
     const before = DB_Engine.getAllRecords(S.EMP_INVOICES).filter(v => phases[Util.str(v.Phase_ID)]).length;
@@ -1189,6 +1190,20 @@ const OperationsEngine = {
     const invNow = {}; DB_Engine.getAllRecords(S.EMP_INVOICES).forEach(v => invNow[v.Emp_Inv_ID] = v);
     delivered.forEach(d => { const v = invNow[d.invId] || {}; d.remaining = Util.num(v.Remaining_Balance); d.credit = Util.num(v.Credit_Balance); });
     return { items: n, res: Object.keys(resIds).length, invoices: before, phases: Object.keys(phases), delivered: delivered };
+  },
+
+  /** مراجعة ليلية: سعر اتحدّث من خارج شاشات الإدارة ⇒ يُطبَّق على بنود الحجز، ويُضبط الإجمالي وقيمة القسط في رأس الحجز */
+  healPrices_: function() {
+    const S = this.S(), cur = {}, done = {}, tot = {};
+    DB_Engine.getAllRecords(S.BOOKS).forEach(b => { if (Util.num(b.Emp_Selling_Price) > 0) cur[Util.str(b.Book_ID)] = [Util.num(b.Emp_Selling_Price), Util.num(b.Cover_Price)]; });
+    this.repriceItems_({ userId: "SYSTEM", role: "System" }, cur);
+    DB_Engine.getAllRecords(S.PHASES).forEach(p => { if (p.Phase_Status === "Completed") done[Util.str(p.Phase_ID)] = 1; });
+    DB_Engine.getAllRecords(S.RES_ITEMS).forEach(i => { if (!this.isCancelledItem_(i)) tot[Util.str(i.Res_ID)] = (tot[Util.str(i.Res_ID)] || 0) + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price); });
+    DB_Engine.getAllRecords(S.RES_HEADER).forEach(h => {
+      const id = Util.str(h.Res_ID); if (done[Util.str(h.Phase_ID)] || h.Res_Status === "Cancelled" || tot[id] === undefined) return;
+      const t = this.planTotals_(h, tot[id]);
+      if (Object.keys(t).some(k => Util.num(h[k]) !== t[k])) DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, t);
+    });
   },
 
   inventoryRow_: function(session, phaseId, bookId, type, qty, cost, ref, notes) {
@@ -1485,10 +1500,11 @@ const OperationsEngine = {
       });
       if (nItems) {
         DB_Engine.overwriteTableData(S.RES_ITEMS, all);
+        const hdrs = {}; DB_Engine.getAllRecords(S.RES_HEADER).forEach(h => hdrs[Util.str(h.Res_ID)] = h);
         Object.keys(resIds).forEach(rid => {
           const mineI = all.filter(i => Util.str(i.Res_ID) === rid && !this.isCancelledItem_(i));
           DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", rid, {
-            Total_Emp_Value: R(mineI.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0)),
+            ...this.planTotals_(hdrs[rid], mineI.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0)),
             Total_Cover_Value: R(mineI.reduce((a, i) => a + Util.num(i.Requested_Qty) * Util.num(i.Unit_Cover_Price), 0)) });
         });
         Object.keys(phIds).forEach(pid => this.syncEmployeeInvoicesForPhase_(pid));
@@ -4203,7 +4219,7 @@ const OperationsEngine = {
       const totEmp = FinancialEngine.roundCurrency(remItems.reduce((s, i) => s + Util.num(i.Requested_Qty) * Util.num(i.Unit_Emp_Price), 0));
       const totCov = FinancialEngine.roundCurrency(remItems.reduce((s, i) => s + Util.num(i.Requested_Qty) * (Util.num(i.Unit_Cover_Price) || Util.num((bm[i.Book_ID] || {}).Cover_Price)), 0));
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", hdr.Res_ID, {
-        Total_Emp_Value: totEmp, Total_Cover_Value: totCov,
+        ...this.planTotals_(hdr, totEmp), Total_Cover_Value: totCov,
         Res_Status: remItems.length ? hdr.Res_Status : "Cancelled",
         Last_Modified_At: Util.nowPrecise()
       });
@@ -4344,6 +4360,13 @@ const OperationsEngine = {
     Util.require(!this.pendingSources_(to).length, "توجد طلبات ترحيل معلقة من مراحل سابقة. راجع مركز الترحيلات وافتح الحجز لاستكمال النقل قبل الإغلاق أو التجميد.");
   },
 
+  /** إجمالي الحجز وملخص خطة السداد معاً: أي تغيير في السعر أو الكمية يحدّث قيمة القسط المحفوظة في رأس الحجز */
+  planTotals_: function(h, total) {
+    const F = FinancialEngine, emp = F.roundCurrency(total), inst = !!h && h.Payment_Method_Selected === "INSTALLMENT";
+    const plan = inst ? F.installmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, F.monthlyDates(Util.today(), Util.num(h.Installment_Count) || F.PLAN_PARTS, 0)) : null;
+    return { Total_Emp_Value: emp, Calculated_Down_Payment: plan ? plan.downPaymentAmount : emp, Installment_Value: plan ? plan.averageInstallmentValue : 0 };
+  },
+
   refreshTotals_: function(ids, items) {
     const S = this.S(), totals = new Map();
     ids.forEach(id => totals.set(id, {emp:0, cover:0}));
@@ -4356,11 +4379,8 @@ const OperationsEngine = {
     DB_Engine.getAllRecords(S.RES_HEADER).forEach(h => {
       const t = totals.get(h.Res_ID);
       if (!t) return;
-      const emp = FinancialEngine.roundCurrency(t.emp), instal = h.Payment_Method_Selected === "INSTALLMENT";
-      const plan = instal && emp ? FinancialEngine.installmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(Util.today(), Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS, 0)) : null;
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, {
-        Total_Emp_Value: emp, Total_Cover_Value: FinancialEngine.roundCurrency(t.cover),
-        Calculated_Down_Payment: plan ? plan.downPaymentAmount : emp, Installment_Value: plan ? plan.averageInstallmentValue : 0,
+        ...this.planTotals_(h, t.emp), Total_Cover_Value: FinancialEngine.roundCurrency(t.cover),
         Last_Modified_At: Util.nowPrecise(), Last_Op_ID: ""
       });
     });
@@ -5416,6 +5436,7 @@ function dailyMaintenanceJob() {
       }
     });
     DB_Engine.getAllRecords(S.PHASES).forEach(p => OperationsEngine.processCarry_({userId:"SYSTEM",role:"System"},p));
+    OperationsEngine.healPrices_();
     const phasesWithInv = {};
     DB_Engine.getAllRecords(S.EMP_INVOICES).forEach(i => phasesWithInv[Util.str(i.Phase_ID)] = 1);
     Object.keys(phasesWithInv).forEach(ph => OperationsEngine.syncEmployeeInvoicesForPhase_(ph));

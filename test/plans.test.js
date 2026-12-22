@@ -198,4 +198,42 @@ rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k
   x = scene(); x.pay(h); ok(x.call('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, x.A), 'dlv st'); ok(x.call('SAVE_PHASE', { phaseId: 'PH-02', phaseName: '2', startDate: '2027-01-02', endDate: '2027-01-20' }, x.A), 'p2'); ok(x.call('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, x.A), 'open');
   x.book('PH-02', 'BK-301'); x.go(2027, 1, 22); x.supply('PH-02', '2027-01-22'); eq(x.plan('PH-02'), ['2027-02'], 'merged'); x.go(2027, 3, 5); eq([x.plan('PH-02'), x.late()], [['2027-03'], 0], 'merged follows'); x.dlv(); eq([x.plan(), x.plan('PH-02'), x.late()], [['2027-01', '2027-03'], ['2027-03'], 0], 'both settle on receipt');
 }
+// ---- 11) أي تحديث (سعر · كمية · إلغاء) يحدّث خطة التقسيط: قبل الفاتورة وبعدها وبعد الدفع
+{
+  const k = { now: new Date(2026, 10, 5, 9).getTime() }, { ctx: c } = makeContext(k), T = c.__S, call = (a, p, t) => { k.now += 6e4; return c.__api(a, p || {}, t); };
+  ok(c.__init(true), 'init 11'); const A = ok(call('LOGIN_ADMIN', { username: 'admin', password: 'Admin@2026' }), 'admin').sessionToken;
+  const e = ok(call('LOGIN_EMPLOYEE', { empId: '1001', natIdLast4: '4512', mobile: '01012345678' }), 'e1').sessionToken, e2 = ok(call('LOGIN_EMPLOYEE', { empId: '1002', natIdLast4: '8834', mobile: '01122334455' }), 'e2').sessionToken;
+  const res = (t, items, x) => call('SUBMIT_OR_UPDATE_RESERVATION', Object.assign({ phaseId: 'PH-01', items: items.map(b => ({ bookId: b[0], qty: b[1] })), paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, x), t);
+  const hd = id => c.__DB.getAllRecords(T.RES_HEADER).find(h => h.Emp_ID === id), sums = id => { const h = hd(id); return [h.Total_Emp_Value, h.Calculated_Down_Payment, h.Installment_Value]; };
+  const total = id => c.__DB.getAllRecords(T.RES_ITEMS).filter(i => i.Emp_ID === id && !String(i.Allocation_Status).startsWith('Cancelled')).reduce((a, i) => a + i.Requested_Qty * i.Unit_Emp_Price, 0);
+  const good = (id, l) => { const t = total(id); eq(sums(id), [t, 0, Math.ceil(t / 2)], l); };
+  const price = v => ok(call('BULK_PRICE_BOOKS', { rows: [{ bookId: 'BK-101', coverPrice: v, supplierDiscountPct: 20 }] }, A), 'price ' + v);
+  ok(res(e, [['BK-101', 1], ['BK-102', 1]]), 'book'); ok(res(e2, [['BK-101', 1]], { paymentMethod: 'CASH' }), 'cash'); const t0 = total('1001'); good('1001', 'booked');
+  price(400); assert.ok(total('1001') > t0); good('1001', 'price up'); eq(sums('1002'), [total('1002'), total('1002'), 0], 'cash follows price');
+  c.__DB.updateRecordByPK(T.RES_HEADER, 'Res_ID', hd('1001').Res_ID, { Down_Payment_Type: 'PERCENTAGE', Down_Payment_Input: 25, Calculated_Down_Payment: 200, Installment_Value: 299 });
+  price(300); good('1001', 'legacy down payment cleared on update');
+  ok(res(e, [['BK-101', 2], ['BK-102', 1]]), 'qty'); good('1001', 'qty up'); ok(res(e, [['BK-101', 2]]), 'remove'); good('1001', 'book removed');
+  // بعد الفاتورة: السعر يعيد توزيع القسطين، والمدفوع يفضل محسوب
+  k.now = new Date(2027, 0, 2, 9).getTime(); const po = ok(call('GENERATE_PO_SNAPSHOT', { phaseId: 'PH-01' }, A), 'po').snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0);
+  ok(call('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: 'PH-01', supplierInvoiceNo: 'R-1', invoiceDate: '2027-01-02', volumeDiscountPct: 0, items: po.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: 300, itemDiscPct: 20 })) }, A), 'supply'); ok(call('RUN_ALLOCATION_ENGINE', { phaseId: 'PH-01' }, A), 'alloc');
+  const iv = () => c.__DB.getAllRecords(T.EMP_INVOICES).find(i => i.Emp_ID === '1001'), ins = () => c.__DB.getAllRecords(T.INSTALLMENTS).filter(i => i.Emp_Inv_ID === iv().Emp_Inv_ID);
+  const split = (paid, l) => { const v = iv(), n = v.Net_Final_Invoice_Amount, a = Math.floor(n / 2); eq([n, ins().map(i => i.Scheduled_Amount), v.Remaining_Balance, ins().reduce((s, i) => s + i.Remaining_Inst_Amount, 0)], [total('1001'), [a, n - a], n - paid, n - paid], l); good('1001', l + ' header'); };
+  split(0, 'invoice'); price(360); split(0, 'price up after invoice');
+  ok(call('RECORD_EMPLOYEE_PAYMENT', { empInvId: iv().Emp_Inv_ID, amount: 100, paymentMethod: 'CASH' }, A), 'pay'); split(100, 'payment'); price(320); split(100, 'price down after payment');
+  ok(call('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, A), 'dlv'); price(340); split(100, 'price after delivery');
+  // سعر اتحدّث على قاعدة البيانات مباشرة: المراجعة الليلية تظبط البند والرأس والأقساط، ومرة تانية لا تغيّر شيئاً
+  c.__DB.updateRecordByPK(T.BOOKS, 'Book_ID', 'BK-101', { Emp_Selling_Price: 410, Cover_Price: 480 }); c.__DB.updateRecordByPK(T.RES_HEADER, 'Res_ID', hd('1002').Res_ID, { Calculated_Down_Payment: 5 });
+  c.__job(); eq(total('1001'), 820, 'direct price applied'); split(100, 'nightly heal'); eq(sums('1002'), [410, 410, 0], 'cash healed');
+  const snap = JSON.stringify([c.__DB.getAllRecords(T.RES_HEADER), c.__DB.getAllRecords(T.RES_ITEMS)]); c.__job(); eq(JSON.stringify([c.__DB.getAllRecords(T.RES_HEADER), c.__DB.getAllRecords(T.RES_ITEMS)]), snap, 'heal is stable');
+}
+// ---- 12) كتاب محجوز وهو «جاري التسعير» ثم اتسعّر: يدخل الإجمالي والقسطين
+{
+  const k = { now: new Date(2026, 10, 5, 9).getTime() }, { ctx: c } = makeContext(k), T = c.__S, call = (a, p, t) => { k.now += 6e4; return c.__api(a, p || {}, t); };
+  ok(c.__init(true), 'init 12'); const A = ok(call('LOGIN_ADMIN', { username: 'admin', password: 'Admin@2026' }), 'admin').sessionToken, e = ok(call('LOGIN_EMPLOYEE', { empId: '1001', natIdLast4: '4512', mobile: '01012345678' }), 'e').sessionToken;
+  c.__DB.updateRecordByPK(T.BOOKS, 'Book_ID', 'BK-101', { Book_Status: 'Pricing', Emp_Selling_Price: '', Cover_Price: '' });
+  const known = c.__DB.getAllRecords(T.BOOKS).find(b => b.Book_ID === 'BK-102').Emp_Selling_Price, h = () => { const x = c.__DB.getAllRecords(T.RES_HEADER)[0]; return [x.Total_Emp_Value, x.Calculated_Down_Payment, x.Installment_Value]; };
+  ok(call('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: 'PH-01', items: [{ bookId: 'BK-101', qty: 2 }, { bookId: 'BK-102', qty: 1 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, e), 'book unpriced'); eq(h(), [known, 0, Math.ceil(known / 2)], 'only priced counted');
+  const r = ok(call('BULK_PRICE_BOOKS', { rows: [{ bookId: 'BK-101', coverPrice: 250, supplierDiscountPct: 20 }] }, A), 'priced'), px = c.__DB.getAllRecords(T.BOOKS).find(b => b.Book_ID === 'BK-101').Emp_Selling_Price;
+  assert.ok(px > 0 && r.repriced.items === 1); eq(h(), [known + 2 * px, 0, Math.ceil((known + 2 * px) / 2)], 'plan grows with new price');
+}
 console.log('PLANS ALL PASSED:', passed, 'checks');
