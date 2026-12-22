@@ -4498,14 +4498,33 @@ const OperationsEngine = {
     return list.filter(r => r.a > 0).map(r => r.p ? r : { d: r.d, a: r.a });
   },
 
-  /** يوم وصول مجموع المدفوع إلى نص القسط الأول على الأقل ("" لو لم يصل أو نزل عنه بإلغاء/رد) — هو الذي يحدد شهر القسط الأول */
-  firstPaymentDate_: function(list, paid, firstAmount) {
-    const min = FinancialEngine.roundCurrency(firstAmount / 2);
+  /** يوم وصول مجموع المدفوع إلى مبلغ معيّن ("" لو لم يصل أو نزل عنه بإلغاء/رد) */
+  paidReachDate_: function(list, paid, amount) {
+    const min = FinancialEngine.roundCurrency(amount);
     if (!(paid > 0.004) || paid + 0.004 < min) return "";
     let sum = 0;
     const hit = list.map(p => ({ d: Util.str(p.Payment_Date).slice(0, 10), a: Util.num(p.Amount) })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0)
       .find(p => (sum += p.a) + 0.004 >= min);
     return hit ? hit.d : "";
+  },
+
+  /**
+   * مواعيد أقساط الفاتورة: half = يوم وصول المدفوع لنص القسط الأول، full = يوم سداده كاملاً، got = أول استلام فعلي.
+   * القسط الأول شهر أول دفعة (وإلا الاستلام) والثاني الشهر اللي بعده. ولا يتأخر العضو قبل استلام كتبه:
+   * سدد الأول كاملاً قبل الاستلام ⇒ الثاني = الأبعد من (الشهر اللي بعد الدفعة، شهر الاستلام)؛ سدد جزءاً منه ⇒ الأول شهر الاستلام والثاني بعده.
+   */
+  autoDates_: function(half, full, got, dsd, today, count) {
+    const F = FinancialEngine, mon = d => d.slice(0, 7), labels = {};
+    const name = i => i === 0 ? "مع الاستلام" : i === 1 ? "الشهر اللي بعده" : "بعد الاستلام بـ" + i + " شهور";
+    const tag = list => { if (!got) list.forEach((d, i) => { labels[d] = name(i); }); };
+    if (!half) { const all = F.monthlyDates(got || (dsd > today ? dsd : today), count, 0); tag(all); return { dates: all, labels: labels }; }
+    const ref = got || today, early = mon(half) < mon(ref);
+    if (!early) return { dates: F.monthlyDates(half, count, 0), labels: labels };
+    if (!full || (got && full >= got)) { const all = F.monthlyDates(ref, count, 0); tag(all); return { dates: all, labels: labels }; }
+    const first = F.monthlyDates(half, 1, 0), next = F.monthlyDates(half, count - 1);
+    if (!next.length || mon(next[0]) >= mon(ref)) return { dates: first.concat(next), labels: labels };
+    const rest = F.monthlyDates(ref, count - 1, 0); tag(rest);
+    return { dates: first.concat(rest), labels: labels };
   },
 
   /** فاتورة تحركت مواعيدها (دفعة أولى/استلام): الفواتير المضافة على أقساطها تتحرك معها. moved = { invId: { قديم: جديد } } */
@@ -4586,12 +4605,12 @@ const OperationsEngine = {
       const auto = isInst && !merged && !custom.length && anchor !== "FIXED";
       if (auto) {
         const firstOf = list => list.map(x => Util.str(x).slice(0, 10)).filter(Boolean).sort()[0] || "";
-        const start = this.firstPaymentDate_(payments.filter(p => Util.str(p.Emp_Inv_ID) === invId), paid,
-            net > 0 ? FinancialEngine.installmentPlan(net, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(today, count, 0)).schedule[0].amount : 0)
-          || firstOf(mine.filter(i => Util.num(i.Delivered_Qty) > 0).map(i => i.Delivered_At));
+        const mineP = payments.filter(p => Util.str(p.Emp_Inv_ID) === invId), F = FinancialEngine;
+        const a1 = net > 0 ? F.installmentPlan(net, h.Down_Payment_Type, h.Down_Payment_Input, F.monthlyDates(today, count, 0)).schedule[0].amount : 0;
+        const got = firstOf(mine.filter(i => Util.num(i.Delivered_Qty) > 0).map(i => i.Delivered_At));
+        const plan = this.autoDates_(this.paidReachDate_(mineP, paid, a1 / 2), this.paidReachDate_(mineP, paid, a1), got, dsd, today, count);
         const was = dates;
-        dates = FinancialEngine.monthlyDates(start || (dsd > today ? dsd : today), count, 0);
-        if (!start) dates.forEach((d, i) => { labels[d] = i === 0 ? "مع الاستلام" : i === 1 ? "الشهر اللي بعده" : "بعد الاستلام بـ" + i + " شهور"; });
+        dates = plan.dates; Object.assign(labels, plan.labels);
         if (was.length === dates.length && was.join() !== dates.join()) { const mv = moved[invId] = {}; was.forEach((d, i) => { mv[d] = dates[i]; }); }
       }
       const plan = !isInst ? FinancialEngine.cashPlan(net, base)

@@ -174,4 +174,28 @@ rows(S.EMP_INVOICES).forEach(i => { const x = rows(S.INSTALLMENTS).filter(k => k
   const dueTxt = new Function(src + ';return dueTxt')();
   eq(['2027-02-28', '2028-02-29', '2028-02-28', '2027-12-31', '2027-01-02', ''].map(x => dueTxt(x)), ['فبراير 2027', 'فبراير 2028', '2028-02-28', 'ديسمبر 2027', '2027-01-02', ''], 'month label'); eq(dueTxt('2027-01-31', 0), '2027-01-31', 'cash keeps its date');
 }
+// ---- 10) الدفع قبل الاستلام والاستلام متأخر: لا تأخير قبل الاستلام
+{
+  const scene = () => {
+    const k = { now: new Date(2026, 10, 5, 9).getTime() }, { ctx: c } = makeContext(k), T = c.__S, call = (a, p, t) => { k.now += 6e4; return c.__api(a, p || {}, t); };
+    ok(c.__init(true), 'init 10'); const A = ok(call('LOGIN_ADMIN', { username: 'admin', password: 'Admin@2026' }), 'admin').sessionToken, e = ok(call('LOGIN_EMPLOYEE', { empId: '1001', natIdLast4: '4512', mobile: '01012345678' }), 'emp').sessionToken;
+    const go = (y, m, d) => { k.now = new Date(y, m - 1, d, 9).getTime(); c.__job(); }, inv = ph => c.__DB.getAllRecords(T.EMP_INVOICES).find(i => i.Phase_ID === (ph || 'PH-01'));
+    const book = (ph, b) => ok(call('SUBMIT_OR_UPDATE_RESERVATION', { phaseId: ph, items: [{ bookId: b, qty: 2 }], paymentMethod: 'INSTALLMENT', downPaymentType: 'EQUAL' }, e), 'book ' + ph);
+    const supply = (ph, d) => { const po = ok(call('GENERATE_PO_SNAPSHOT', { phaseId: ph }, A), 'po').snapshot.filter(p => p.Net_Order_To_Supplier_Qty > 0);
+      ok(call('SUBMIT_SUPPLIER_INVOICE', { supplierId: 'SUP-01', phaseId: ph, supplierInvoiceNo: 'T-' + ph, invoiceDate: d, volumeDiscountPct: 0, items: po.map(p => ({ bookId: p.Book_ID, orderedQty: p.Net_Order_To_Supplier_Qty, receivedQty: p.Net_Order_To_Supplier_Qty, coverPrice: 200, itemDiscPct: 20 })) }, A), 'inv'); ok(call('RUN_ALLOCATION_ENGINE', { phaseId: ph }, A), 'alloc'); };
+    book('PH-01', 'BK-101'); go(2027, 1, 2); supply('PH-01', '2027-01-02');
+    const plan = ph => c.__DB.getAllRecords(T.INSTALLMENTS).filter(i => i.Emp_Inv_ID === inv(ph).Emp_Inv_ID).map(i => i.Due_Label || i.Due_Date.slice(0, 7)), late = () => c.__DB.getAllRecords(T.INSTALLMENTS).filter(i => i.Status === 'Overdue').length;
+    return { go, inv, plan, late, call, A, book, supply, pay: a => ok(call('RECORD_EMPLOYEE_PAYMENT', { empInvId: inv().Emp_Inv_ID, amount: a, paymentMethod: 'CASH' }, A), 'pay'), dlv: () => ok(call('EXECUTE_BOOK_DELIVERY', { empId: '1001', phaseId: 'PH-01' }, A), 'dlv') };
+  };
+  let x = scene(), h = x.inv().Net_Final_Invoice_Amount / 2; const st = (l, p, n) => eq([x.plan(), x.late()], [p, n], l);
+  x.pay(h); st('first paid early', ['2027-01', '2027-02'], 0); x.go(2027, 3, 5); st('receipt late: second waits', ['2027-01', 'مع الاستلام'], 0);
+  x.dlv(); st('second in receipt month', ['2027-01', '2027-03'], 0); x.go(2027, 4, 1); st('late after receipt month', ['2027-01', '2027-03'], 1);
+  x = scene(); x.pay(h); x.go(2027, 1, 20); x.dlv(); st('received same month: next month', ['2027-01', '2027-02'], 0); x.go(2027, 3, 1); st('normal overdue kept', ['2027-01', '2027-02'], 1);
+  x = scene(); x.pay(Math.ceil(h / 2)); x.go(2027, 3, 5); st('part of first: nothing late', ['مع الاستلام', 'الشهر اللي بعده'], 0); x.dlv(); st('receipt then next', ['2027-03', '2027-04'], 0);
+  x.pay(h - Math.ceil(h / 2)); st('completing first after receipt moves nothing', ['2027-03', '2027-04'], 0); x.go(2027, 5, 1); st('second late', ['2027-03', '2027-04'], 1);
+  x = scene(); x.pay(h * 2); x.go(2027, 3, 5); eq([x.inv().Invoice_Status, x.late()], ['Paid_In_Full', 0], 'fully paid early'); x.dlv(); eq(x.late(), 0, 'still settled');
+  // مرحلة جديدة مدمجة على قسط انتظر الاستلام: تتبعه
+  x = scene(); x.pay(h); ok(x.call('SET_PHASE_STATUS', { phaseId: 'PH-01', status: 'Delivering' }, x.A), 'dlv st'); ok(x.call('SAVE_PHASE', { phaseId: 'PH-02', phaseName: '2', startDate: '2027-01-02', endDate: '2027-01-20' }, x.A), 'p2'); ok(x.call('SET_PHASE_STATUS', { phaseId: 'PH-02', status: 'Open' }, x.A), 'open');
+  x.book('PH-02', 'BK-301'); x.go(2027, 1, 22); x.supply('PH-02', '2027-01-22'); eq(x.plan('PH-02'), ['2027-02'], 'merged'); x.go(2027, 3, 5); eq([x.plan('PH-02'), x.late()], [['2027-03'], 0], 'merged follows'); x.dlv(); eq([x.plan(), x.plan('PH-02'), x.late()], [['2027-01', '2027-03'], ['2027-03'], 0], 'both settle on receipt');
+}
 console.log('PLANS ALL PASSED:', passed, 'checks');
