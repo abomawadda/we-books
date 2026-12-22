@@ -145,7 +145,7 @@ const FLOW = [["Open", "الحجز", "calendar-check", "/a/res"], ["Closed", "إ
 const NEXT = {
   Draft: ["افتح الحجز للموظفين", "SET_PHASE_STATUS", "Open"], Scheduled: ["الحجز سيبدأ تلقائياً في موعده", null], Open: ["أغلق الحجز ثم جمّد الحصر", "SET_PHASE_STATUS", "Closed"],
   Closed: ["جمّد الحصر وأرسل طلب التوريد", "go", "/a/po"], Ordered: ["أدخل فاتورة المكتبة ونتيجة الجرد", "go", "/a/receive"], Receiving: ["شغّل التوزيع حسب وقت الحجز", "go", "/a/alloc"],
-  Delivering: ["سلّم الكتب وحصّل المقدمات", "go", "/a/dday"], Completed: ["المرحلة مكتملة — راجع التصفية", "go", "/a/reports"]
+  Delivering: ["سلّم الكتب وحصّل الكاش", "go", "/a/dday"], Completed: ["المرحلة مكتملة — راجع التصفية", "go", "/a/reports"]
 };
 let DASH_TAB = "analytics";
 on("dashTab", t => { DASH_TAB = t || "analytics"; Shell.rerender(); });
@@ -256,7 +256,7 @@ Router.add("/a/dash", view => {
   const drift = poDrift(APP.phaseId);
   if (drift && (drift.rows.length || drift.changed.length)) alerts.unshift(["triangle-alert", "red", `تغيّرت الحجوزات بعد طلب التوريد`, `${fmt(drift.changed.length)} موظف عدّل${drift.more ? ` · زيادة ${fmt(drift.more)} نسخة تحتاج توريداً` : ""}${drift.less ? ` · نقص ${fmt(drift.less)}` : ""}`, "/a/po"]);
   if (waiting && ["Receiving", "Delivering", "Completed"].includes(st)) alerts.push(["hourglass", "amber", `${waiting} نسخة في قائمة الانتظار`, "أدخل فاتورة النواقص وشغّل التوزيع، أو رحّلهم للمرحلة التالية.", "/a/alloc"]);
-  if (notPaidDown) alerts.push(["hand-coins", "amber", `${notPaidDown} موظف لم يسدد المقدم`, "لن يُسلَّم قبل سداد المقدم.", "/a/collect"]);
+  if (notPaidDown) alerts.push(["hand-coins", "amber", `${notPaidDown} موظف (كاش) لم يسدد`, "الدفع الكاش كامل قبل التسليم.", "/a/collect"]);
   const openPO = d.poSnapshots.filter(p => p.Phase_ID === APP.phaseId && p.Line_Status === "Open").reduce((s, p) => s + n(p.Outstanding_Qty), 0);
   if (openPO) alerts.push(["truck", "blue", `المكتبة مدينة بـ ${openPO} نسخة`, "نواقص لم تُورَّد بعد من طلبات التوريد.", "/a/po"]);
   const refunds = d.empInvoices.filter(i => n(i.Credit_Balance) > 0).length;
@@ -3185,7 +3185,7 @@ const PERM_GROUPS = [
   ["الأعضاء والطلبات", [["SAVE_EMPLOYEE", "إضافة وتعديل عضو"], ["DELETE_EMPLOYEE", "حذف عضو"], ["BULK_IMPORT_EMPLOYEES", "استيراد/تحديث الموظفين"], ["TOGGLE_EMP_EDIT_PERMIT", "تصريح تعديل بيانات عضو"], ["REVIEW_EMP_CHANGE_REQUEST", "اعتماد طلبات تعديل البيانات"], ["RESOLVE_CANCEL_REQUEST", "اعتماد طلبات الإلغاء"], ["RESOLVE_RETURN_REQUEST", "اعتماد طلبات المرتجع"], ["POST_ANNOUNCEMENT", "نشر الإعلانات"]]],
   ["المراحل والتوريد", [["SAVE_PHASE", "إنشاء وتعديل المراحل"], ["DELETE_PHASE", "حذف مرحلة"], ["SET_PHASE_STATUS", "فتح وإغلاق الحجز"], ["ARCHIVE_PHASE", "أرشفة المراحل المنتهية"], ["GENERATE_PO_SNAPSHOT", "تجميد الحصر وطلب التوريد"], ["SAVE_PO_TRACKING", "متابعة حالة التوريد"], ["CANCEL_PO_BACKORDER", "إلغاء نواقص المكتبة"], ["SUBMIT_SUPPLIER_INVOICE", "فاتورة المكتبة والجرد"], ["VOID_SUPPLIER_INVOICE", "عكس فاتورة مكتبة"]]],
   ["التوزيع والتسليم", [["RUN_ALLOCATION_ENGINE", "تشغيل التوزيع حسب وقت الحجز"], ["MANUAL_ALLOCATION_OVERRIDE", "تعديل التوزيع يدوياً"], ["CARRY_WAITLIST_TO_PHASE", "ترحيل المنتظرين"], ["TOGGLE_PARCEL_PACKED", "تجهيز الطرود للاستلام"], ["EXECUTE_BOOK_DELIVERY", "تسليم الكتب"], ["CANCEL_UNDELIVERED_QTY", "إلغاء كمية لم تُسلَّم"], ["RECORD_BOOK_RETURN", "مرتجعات الموظفين"], ["RECORD_STOCK_ADJUSTMENT", "تسويات المخزن"]]],
-  ["الخزينة والفواتير", [["RECORD_EMPLOYEE_PAYMENT", "تحصيل وإصدار إيصال"], ["REVIEW_PAYMENT_CLAIM", "مراجعة واعتماد إيصالات التحويل"], ["VOID_EMPLOYEE_PAYMENT", "إلغاء إيصال"], ["REFUND_EMPLOYEE_CREDIT", "رد رصيد لموظف"], ["TRANSFER_EMPLOYEE_CREDIT", "تسوية رصيد العضو على متبقيه"], ["CUSTOMIZE_EMP_INSTALLMENTS", "تعديل خطة الأقساط"], ["ADJUST_EMP_INVOICE", "تعديل الفاتورة (خصم/إضافة)"], ["DELETE_EMP_INVOICE", "حذف فاتورة"], ["RECORD_SUPPLIER_PAYMENT", "السداد للمكتبة"], ["RECORD_INITIATIVE_EXPENSE", "المصروفات"], ["CLOSE_CASH_DAY", "إقفال الخزينة اليومي"]]]
+  ["الخزينة والفواتير", [["RECORD_EMPLOYEE_PAYMENT", "تحصيل وإصدار إيصال"], ["REVIEW_PAYMENT_CLAIM", "مراجعة واعتماد إيصالات التحويل"], ["VOID_EMPLOYEE_PAYMENT", "إلغاء إيصال"], ["REFUND_EMPLOYEE_CREDIT", "رد رصيد لموظف"], ["TRANSFER_EMPLOYEE_CREDIT", "تسوية رصيد العضو على متبقيه"], ["EXTEND_EMP_PLAN", "مد مدة السداد (استثناء)"], ["CUSTOMIZE_EMP_INSTALLMENTS", "تعديل خطة الأقساط"], ["ADJUST_EMP_INVOICE", "تعديل الفاتورة (خصم/إضافة)"], ["DELETE_EMP_INVOICE", "حذف فاتورة"], ["RECORD_SUPPLIER_PAYMENT", "السداد للمكتبة"], ["RECORD_INITIATIVE_EXPENSE", "المصروفات"], ["CLOSE_CASH_DAY", "إقفال الخزينة اليومي"]]]
 ];
 const RISKY = ["VOID_EMPLOYEE_PAYMENT", "DELETE_EMP_INVOICE", "RECORD_STOCK_ADJUSTMENT", "MANUAL_ALLOCATION_OVERRIDE"];
 function permsSection() {
@@ -3769,7 +3769,7 @@ function empPriorCredit(empId, excludeInvId) {
   const total = Math.round(list.reduce((s, x) => s + n(x.Credit_Balance), 0) * 100) / 100;
   return { total, list };
 }
-/** حالة الموظف في التسليم: ready = مسموح · nodown = لم يسدد المقدم · done = استلم كل المخصص */
+/** حالة الموظف في التسليم: ready = مسموح · nodown = كاش لم يُسدَّد · done = استلم كل المخصص */
 function delState(id, list) {
   const inv = A().empInvoices.find(x => x.Emp_Inv_ID === `EINV-${APP.phaseId}-${id}`) || {};
   const rem = list.reduce((s, i) => s + n(i.Allocated_Qty) - n(i.Delivered_Qty), 0);
@@ -3795,7 +3795,7 @@ function deliveryList() {
     return `<article class="card overflow-hidden">
       <div class="flex items-center gap-3 p-4 border-b border-slate-100">${UI.avatar(empName(e, id), "w-11 h-11 text-sm")}
         <div class="flex-1 min-w-0"><div class="font-bold text-slate-900 truncate">${esc(empName(e, id))}</div><div class="text-[12px] text-slate-500 num">${esc(id)} · فاتورة ${fmt(inv.Net_Final_Invoice_Amount)} · مسدد ${fmt(inv.Total_Paid_Amount)}${priorCr > 0 ? ` · <span class="text-emerald-700 font-semibold">له رصيد سابق ${fmt(priorCr)}</span>` : ""}</div></div>
-        ${rem > 0 ? (downOk ? pill("", "مسموح بالتسليم", "green") : pill("", planIsInst(inv) ? "لم يسدد المقدم" : "لم يسدد المبلغ", "red")) : pill("", "تم التسليم", "gray")}</div>
+        ${rem > 0 ? (downOk ? pill("", "مسموح بالتسليم", "green") : pill("", "لم يسدد المبلغ", "red")) : pill("", "تم التسليم", "gray")}</div>
       <ul class="divide-y divide-slate-100">${list.map(i => { const r = n(i.Allocated_Qty) - n(i.Delivered_Qty); return `<li class="flex items-center gap-3 px-4 py-2.5">
         <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold text-slate-800 truncate">${esc(bookName(b, i.Book_ID))}</div>${bookSub(b, i.Book_ID)}<div class="text-[11.5px] text-slate-500 num">مخصص ${fmt(i.Allocated_Qty)} · مُسلَّم ${fmt(i.Delivered_Qty)}${n(i.Returned_Qty) ? ` · مرتجع ${fmt(i.Returned_Qty)}` : ""}</div></div>
         <div class="flex gap-1.5">${r > 0 && can("CANCEL_UNDELIVERED_QTY") ? `<button class="btn btn-ghost btn-xs" data-act="cancelUnd" data-id="${esc(i.Res_Item_ID)}">${ic("ban")} تنازل</button>` : ""}${n(i.Delivered_Qty) > n(i.Returned_Qty) && can("RECORD_BOOK_RETURN") ? `<button class="btn btn-ghost btn-xs text-rose-600" data-act="empReturn" data-id="${esc(i.Res_Item_ID)}">${ic("undo-2")} مرتجع</button>` : ""}</div></li>`; }).join("")}</ul>
@@ -3806,9 +3806,9 @@ Router.add("/a/delivery", view => {
   if (noPhase(view)) return;
   const d = A(), { b } = maps();
   const docs = d.deliveryReturns.filter(x => x.Phase_ID === APP.phaseId).slice(-80).reverse();
-  view.innerHTML = UI.pageHead("التسليم والمرتجعات", "لا يتم التسليم قبل سداد المقدم أو كامل القيمة، ولمن ليس عليه متأخرات")
+  view.innerHTML = UI.pageHead("التسليم والمرتجعات", "تسليم الكتب وتسجيل المرتجعات")
     + `<div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qDel", Q.del, "ابحث برقم الموظف أو اسمه")}
-      <div class="flex gap-2 overflow-x-auto max-w-full pb-1 -mx-1 px-1">${(() => { const c = delCounts(); return [["", "الكل"], ["ready", "✅ جاهز للتسليم"], ["nodown", "⛔ لم يسدد المقدم"], ["done", "استلم"]].map(f => `<button class="chip" data-act="delF" data-id="${f[0]}" aria-pressed="${(Q.delF || "") === f[0]}">${f[1]} <span class="num opacity-70">${fmt(c[f[0]])}</span></button>`).join(""); })()}</div></div>
+      <div class="flex gap-2 overflow-x-auto max-w-full pb-1 -mx-1 px-1">${(() => { const c = delCounts(); return [["", "الكل"], ["ready", "✅ جاهز للتسليم"], ["nodown", "⛔ كاش لم يُسدَّد"], ["done", "استلم"]].map(f => `<button class="chip" data-act="delF" data-id="${f[0]}" aria-pressed="${(Q.delF || "") === f[0]}">${f[1]} <span class="num opacity-70">${fmt(c[f[0]])}</span></button>`).join(""); })()}</div></div>
     <div id="delList">${deliveryList()}</div><div class="h-5"></div>`
     + UI.section(`${ic("file-text", "text-brand-600")} مستندات التسليم والمرتجعات`, "آخر 80 مستند في المرحلة", UI.table([
       { t: "المستند", v: x => `<b class="num">${esc(x.Printed_Receipt_No)}</b>` },
@@ -3826,7 +3826,7 @@ on("deliver", async id => {
     fields: [{ name: "by", label: "المستلم (إن لم يكن الموظف)", placeholder: "الاسم وصلة القرابة" }], ok: "تسليم وطباعة الإذن", tone: "success", icon: "check-check" });
   if (!v) return;
   let r = await call("EXECUTE_BOOK_DELIVERY", { empId: id, phaseId: APP.phaseId, receivedBy: v.by }, { block: true });
-  if (!r.success && APP.user.role === "Admin" && /المقدم|متأخرة|كامل المبلغ|كاش/.test(r.message)) {
+  if (!r.success && APP.user.role === "Admin" && /متأخرة|كامل المبلغ|كاش/.test(r.message)) {
     const f = await UI.form({ title: "تسليم استثنائي", tone: "danger", intro: esc(r.message), fields: [{ name: "reason", label: "سبب التجاوز (يُسجَّل باسمك)", required: true }], ok: "تسليم استثنائي" });
     if (!f) return;
     r = await call("EXECUTE_BOOK_DELIVERY", { empId: id, phaseId: APP.phaseId, receivedBy: v.by, forceReason: f.reason }, { block: true });
@@ -3898,7 +3898,7 @@ function ddCard(id) {
       <div class="flex-1 min-w-0"><div class="text-[14px] font-semibold text-slate-800 truncate">${esc(bookName(b, i.Book_ID))}</div>${bookSub(b, i.Book_ID, `${i.Beneficiary ? ` · <span class="text-sky-700 font-semibold">لـ ${esc(i.Beneficiary)}</span>` : child ? ` · <span class="text-brand-700 font-semibold">لـ ${esc(child)}</span>` : ""}${n(i.Delivered_Qty) ? ` · سُلّم ${fmt(i.Delivered_Qty)}` : ""}`)}</div></li>`; }).join(""); })()}</ul>
     <div class="p-3 bg-slate-50/70 grid gap-2">
       ${s.needsSettle && can("TRANSFER_EMPLOYEE_CREDIT") ? `<button class="btn btn-outline !border-emerald-300 !text-emerald-700 !bg-emerald-50/60 w-full !h-11" data-act="settleCredit" data-id="${esc(id)}">${ic("arrow-left-right")} تسوية الرصيد السابق على الفاتورة (خصم ${fmt(s.creditApplied)} ج.م بلا نقدية)</button>` : ""}
-      ${inv && s.netRem > 0.004 && can("RECORD_EMPLOYEE_PAYMENT") ? `<button class="btn ${s.dueDown || s.overdue ? "btn-primary" : "btn-outline"} w-full !h-12" data-act="collect" data-id="${esc(inv.Emp_Inv_ID)}">${ic("hand-coins")} تحصيل${s.dueDown ? (s.priorCr > 0 ? " الصافي " : " المقدم ") + fmt(s.dueDown) + " ج.م" : ""}</button>` : ""}
+      ${inv && s.netRem > 0.004 && can("RECORD_EMPLOYEE_PAYMENT") ? `<button class="btn ${s.dueDown || s.overdue ? "btn-primary" : "btn-outline"} w-full !h-12" data-act="collect" data-id="${esc(inv.Emp_Inv_ID)}">${ic("hand-coins")} تحصيل${s.dueDown ? (s.priorCr > 0 ? " الصافي " : " ") + fmt(s.dueDown) + " ج.م" : ""}</button>` : ""}
       ${s.rem > 0 && can("EXECUTE_BOOK_DELIVERY") ? `<button class="btn ${s.ok ? "btn-success" : "btn-outline"} w-full !h-12" data-act="deliver" data-id="${esc(id)}">${ic("check-check")} تسليم ${fmt(s.rem)} نسخة وطباعة الإذن</button>` : ""}
       <button class="btn btn-ghost w-full" data-act="ddNext">${ic("arrow-right")} الموظف التالي</button></div></article>`;
 }
@@ -3955,7 +3955,7 @@ function finList() {
     && (!f || (f === "due" ? n(i.Remaining_Balance) > 0 : f === "down" ? n(i.Total_Paid_Amount) < n(i.Down_Payment_Required) : f === "credit" ? n(i.Credit_Balance) > 0 : i.Invoice_Status === f)));
   return UI.table([
     { t: "الموظف", v: i => `<div class="flex items-center gap-2.5">${UI.avatar(empName(e, i.Emp_ID), "w-9 h-9 text-xs")}<div><div class="font-semibold text-slate-900">${empLink(i.Emp_ID, empName(e, i.Emp_ID))}</div><div class="text-[11.5px] text-slate-400 num">${esc(i.Emp_ID)}</div></div></div>` },
-    { t: "الصافي", cls: "num", v: i => { const h = resHeaderOf(i.Res_ID), a = n(h.Invoice_Adjustment); return `<b>${fmt(i.Net_Final_Invoice_Amount)}</b>` + (a ? `<div class="text-[11px] ${a < 0 ? "text-emerald-600" : "text-amber-600"}" title="${esc(h.Adjustment_Reason)}">${a < 0 ? "خصم" : "إضافة"} ${fmt(Math.abs(a))}</div>` : ""); } }, { t: "المقدم", cls: "num", v: i => fmt(i.Down_Payment_Required) }, { t: "المسدد", cls: "num", v: i => `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>` },
+    { t: "الصافي", cls: "num", v: i => { const h = resHeaderOf(i.Res_ID), a = n(h.Invoice_Adjustment); return `<b>${fmt(i.Net_Final_Invoice_Amount)}</b>` + (a ? `<div class="text-[11px] ${a < 0 ? "text-emerald-600" : "text-amber-600"}" title="${esc(h.Adjustment_Reason)}">${a < 0 ? "خصم" : "إضافة"} ${fmt(Math.abs(a))}</div>` : ""); } }, { t: "عند الاستلام", cls: "num", v: i => planIsInst(i) ? `<span class="text-slate-400">—</span>` : fmt(i.Down_Payment_Required) }, { t: "المسدد", cls: "num", v: i => `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>` },
     { t: "المتبقي", cls: "num", v: i => {
       const pcr = empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total, rem = n(i.Remaining_Balance), netR = Math.max(0, Math.round((rem - pcr) * 100) / 100);
       if (pcr > 0 && rem > 0) return `<b class="${netR ? "text-rose-600" : "text-emerald-600"}">${fmt(netR)}</b><div class="text-[10.5px] text-emerald-700">فاتورة ${fmt(rem)} − له ${fmt(pcr)}</div>`;
@@ -3981,11 +3981,11 @@ Router.add("/a/collect", view => {
   if (noPhase(view)) return;
   const invs = A().empInvoices.filter(i => i.Phase_ID === APP.phaseId);
   const billed = sum(invs, "Net_Final_Invoice_Amount"), paid = sum(invs, "Total_Paid_Amount");
-  view.innerHTML = UI.pageHead("التحصيل والفواتير", "تحصيل المقدمات والأقساط وإصدار الإيصالات",`<button class="btn btn-outline btn-sm" data-act="phasePrint">${ic("printer")} طباعة مجمعة</button>`)
-    + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", foot: invs.length + " فاتورة" })}${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", pct: billed ? paid / billed * 100 : 0 })}${UI.kpi("المتبقي", money(sum(invs, "Remaining_Balance")), { icon: "hourglass", tone: "amber" })}${UI.kpi("لم يسددوا المقدم", fmt(invs.filter(i => (n(i.Total_Paid_Amount) + empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total + 0.004) < n(i.Down_Payment_Required)).length), { icon: "circle-alert", tone: "red" })}</div>
+  view.innerHTML = UI.pageHead("التحصيل والفواتير", "تحصيل الكاش والأقساط وإصدار الإيصالات",`<button class="btn btn-outline btn-sm" data-act="phasePrint">${ic("printer")} طباعة مجمعة</button>`)
+    + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", foot: invs.length + " فاتورة" })}${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", pct: billed ? paid / billed * 100 : 0 })}${UI.kpi("المتبقي", money(sum(invs, "Remaining_Balance")), { icon: "hourglass", tone: "amber" })}${UI.kpi("كاش لم يُسدَّد", fmt(invs.filter(i => (n(i.Total_Paid_Amount) + empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total + 0.004) < n(i.Down_Payment_Required)).length), { icon: "circle-alert", tone: "red" })}</div>
     ${reviewPanel()}
     <section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qFin", Q.fin, "بحث بالموظف")}
-      <div class="scroll-x !mx-0 !px-0">${[["", "الكل"], ["down", "لم يسدد المقدم"], ["due", "عليه متبقٍ"], ["Overdue", "متأخر"], ["credit", "له رصيد"], ["Paid_In_Full", "مسدد بالكامل"]].map(f => `<button class="chip !h-9" data-act="finF" data-id="${f[0]}" aria-pressed="${(Q.finF || "") === f[0]}">${f[1]}</button>`).join("")}</div></div>
+      <div class="scroll-x !mx-0 !px-0">${[["", "الكل"], ["down", "كاش لم يُسدَّد"], ["due", "عليه متبقٍ"], ["Overdue", "متأخر"], ["credit", "له رصيد"], ["Paid_In_Full", "مسدد بالكامل"]].map(f => `<button class="chip !h-9" data-act="finF" data-id="${f[0]}" aria-pressed="${(Q.finF || "") === f[0]}">${f[1]}</button>`).join("")}</div></div>
       <div id="finList">${finList()}</div></section>`;
 });
 on("qFin", v => { Q.fin = v.trim(); rerenderList("finList", finList); });
@@ -4003,11 +4003,17 @@ on("collect", async id => {
     if (ACTIONS.settleCredit) return ACTIONS.settleCredit(i.Emp_ID);
     return;
   }
-  const fields = [{ name: "_s", type: "html", html: priorCr > 0
+  // حساب العضو كله: لو عليه أكتر من فاتورة، الدفعة تتوزع على الأقدم استحقاقاً (القسط الموحّد)
+  const openInv = A().empInvoices.filter(x => x.Emp_ID === i.Emp_ID && n(x.Remaining_Balance) > 0.004), multi = openInv.length > 1, mine = new Set(openInv.map(x => x.Emp_Inv_ID));
+  const nextDue = instByDue(A().installments.filter(x => mine.has(x.Emp_Inv_ID) && n(x.Remaining_Inst_Amount) > 0.004))[0], allRem = r2(openInv.reduce((s, x) => s + n(x.Remaining_Balance), 0));
+  const thisNext = instByDue(A().installments.filter(x => x.Emp_Inv_ID === id && n(x.Remaining_Inst_Amount) > 0.004))[0];
+  const cash1 = netDown > 0.004, sug = cash1 ? netDown : Math.max(0, r2(((multi ? nextDue : thisNext) || { rem: netRem }).rem - priorCr)) || netRem;
+  const fields = [{ name: "_s", type: "html", html: (multi ? `<div class="rounded-xl bg-sky-50 ring-1 ring-sky-200 p-3 text-xs text-sky-900 mb-2 leading-relaxed">${ic("layers", "inline -mt-0.5")} عليه <b>${openInv.length}</b> فواتير مفتوحة بإجمالي <b class="num">${fmt(allRem)}</b> ج.م${nextDue ? ` — المستحق ${esc(day(nextDue.due))}: <b class="num">${fmt(nextDue.rem)}</b> ج.م` : ""}.</div>` : "") + (priorCr > 0
       ? `<div class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 p-3 text-xs text-emerald-900 mb-2 leading-relaxed">${ic("info", "inline -mt-0.5 text-emerald-600")} <b>تنبيه مالي:</b> لهذا الموظف رصيد دائن سابق (<b class="num">${fmt(priorCr)}</b> ج.م) — صافي المطلوب تحصيله نقداً هو <b class="num text-rose-700">${fmt(netRem)}</b> ج.م (من أصل <span class="num">${fmt(invRem)}</span> ج.م).</div>
          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${UI.stat("الصافي", fmt(i.Net_Final_Invoice_Amount))}${UI.stat("المسدد", fmt(i.Total_Paid_Amount))}${UI.stat("رصيد سابق", `<span class="text-emerald-600">${fmt(priorCr)}</span>`)}${UI.stat("صافي المطلوب", `<span class="text-rose-600">${fmt(netRem)}</span>`)}</div>`
-      : `<div class="grid grid-cols-3 gap-2">${UI.stat("الصافي", fmt(i.Net_Final_Invoice_Amount))}${UI.stat("المسدد", fmt(i.Total_Paid_Amount))}${UI.stat("المتبقي", `<span class="text-rose-600">${fmt(invRem)}</span>`)}</div>` },
-    { name: "amount", label: netDown ? `المبلغ (${priorCr > 0 ? "صافي المطلوب" : planIsInst(i) ? "المقدم المتبقي" : "المطلوب كاملاً"} ${fmt(netDown)})` : "المبلغ", type: "number", value: netDown || netRem, required: true },
+      : `<div class="grid grid-cols-3 gap-2">${UI.stat("الصافي", fmt(i.Net_Final_Invoice_Amount))}${UI.stat("المسدد", fmt(i.Total_Paid_Amount))}${UI.stat("المتبقي", `<span class="text-rose-600">${fmt(invRem)}</span>`)}</div>`) },
+    ...(multi ? [{ name: "scope", label: "الدفعة على", type: "seg", value: cash1 ? "one" : "all", options: [["all", "حساب العضو كله"], ["one", "الفاتورة دي بس"]] }] : []),
+    { name: "amount", label: cash1 ? `المبلغ (${priorCr > 0 ? "صافي المطلوب" : "المطلوب كاملاً"} ${fmt(netDown)})` : "المبلغ", type: "number", value: sug, required: true },
     { name: "method", label: "الوسيلة", type: "seg", value: "CASH", options: [["CASH", "نقدي"], ["INSTAPAY", "إنستاباي"], ["WALLET", "محفظة"], ["PAYROLL", "مرتب"]] },
     { name: "ref", label: "رقم المرجع / التحويل", placeholder: "إلزامي للتحويلات" }];
   if (creditApplied > 0.004) fields.push({ name: "autoSettle", label: `تسوية الرصيد السابق (${fmt(creditApplied)} ج.م) تلقائياً مع هذا التحصيل`, type: "check", value: true });
@@ -4015,23 +4021,49 @@ on("collect", async id => {
   if (!v) return;
   // R03: معرّف ثابت لهذا التحصيل — لو الرد اتأخر وضغطت تاني ما يتسجّلش إيصال مكرر
   const idemKey = "C-" + id + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-  const r = await call("RECORD_EMPLOYEE_PAYMENT", { idemKey, empInvId: id, amount: v.amount, paymentMethod: v.method, transactionRef: v.ref, autoSettleCredit: !!v.autoSettle }, { block: true });
+  const r = await call("RECORD_EMPLOYEE_PAYMENT", { idemKey, empInvId: id, amount: v.amount, paymentMethod: v.method, transactionRef: v.ref, autoSettleCredit: !!v.autoSettle, account: v.scope === "all" }, { block: true });
   toast(r.message, r.success ? "success" : "danger");
-  if (r.success) { await Admin.load(); printReceipt(r.receiptNo); }
+  if (r.success) { await Admin.load(); printReceipt(r.receipts || r.receiptNo); }
 });
 on("refund", id => { const i = A().empInvoices.find(x => x.Emp_Inv_ID === id); return act("REFUND_EMPLOYEE_CREDIT", { empInvId: id }, { title: "رد رصيد", message: `رد ${moneyTxt(i.Credit_Balance)} للموظف وتسجيل إيصال رد؟`, ok: "رد الرصيد" }); });
 on("changePlan", async resId => {
-  const v = await UI.form({ title: "تعديل خطة السداد", intro: "يُعاد بناء جدول الأقساط للمبلغ المتبقي.",
-    fields: [{ name: "m", label: "طريقة السداد", type: "seg", value: "INSTALLMENT", options: [["INSTALLMENT", "تقسيط"], ["CASH", "دفعة واحدة"]] },
-      { name: "down", label: "المقدم (ج.م)", type: "number", value: 0, cols: 1 }, { name: "cnt", label: "عدد الأقساط", type: "number", value: 3, min: 1, cols: 1 }], ok: "تطبيق" });
+  const h = resHeaderOf(resId), i = A().empInvoices.find(x => x.Res_ID === resId) || {}, boss = APP.user.role === "Admin", fixed = h.Down_Payment_Type === "FIRST_FIXED";
+  const v = await UI.form({ title: "تعديل خطة السداد", intro: `الفاتورة ${fmt(i.Net_Final_Invoice_Amount || h.Total_Emp_Value)} ج.م`,
+    fields: [{ name: "m", label: "طريقة السداد", type: "seg", value: planIsInst(h) ? "INSTALLMENT" : "CASH", options: [["INSTALLMENT", "تقسيط"], ["CASH", "دفعة واحدة"]] },
+      { name: "t", label: "توزيع الأقساط", type: "seg", value: fixed ? "FIRST_FIXED" : "EQUAL", options: [["EQUAL", "متساوية"], ["FIRST_FIXED", "الأول بمبلغ محدد"]] },
+      { name: "first", label: "القسط الأول (ج.م) — لو بمبلغ محدد", type: "number", value: fixed ? n(h.Down_Payment_Input) : "", min: 0 },
+      ...(boss ? [{ name: "cnt", label: "عدد الشهور", type: "number", value: Math.max(2, n(h.Installment_Count)), min: 1 }] : [])], ok: "تطبيق" });
   if (!v) return;
-  const inst = v.m === "INSTALLMENT";
-  await act("CUSTOMIZE_EMP_INSTALLMENTS", { resId, paymentMethod: v.m, downPaymentType: "FIXED", downPaymentInput: inst ? v.down : 0, installmentCount: inst ? v.cnt : 1 });
+  await act("CUSTOMIZE_EMP_INSTALLMENTS", { resId, paymentMethod: v.m, downPaymentType: v.t, downPaymentInput: v.t === "FIRST_FIXED" ? n(v.first) : 0, installmentCount: boss ? n(v.cnt) || 2 : 2 });
 });
-function printReceipt(no) {
-  const p = A().empPayments.find(x => x.Receipt_No === no); if (!p) return;
-  const { e } = maps(), inv = A().empInvoices.find(i => i.Emp_Inv_ID === p.Emp_Inv_ID) || {};
-  Doc.show("إيصال " + no, Doc.receipt({ no, date: p.Payment_Date, emp: { name: empName(e, p.Emp_ID), id: p.Emp_ID }, amount: p.Amount, method: p.Payment_Method, ref: p.Transaction_Ref, inv: p.Emp_Inv_ID, net: inv.Net_Final_Invoice_Amount, remaining: inv.Remaining_Balance, collector: p.Collected_By, voided: isTrue(p.Is_Voided), voidReason: p.Void_Reason }), { file: no, ref: no });
+/** استثناء المدير: مد مدة السداد لكل المتبقي على العضو بعدد شهور أو حسب الدفعة اللي يقدر عليها */
+on("extendPlan", async empId => {
+  const { e } = maps();
+  const total = r2(A().empInvoices.filter(i => i.Emp_ID === empId && planIsInst(i)).reduce((s, i) => s + n(i.Remaining_Balance), 0));
+  if (!(total > 0)) return toast("لا يوجد متبقٍ بالتقسيط على العضو", "info");
+  let v = { by: "m", months: 4, monthly: "", start: "", reason: "" };
+  while (true) {
+    v = await UI.form({ title: "مد مدة السداد", sub: `${empName(e, empId)} · ${empId}`, icon: "calendar-range",
+      intro: `استثناء من المدير: يُعاد توزيع كل المتبقي (<b class="num">${fmt(total)}</b> ج.م من كل المراحل) على مدة أطول. الفواتير والإيصالات تفضل زي ما هي.`,
+      fields: [{ name: "by", label: "احسب بـ", type: "seg", value: v.by, options: [["m", "عدد الشهور"], ["a", "الدفعة الشهرية"]] },
+        { name: "months", label: "عدد الشهور (حتى 12)", type: "number", value: v.months, min: 1, cols: 1 }, { name: "monthly", label: "أو: يقدر يدفع كل شهر (ج.م)", type: "number", value: v.monthly, min: 0, cols: 1 },
+        { name: "start", label: "أول قسط في شهر (اختياري)", type: "month", value: v.start, hint: "سيبه فاضي = الشهر الجاي" }, { name: "reason", label: "سبب الاستثناء", value: v.reason, required: true, placeholder: "مثال: ظروف مالية — دفعة 250 شهرياً" }], ok: "عاين الجدول" });
+    if (!v) return;
+    const p = Object.assign({ empId, startMonth: String(v.start || "").trim(), reason: v.reason }, v.by === "a" ? { monthlyAmount: n(v.monthly) } : { months: n(v.months) });
+    if (v.by === "a" && !(n(v.monthly) > 0)) { toast("اكتب قيمة الدفعة الشهرية", "warning"); continue; }
+    const pr = await call("EXTEND_EMP_PLAN", Object.assign({ preview: true }, p), { block: true });
+    if (!pr.success) { toast(pr.message, "danger"); continue; }
+    const yes = await UI.confirm({ title: `${pr.months} شهر — ${fmt(pr.total)} ج.م`, message: pr.schedule.map((r, i) => `${i + 1}) ${day(r.due)} — ${fmt(r.amount)} ج.م`).join("\n"), ok: "اعتمد الجدول" });
+    if (!yes) continue;
+    return act("EXTEND_EMP_PLAN", p);
+  }
+});
+/** يطبع إيصالاً أو أكثر (دفعة واحدة موزّعة على أكثر من فاتورة = صفحة لكل إيصال) */
+function printReceipt(nos) {
+  const { e } = maps(), list = [].concat(nos).map(no => A().empPayments.find(x => x.Receipt_No === no)).filter(Boolean); if (!list.length) return;
+  const pages = list.map(p => { const inv = A().empInvoices.find(i => i.Emp_Inv_ID === p.Emp_Inv_ID) || {};
+    return Doc.receipt({ no: p.Receipt_No, date: p.Payment_Date, emp: { name: empName(e, p.Emp_ID), id: p.Emp_ID }, amount: p.Amount, method: p.Payment_Method, ref: p.Transaction_Ref, inv: p.Emp_Inv_ID, net: inv.Net_Final_Invoice_Amount, remaining: inv.Remaining_Balance, collector: p.Collected_By, voided: isTrue(p.Is_Voided), voidReason: p.Void_Reason }); }).join("");
+  const ref = list.map(p => p.Receipt_No); Doc.show("إيصال " + ref.join(" + "), pages, { file: ref[0], ref: ref.length > 1 ? ref : ref[0] });
 }
 /** فاتورة موظف (A5) من بيانات الإدارة */
 function invoiceIndex(d) {
@@ -4047,7 +4079,7 @@ function invoiceData(invId,idx=invoiceIndex(A())) {
   return { no: i.Emp_Inv_ID, date: i.Issue_Date, phase: ph.Phase_Name || i.Phase_ID, status: i.Invoice_Status, method: i.Payment_Plan_Type, count: n(i.Installments_Count),
     emp: { name: emp.Full_Name || i.Emp_ID, id: i.Emp_ID, dept: emp.Department },
     lines: (idx.lines[i.Res_ID]||[]).filter(x=>!String(x.Allocation_Status).startsWith("Cancelled") && x.Allocation_Status!=="Carried_Forward").map(x => ({ code: x.Book_ID, name: bookName(b, x.Book_ID), grade: (b[x.Book_ID] || {}).Grade, ben: x.Beneficiary, req: n(x.Requested_Qty), choice: x.Waitlist_Choice, alloc: n(x.Allocated_Qty), deliv: n(x.Delivered_Qty), ret: n(x.Returned_Qty), price: x.Unit_Emp_Price, cover: x.Unit_Cover_Price })),
-    adj: n(h.Invoice_Adjustment), adjReason: h.Adjustment_Reason, paid: i.Total_Paid_Amount, remaining: i.Remaining_Balance, credit: i.Credit_Balance, priorCredit, down: i.Down_Payment_Required,
+    adj: n(h.Invoice_Adjustment), adjReason: h.Adjustment_Reason, paid: i.Total_Paid_Amount, remaining: i.Remaining_Balance, credit: i.Credit_Balance, priorCredit, merged: !!i.Plan_Merged_With, extended: !!i.Plan_Exception,
     schedule: (idx.plans[i.Emp_Inv_ID]||[]).sort((a, c) => String(a.Due_Date).localeCompare(String(c.Due_Date))).map(x => ({ label: x.Admin_Custom_Notes || "قسط " + x.Installment_No, due: x.Due_Date, amount: x.Scheduled_Amount, paid: x.Paid_Amount, status: x.Status })) };
 }
 on("printInvA", id => { const d = invoiceData(id); if (d) Doc.show("فاتورة " + id, Doc.invoice(d), { file: id, ref: id }); });
@@ -4106,7 +4138,7 @@ Router.add("/a/cash", view => {
 on("cashDay", v => { Q.cashDay = v; Shell.rerender(); });
 on("printRcpt", id => printReceipt(id));
 on("voidRcpt", async no => {
-  const v = await UI.form({ title: "إلغاء إيصال " + no, tone: "danger", intro: "الإلغاء يعكس أثر الإيصال على الفاتورة والأقساط، ولا يُسمح بعد إقفال اليوم.", fields: [{ name: "reason", label: "السبب", required: true }], ok: "إلغاء الإيصال" });
+  const v = await UI.form({ title: "إلغاء إيصال " + no, tone: "danger", intro: "الإلغاء يعكس أثر الإيصال على الفاتورة والأقساط، ولا يُسمح بعد إقفال اليوم. لو الدفعة موزّعة على أكتر من فاتورة تُلغى إيصالاتها كلها مع بعض.", fields: [{ name: "reason", label: "السبب", required: true }], ok: "إلغاء الإيصال" });
   if (v) await act("VOID_EMPLOYEE_PAYMENT", { receiptNo: no, reason: v.reason });
 });
 on("closeDay", async () => {
@@ -4218,7 +4250,7 @@ on("supReturn", async () => {
   if (!p.success) return toast(p.message || "تعذر الحساب", "danger");
   const row = (t, x, cls) => `<div class="flex justify-between py-1 ${cls || ""}"><span>${t}</span><b class="num">${x}</b></div>`;
   const ok = await UI.form({ title: "راجع المرتجع قبل التسجيل", fields: [{ name: "_p", type: "html", html: `<div class="text-[12.5px]">
-    <div class="max-h-60 overflow-auto rounded-xl ring-1 ring-slate-200 divide-y divide-slate-100">${p.lines.map(l => `<div class="px-3 py-2"><div class="font-semibold">${esc(bookName(b, l.bookId))}</div><div class="text-slate-500 num">${l.qty} × (غلاف ${fmt(l.cover)} − ${l.disc}%) = ${fmt(l.afterItem)} <span class="text-[11px]">· ${esc(l.src)} · كمية ${l.vol}%</span></div></div>`).join("")}</div>
+    <div class="max-h-60 overflow-auto rounded-xl ring-1 ring-slate-200 divide-y divide-slate-100">${p.lines.map(l => `<div class="px-3 py-2"><div class="font-semibold">${esc(bookName(b, l.bookId))}</div><div class="text-slate-500">الغلاف ${fmt(l.cover)} بعد خصم ${fmt(l.disc)}% × ${fmt(l.qty)} = ${fmt(l.afterItem)} ج.م <span class="text-[11px]">· ${esc(l.src)} · كمية ${l.vol}%</span></div></div>`).join("")}</div>
     <div class="mt-3 rounded-xl bg-slate-50 px-3 py-2">${row("إجمالي الغلاف", fmt(p.grossCover))}${row("بعد خصم الأصناف", fmt(p.afterItem))}${row(`(−) خصم الكمية ${p.volMixed ? p.volMixed.join("% / ") : p.volPct}% ${p.volMixed ? "(كل فاتورة على إجمالي كتبها)" : "على الإجمالي"}`, fmt(p.volAmt))}${row("صافي المرتجع (يتخصم من حساب المكتبة)", moneyTxt(p.net), "text-[14px] text-emerald-700 border-t border-slate-200 mt-1 pt-2")}</div>
     <p class="text-[11.5px] text-slate-500 mt-2">${p.qty} نسخة في إذن واحد. التسجيل نهائي: الكتب تخرج من المخزن والقيمة تنزل من المستحق للمكتبة.</p></div>` }], ok: "تسجيل المرتجع النهائي", icon: "undo-2" });
   if (!ok) return;
@@ -4334,11 +4366,11 @@ on("resPick", id => { const top = UI._stack[UI._stack.length - 1]; if (top) UI.c
 const Ed = { s: null };
 on("resEdit", empId => {
   if (!APP.phaseId) return toast("لا توجد مرحلة.", "info");
-  const h = A().resHeaders.find(x => x.Phase_ID === APP.phaseId && x.Emp_ID === empId) || {}, st = A().settingsMap || {};
+  const h = A().resHeaders.find(x => x.Phase_ID === APP.phaseId && x.Emp_ID === empId) || {};
   const lines = resLines(empId);
   Ed.s = { empId, lines, orig: JSON.stringify(lines), ben: "", bens: [...new Set(Object.keys(lines).map(k => k.split(SEP)[1]).filter(Boolean))], q: "", grade: "", subject: "",
-    method: h.Payment_Method_Selected || "INSTALLMENT", count: n(h.Installment_Count) || n(st.DEFAULT_INSTALLMENT_COUNT) || 2,
-    downType: h.Down_Payment_Type || "PERCENTAGE", down: h.Down_Payment_Input !== undefined && h.Down_Payment_Input !== "" ? n(h.Down_Payment_Input) : n(st.MIN_DOWN_PAYMENT_PCT) || 20 };
+    method: h.Payment_Method_Selected || "INSTALLMENT",
+    downType: h.Down_Payment_Type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL", down: h.Down_Payment_Type === "FIRST_FIXED" ? n(h.Down_Payment_Input) : "" };
   const { e } = maps(), emp = e[empId] || {};
   Ed.m = UI.open(`<div id="edBody">${edBody()}</div>`, { title: (h.Res_ID ? "تعديل حجز " : "حجز جديد لـ ") + (emp.Full_Name || empId), sub: [empId, emp.Department, phaseObj().Phase_Name].filter(Boolean).join(" · "), wide: true,
     footer: `<div class="flex flex-wrap items-center justify-between gap-3"><div id="edTotal" class="text-sm"></div><button class="btn btn-primary" data-act="edSave">${ic("check")} حفظ الحجز</button></div>` });
@@ -4367,14 +4399,14 @@ function edBody() {
   <div class="mt-2 max-h-56 overflow-y-auto rounded-xl ring-1 ring-slate-100">${found.length ? `<ul class="divide-y divide-slate-100">${found.map(x => { const k = x.Book_ID + SEP + s.ben, qty = s.lines[k] || 0;
     return `<li class="flex items-center gap-3 px-3 py-2"><div class="flex-1 min-w-0"><div class="font-semibold text-[13px] truncate">${esc(x.Book_Name)}</div>${bookSub(b, x.Book_ID, ` · <span class="num font-semibold text-slate-700">${fmt(x.Emp_Selling_Price)}</span> ج.م`)}</div>${qty ? step(k, qty) : `<button class="btn btn-soft btn-xs" data-act="edInc" data-id="${esc(k)}">${ic("plus")} أضف</button>`}</li>`; }).join("")}</ul>`
     : `<div class="text-[12.5px] text-slate-400 text-center py-5">${q.length || s.grade || s.subject ? "لا كتب مسعّرة مطابقة" : "ابحث أو اختر صفاً/مادة لإضافة كتب"}</div>`}</div>
-  <div class="mt-4"><div class="label">الكتب في الحجز</div>${Object.keys(s.lines).length ? benOrder.filter(x => groups[x]).map(ben => `<div class="mt-2"><div class="text-[12px] font-bold ${ben ? "text-sky-700" : "text-brand-700"} mb-1">${ben ? "لـ " + esc(ben) : "للعضو وأبنائه"}</div><ul class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-100">${groups[ben].map(k => { const bk = b[k.split(SEP)[0]] || {}; return `<li class="flex items-center gap-3 px-3 py-2"><div class="flex-1 min-w-0"><div class="font-semibold text-[13px] truncate">${esc(bk.Book_Name || k)}</div>${bookSub(b, k.split(SEP)[0])}<div class="text-[11px] text-slate-400 num">${fmt(bk.Emp_Selling_Price)} × ${s.lines[k]} = ${fmt(n(bk.Emp_Selling_Price) * s.lines[k])}</div></div>${step(k, s.lines[k])}</li>`; }).join("")}</ul></div>`).join("") : `<div class="text-[12.5px] text-slate-400 py-3">لا كتب بعد — حفظ حجز فارغ يلغي الحجز.</div>`}</div>
+  <div class="mt-4"><div class="label">الكتب في الحجز</div>${Object.keys(s.lines).length ? benOrder.filter(x => groups[x]).map(ben => `<div class="mt-2"><div class="text-[12px] font-bold ${ben ? "text-sky-700" : "text-brand-700"} mb-1">${ben ? "لـ " + esc(ben) : "للعضو وأبنائه"}</div><ul class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-100">${groups[ben].map(k => { const bk = b[k.split(SEP)[0]] || {}; return `<li class="flex items-center gap-3 px-3 py-2"><div class="flex-1 min-w-0"><div class="font-semibold text-[13px] truncate">${esc(bk.Book_Name || k)}</div>${bookSub(b, k.split(SEP)[0])}<div class="text-[11px] text-slate-400">${calcRtl(bk.Emp_Selling_Price, s.lines[k], n(bk.Emp_Selling_Price) * s.lines[k])}</div></div>${step(k, s.lines[k])}</li>`; }).join("")}</ul></div>`).join("") : `<div class="text-[12.5px] text-slate-400 py-3">لا كتب بعد — حفظ حجز فارغ يلغي الحجز.</div>`}</div>
   <div class="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
     <div class="col-span-2 sm:col-span-1"><div class="label">طريقة السداد</div><select class="input !h-10" data-change="edF" data-k="method">${[["INSTALLMENT", "تقسيط"], ["CASH", "نقدي كامل"], ["INSTAPAY", "إنستاباي"], ["WALLET", "محفظة"], ["PAYROLL", "خصم من المرتب"]].map(o => `<option value="${o[0]}" ${s.method === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select></div>
-    ${s.method === "INSTALLMENT" ? `<div><div class="label">المقدم %</div><input class="input !h-10" type="number" min="0" max="100" value="${esc(s.down)}" data-change="edF" data-k="down"></div><div><div class="label">عدد الأقساط</div><input class="input !h-10" type="number" min="1" max="${n(d.settingsMap.MAX_INSTALLMENT_COUNT) || 4}" value="${esc(s.count)}" data-change="edF" data-k="count"></div>` : ""}
+    ${s.method === "INSTALLMENT" ? `<div><div class="label">التقسيط</div><select class="input !h-10" data-change="edF" data-k="downType"><option value="EQUAL" ${s.downType === "EQUAL" ? "selected" : ""}>قسطين متساويين</option><option value="FIRST_FIXED" ${s.downType === "FIRST_FIXED" ? "selected" : ""}>الأول بمبلغ محدد</option></select></div>${s.downType === "FIRST_FIXED" ? `<div><div class="label">القسط الأول (ج.م)</div><input class="input !h-10 num" type="number" min="1" value="${esc(s.down)}" data-change="edF" data-k="down"></div>` : ""}` : ""}
   </div>`;
 }
 on("edQ", v => { Ed.s.q = v.trim(); const el = $("#edBody"); if (!el) return; const pos = document.activeElement && document.activeElement.selectionStart; el.innerHTML = edBody(); const i = el.querySelector('[data-input="edQ"]'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (_) {} } });
-on("edF", (v, el) => { Ed.s[el.dataset.k] = el.dataset.k === "down" || el.dataset.k === "count" ? n(v) : v; if (el.dataset.k === "down" || el.dataset.k === "count") return; edRefresh(); });
+on("edF", (v, el) => { Ed.s[el.dataset.k] = el.dataset.k === "down" ? n(v) : v; if (el.dataset.k === "down") return; edRefresh(); });
 on("edBen", v => { Ed.s.ben = v; edRefresh(); });
 on("edAddBen", async () => {
   const v = await UI.form({ title: "إضافة قريب", intro: "تُحسب كتب القريب على حساب العضو نفسه.", fields: [{ name: "name", label: "اسم القريب", required: true }, { name: "rel", label: "صلة القرابة", type: "select", value: "ابن أخ", options: ["ابن أخ", "ابن أخت", "حفيد", "أخ", "أخت", "ابن عم", "ابن خال", "أخرى"].map(x => [x, x]) }], ok: "إضافة" });
@@ -4390,7 +4422,7 @@ on("edSave", async () => {
   const h = A().resHeaders.find(x => x.Phase_ID === APP.phaseId && x.Emp_ID === s.empId);
   if (!items.length && !h) return toast("أضف كتاباً واحداً على الأقل.", "warning");
   if (!items.length && !(await UI.confirm({ title: "إلغاء الحجز", message: "لا كتب في الحجز — سيُلغى حجز الموظف بالكامل. متابعة؟", ok: "إلغاء الحجز", tone: "danger" }))) return;
-  const r = await call("SUBMIT_OR_UPDATE_RESERVATION", { empId: s.empId, phaseId: APP.phaseId, items, paymentMethod: s.method, downPaymentType: "PERCENTAGE", downPaymentInput: s.down, installmentCount: s.count }, { block: true });
+  const r = await call("SUBMIT_OR_UPDATE_RESERVATION", { empId: s.empId, phaseId: APP.phaseId, items, paymentMethod: s.method, downPaymentType: s.downType, downPaymentInput: s.downType === "FIRST_FIXED" ? n(s.down) : 0 }, { block: true });
   toast(r.message, r.success ? "success" : "danger"); (r.warnings || []).forEach(w => toast(w, "warning"));
   if (r.success) { if (Ed.m) Ed.m.close(); await Admin.load(); }
 });
@@ -4463,8 +4495,8 @@ function epBody(id) {
     </div>`;
   }).join("")
     : UI.empty("notebook-pen", "لا حجوزات", "", can("SUBMIT_OR_UPDATE_RESERVATION") && APP.phaseId ? `<button class="btn btn-primary btn-sm mt-4" data-act="epEditRes" data-id="${esc(id)}">${ic("plus")} حجز له</button>` : "");
-  if (t === "inv") body = invs.length ? `<ul class="space-y-2">${invs.slice().reverse().map(i => `<li class="rounded-2xl ring-1 ring-slate-100 p-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="font-bold text-[13.5px]">${esc((ph[i.Phase_ID] || {}).Phase_Name || i.Phase_ID)} <span class="num text-[11px] text-slate-400">${esc(i.Emp_Inv_ID)}</span></div><div class="text-[11.5px] text-slate-500">${esc(ar(i.Payment_Plan_Type))}${n(i.Installments_Count) ? " · " + i.Installments_Count + " أقساط" : ""} · صدرت ${esc(i.Issue_Date)}</div></div>${pill(i.Invoice_Status)}</div>
-      <div class="grid grid-cols-4 gap-2 mt-2">${UI.stat("الصافي", fmt(i.Net_Final_Invoice_Amount))}${planIsInst(i) ? UI.stat("المقدم", fmt(i.Down_Payment_Required)) : UI.stat("السداد", "كاش")}${UI.stat("المسدد", `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>`)}${UI.stat("المتبقي", `<span class="${n(i.Remaining_Balance) ? "text-rose-600" : ""}">${fmt(i.Remaining_Balance)}</span>`)}</div>
+  if (t === "inv") body = invs.length ? `<ul class="space-y-2">${invs.slice().reverse().map(i => `<li class="rounded-2xl ring-1 ring-slate-100 p-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="font-bold text-[13.5px]">${esc((ph[i.Phase_ID] || {}).Phase_Name || i.Phase_ID)} <span class="num text-[11px] text-slate-400">${esc(i.Emp_Inv_ID)}</span></div><div class="text-[11.5px] text-slate-500">${esc(ar(i.Payment_Plan_Type))}${n(i.Installments_Count) ? " · " + i.Installments_Count + " أقساط" : ""} · صدرت ${esc(i.Issue_Date)}${i.Plan_Exception ? ` · <b class="text-amber-700">مدة ممدودة</b>` : i.Plan_Merged_With ? ` · <b class="text-sky-700">مضافة على المتبقي</b>` : ""}</div></div>${pill(i.Invoice_Status)}</div>
+      <div class="grid grid-cols-4 gap-2 mt-2">${UI.stat("الصافي", fmt(i.Net_Final_Invoice_Amount))}${UI.stat("السداد", planIsInst(i) ? "تقسيط" : "كاش")}${UI.stat("المسدد", `<span class="text-emerald-600">${fmt(i.Total_Paid_Amount)}</span>`)}${UI.stat("المتبقي", `<span class="${n(i.Remaining_Balance) ? "text-rose-600" : ""}">${fmt(i.Remaining_Balance)}</span>`)}</div>
       <div class="flex flex-wrap gap-1.5 mt-2"><button class="btn btn-outline btn-xs" data-act="printInvA" data-id="${esc(i.Emp_Inv_ID)}">${ic("printer")} الفاتورة</button>${n(i.Remaining_Balance) > 0 && can("RECORD_EMPLOYEE_PAYMENT") ? `<button class="btn btn-primary btn-xs" data-act="collect" data-id="${esc(i.Emp_Inv_ID)}">${ic("hand-coins")} تحصيل</button>` : ""}${can("ADJUST_EMP_INVOICE") ? `<button class="btn btn-ghost btn-xs" data-act="adjInv" data-id="${esc(i.Emp_Inv_ID)}">${ic("pencil")} تعديل</button>` : ""}${can("CUSTOMIZE_EMP_INSTALLMENTS") ? `<button class="btn btn-ghost btn-xs" data-act="changePlan" data-id="${esc(i.Res_ID)}">${ic("calendar-range")} الخطة</button>` : ""}${can("DELETE_EMP_INVOICE") ? `<button class="btn btn-ghost btn-xs text-rose-600" data-act="delInv" data-id="${esc(i.Emp_Inv_ID)}">${ic("trash-2")} حذف</button>` : ""}</div></li>`).join("")}</ul>` : UI.empty("receipt", "لا فواتير", "تصدر بعد التوزيع.");
   if (t === "inst") body = insts.length ? UI.table([{ t: "القسط", v: i => `${esc(i.Admin_Custom_Notes || ("قسط " + i.Installment_No))}<div class="text-[11px] text-slate-400 num">${esc(i.Emp_Inv_ID)}</div>` }, { t: "الاستحقاق", cls: "num", v: "Due_Date" }, { t: "القيمة", cls: "num", v: i => fmt(i.Scheduled_Amount) }, { t: "المسدد", cls: "num", v: i => fmt(i.Paid_Amount) }, { t: "المتبقي", cls: "num", v: i => `<b class="${n(i.Remaining_Inst_Amount) ? "text-rose-600" : "text-slate-400"}">${fmt(i.Remaining_Inst_Amount)}</b>` }, { t: "الحالة", v: i => pill(i.Status) }], insts, { cardsOnMobile: false }) : UI.empty("calendar-range", "لا أقساط");
   if (t === "pay") body = pays.length ? `<ul class="divide-y divide-slate-100">${pays.slice().reverse().map(p => `<li class="flex items-center gap-3 py-2.5"><div class="flex-1"><div class="font-semibold text-[13px] num">${esc(p.Receipt_No)} <span class="text-slate-400 font-normal">· ${esc(ar(p.Payment_Method))}${p.Transaction_Ref ? " · " + esc(p.Transaction_Ref) : ""}</span></div><div class="text-[11.5px] text-slate-400 num">${esc(dt(p.Payment_Date))} · ${esc(p.Collected_By || "")}</div></div>
@@ -4671,8 +4703,8 @@ on("empFamDel", async arg => {
 
 // ============================================================ سجل التعديلات
 const AUD_MOD = { Reservations: "الحجوزات", ReservationItems: "بنود الحجز", Invoices: "الفواتير", Payments: "الإيصالات", Installments: "الأقساط", Catalog: "الكتب", Settings: "الإعدادات", Phases: "المراحل", PO_Snapshot: "طلب التوريد", Supplier_Invoices: "فواتير المكتبة", Supplier: "حساب المكتبة", Suppliers: "المكتبات", Allocation: "التوزيع", Delivery: "التسليم", Returns: "المرتجعات", Inventory: "المخزن", Expenses: "المصروفات", Cash: "الخزينة", Employees: "الموظفون", Auth: "الدخول" };
-const AUD_ACT = { SAVE_RESERVATION: "حفظ حجز (الموظف)", SAVE_RESERVATION_ON_BEHALF: "حجز/تعديل من الإدارة", ADD_NEW: "إضافة كتاب", INCREASE_QTY: "زيادة كمية", DECREASE_QTY: "تخفيض كمية", REMOVE_ITEM: "حذف كتاب", CANCEL_UNDELIVERED: "إلغاء كمية لم تُسلَّم", ADJUST_INVOICE: "تعديل فاتورة", DELETE_INVOICE: "حذف فاتورة", COLLECT: "تحصيل", VOID: "إلغاء إيصال", REFUND: "رد رصيد", CUSTOMIZE_PLAN: "تعديل خطة الأقساط", SAVE_BOOK: "حفظ كتاب", DELETE_BOOK: "حذف كتاب من الكتالوج", BULK_IMPORT_BOOKS: "استيراد كتب", SAVE_SETTING: "تعديل إعداد", SAVE_ROLE_PERMISSIONS: "تعديل الصلاحيات", SAVE_PHASE: "حفظ مرحلة", DELETE_PHASE: "حذف مرحلة", SET_STATUS: "تغيير حالة المرحلة", FREEZE_PO: "تجميد الحصر", CANCEL_BACKORDER: "إلغاء نواقص", APPROVE_INVOICE: "اعتماد فاتورة مكتبة", PAYMENT: "سداد للمكتبة", SAVE_SUPPLIER: "حفظ مكتبة", DELETE_SUPPLIER: "حذف مكتبة", RUN_FIFO: "تشغيل التوزيع", MANUAL_EXCEPTION: "تعديل توزيع يدوي", CARRY_WAITLIST: "ترحيل المنتظرين", EMP_RETURN: "مرتجع موظف", SUPPLIER_RETURN: "مرتجع للمكتبة", ADJUST: "تسوية مخزن", RECORD: "تسجيل مصروف", CLOSE_DAY: "إقفال الخزينة", BULK_IMPORT: "استيراد موظفين", SAVE_EMPLOYEE: "إضافة/تعديل ملف موظف", DELETE_EMPLOYEE: "حذف موظف", SAVE_EMPLOYEE_FAMILY: "تحديث أسرة موظف", TOGGLE_EMP_EDIT_PERMIT: "تعديل تصريح بيانات موظف", SUBMIT_EMP_CHANGE_REQUEST: "طلب تعديل بيانات من الموظف", APPROVE_EMP_CHANGE_REQUEST: "اعتماد طلب تعديل موظف", REJECT_EMP_CHANGE_REQUEST: "رفض طلب تعديل موظف", CHANGE_PASSWORD: "تغيير كلمة المرور" };
-const AUD_F = { Res_ID: "رقم الحجز", Phase_ID: "المرحلة", Emp_ID: "الموظف", Created_At: "أُنشئ", Last_Modified_At: "آخر تعديل", Payment_Method_Selected: "طريقة السداد", Down_Payment_Type: "نوع المقدم", Down_Payment_Input: "المقدم", Calculated_Down_Payment: "قيمة المقدم", Installment_Count: "عدد الأقساط", Installment_Value: "القسط", Total_Cover_Value: "الإجمالي قبل الخصم", Total_Emp_Value: "الإجمالي", Res_Status: "حالة الحجز", Invoice_Adjustment: "تعديل الفاتورة", Adjustment_Reason: "سبب التعديل", Created_By: "أنشأه", Setting_Value: "القيمة", v: "القيمة", reason: "السبب", Book_Name: "الكتاب", Cover_Price: "قبل الخصم", Emp_Selling_Price: "سعر الموظف", Book_Status: "الحالة", Phase_Status: "حالة المرحلة", Amount: "المبلغ", Is_Voided: "ملغى", Void_Reason: "سبب الإلغاء", Net_Final_Invoice_Amount: "صافي الفاتورة", Remaining_Balance: "المتبقي", Total_Paid_Amount: "المسدد", Invoice_Status: "حالة الفاتورة" };
+const AUD_ACT = { EXTEND_PLAN: "مد مدة السداد (استثناء)", SAVE_RESERVATION: "حفظ حجز (الموظف)", SAVE_RESERVATION_ON_BEHALF: "حجز/تعديل من الإدارة", ADD_NEW: "إضافة كتاب", INCREASE_QTY: "زيادة كمية", DECREASE_QTY: "تخفيض كمية", REMOVE_ITEM: "حذف كتاب", CANCEL_UNDELIVERED: "إلغاء كمية لم تُسلَّم", ADJUST_INVOICE: "تعديل فاتورة", DELETE_INVOICE: "حذف فاتورة", COLLECT: "تحصيل", VOID: "إلغاء إيصال", REFUND: "رد رصيد", CUSTOMIZE_PLAN: "تعديل خطة الأقساط", SAVE_BOOK: "حفظ كتاب", DELETE_BOOK: "حذف كتاب من الكتالوج", BULK_IMPORT_BOOKS: "استيراد كتب", SAVE_SETTING: "تعديل إعداد", SAVE_ROLE_PERMISSIONS: "تعديل الصلاحيات", SAVE_PHASE: "حفظ مرحلة", DELETE_PHASE: "حذف مرحلة", SET_STATUS: "تغيير حالة المرحلة", FREEZE_PO: "تجميد الحصر", CANCEL_BACKORDER: "إلغاء نواقص", APPROVE_INVOICE: "اعتماد فاتورة مكتبة", PAYMENT: "سداد للمكتبة", SAVE_SUPPLIER: "حفظ مكتبة", DELETE_SUPPLIER: "حذف مكتبة", RUN_FIFO: "تشغيل التوزيع", MANUAL_EXCEPTION: "تعديل توزيع يدوي", CARRY_WAITLIST: "ترحيل المنتظرين", EMP_RETURN: "مرتجع موظف", SUPPLIER_RETURN: "مرتجع للمكتبة", ADJUST: "تسوية مخزن", RECORD: "تسجيل مصروف", CLOSE_DAY: "إقفال الخزينة", BULK_IMPORT: "استيراد موظفين", SAVE_EMPLOYEE: "إضافة/تعديل ملف موظف", DELETE_EMPLOYEE: "حذف موظف", SAVE_EMPLOYEE_FAMILY: "تحديث أسرة موظف", TOGGLE_EMP_EDIT_PERMIT: "تعديل تصريح بيانات موظف", SUBMIT_EMP_CHANGE_REQUEST: "طلب تعديل بيانات من الموظف", APPROVE_EMP_CHANGE_REQUEST: "اعتماد طلب تعديل موظف", REJECT_EMP_CHANGE_REQUEST: "رفض طلب تعديل موظف", CHANGE_PASSWORD: "تغيير كلمة المرور" };
+const AUD_F = { Res_ID: "رقم الحجز", Phase_ID: "المرحلة", Emp_ID: "الموظف", Created_At: "أُنشئ", Last_Modified_At: "آخر تعديل", Payment_Method_Selected: "طريقة السداد", Down_Payment_Type: "توزيع الأقساط", Down_Payment_Input: "القسط الأول المحدد", Calculated_Down_Payment: "المطلوب عند الاستلام", Installment_Count: "عدد الأقساط", Installment_Value: "القسط", Total_Cover_Value: "الإجمالي قبل الخصم", Total_Emp_Value: "الإجمالي", Res_Status: "حالة الحجز", Invoice_Adjustment: "تعديل الفاتورة", Adjustment_Reason: "سبب التعديل", Created_By: "أنشأه", Setting_Value: "القيمة", v: "القيمة", reason: "السبب", Book_Name: "الكتاب", Cover_Price: "قبل الخصم", Emp_Selling_Price: "سعر الموظف", Book_Status: "الحالة", Phase_Status: "حالة المرحلة", Amount: "المبلغ", Is_Voided: "ملغى", Void_Reason: "سبب الإلغاء", Net_Final_Invoice_Amount: "صافي الفاتورة", Remaining_Balance: "المتبقي", Total_Paid_Amount: "المسدد", Invoice_Status: "حالة الفاتورة" };
 const AUD_TONE = a => /DELETE|VOID|REMOVE|CANCEL/.test(a) ? "red" : /ADJUST|DECREASE|CUSTOM|SET_STATUS|PERMISSION|SETTING/.test(a) ? "amber" : /ON_BEHALF|MANUAL/.test(a) ? "blue" : "green";
 Q.aud = Q.aud || { module: "", q: "", days: 7 };
 async function loadAudit() {
@@ -4734,7 +4766,7 @@ on("annNew", async () => {
 on("annDel", id => act("POST_ANNOUNCEMENT", { op: "delete", id }, { title: "حذف الإعلان", message: "حذف هذا الإعلان من عند الموظفين؟", ok: "حذف", tone: "danger" }));
 /** رسائل واتساب جاهزة للموظف من ملفه */
 const WA_TPL = {
-  ready: (e, x) => `أهلاً ${e}، كتبك جاهزة للتسليم 📦 في ${Brand.get().org}. ${x.downNum > 0 ? `برجاء الحضور لاستلامها ومعك ${x.inst ? "صافي المقدم" : "صافي المبلغ"} (${x.down} ج.م).` : "لا يوجد مبلغ مطلوب — برجاء الحضور للاستلام مباشرة."}`,
+  ready: (e, x) => `أهلاً ${e}، كتبك جاهزة للتسليم 📦 في ${Brand.get().org}. ${x.downNum > 0 ? `برجاء الحضور لاستلامها ومعك صافي المبلغ (${x.down} ج.م).` : "لا يوجد مبلغ مطلوب — برجاء الحضور للاستلام مباشرة."}`,
   inst: (e, x) => `أهلاً ${e}، تذكير ودي بقسط كتب أولادك${x.amountNum > 0 ? " بقيمة " + x.amount + " ج.م" : ""}${x.due ? " المستحق " + x.due : ""}. شكراً لتعاونك.`,
   open: e => `أهلاً ${e}، الحجز مفتوح الآن في ${Brand.get().platform} 🎉 احجز كتب أولادك بخصم العاملين من التطبيق.`,
   free: e => `أهلاً ${e}، `

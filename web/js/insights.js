@@ -313,7 +313,7 @@ Rep.sel = "R00";
 
 // ---------------------------------------------------------------- «اسأل البيانات»: فلاتر جاهزة + تحليل الأسر
 const ASK = { dept: "", stage: "", grade: "", st: "booked" };
-const ASK_ST = [["booked", "حجزوا"], ["none", "لم يحجزوا"], ["down", "لم يسددوا المقدم"], ["waiting", "لهم نسخ في الانتظار"], ["ready", "كتبهم جاهزة ولم يستلموا"], ["done", "استلموا كل كتبهم"], ["owes", "عليهم رصيد"], ["rel", "حجزوا لأقارب"]];
+const ASK_ST = [["booked", "حجزوا"], ["none", "لم يحجزوا"], ["down", "كاش لم يُسدَّد"], ["waiting", "لهم نسخ في الانتظار"], ["ready", "كتبهم جاهزة ولم يستلموا"], ["done", "استلموا كل كتبهم"], ["owes", "عليهم رصيد"], ["rel", "حجزوا لأقارب"]];
 function askRows() {
   const d = A(), { b } = maps(), items = phaseItems(), byEmp = {};
   items.forEach(i => { (byEmp[i.Emp_ID] = byEmp[i.Emp_ID] || []).push(i); });
@@ -363,7 +363,7 @@ on("askF", (v, el) => { ASK[el.dataset.id] = v; if (el.dataset.id === "stage") A
 on("askCsv", () => exportCSV("اسأل البيانات", ["الرقم", "الاسم", "جهة العمل", "الموبايل", "نسخ", "مسلم", "القيمة", "المطلوب قبل الاستلام", "المتبقي"], askRows().map(r => [r.e.Emp_ID, r.e.Full_Name, r.e.Department, r.e.Mobile, r.req, r.dl, Math.round(r.amt), r.down, r.rem])));
 
 // ---------------------------------------------------------------- رقابة: العمليات الحساسة خلال 7 أيام (في لوحة القيادة)
-const SENSITIVE = { VOID_EMPLOYEE_PAYMENT: "إلغاء إيصال", DELETE_EMP_INVOICE: "حذف فاتورة", ADJUST_EMP_INVOICE: "تعديل فاتورة", MANUAL_ALLOCATION_OVERRIDE: "تخصيص يدوي استثنائي", SAVE_ROLE_PERMISSIONS: "تغيير الصلاحيات", REFUND_EMPLOYEE_CREDIT: "رد رصيد", RECORD_STOCK_ADJUSTMENT: "تسوية مخزن", CANCEL_UNDELIVERED_QTY: "إلغاء كميات", CUSTOMIZE_EMP_INSTALLMENTS: "تعديل أقساط" };
+const SENSITIVE = { VOID_EMPLOYEE_PAYMENT: "إلغاء إيصال", DELETE_EMP_INVOICE: "حذف فاتورة", ADJUST_EMP_INVOICE: "تعديل فاتورة", MANUAL_ALLOCATION_OVERRIDE: "تخصيص يدوي استثنائي", SAVE_ROLE_PERMISSIONS: "تغيير الصلاحيات", REFUND_EMPLOYEE_CREDIT: "رد رصيد", RECORD_STOCK_ADJUSTMENT: "تسوية مخزن", CANCEL_UNDELIVERED_QTY: "إلغاء كميات", CUSTOMIZE_EMP_INSTALLMENTS: "تعديل أقساط", EXTEND_EMP_PLAN: "مد مدة السداد" };
 function watchBox() { if (!can("GET_AUDIT_LOG")) return ""; setTimeout(loadWatch, 0); return `<div class="mt-4 sm:mt-6">${UI.section(`${ic("shield-alert", "text-rose-500")} عمليات حساسة — آخر 7 أيام`, "إلغاء إيصالات وتعديل فواتير وصلاحيات… للمراجعة", `<div id="watchBody">${UI.skeleton(1)}</div>`, `<a href="#/a/audit" class="btn btn-ghost btn-sm">السجل ${ic("chevron-left")}</a>`)}</div>`; }
 async function loadWatch() {
   const r = await call("GET_AUDIT_LOG", { days: 7, limit: 1000 }), el = $("#watchBody"); if (!el) return;

@@ -169,9 +169,9 @@ function getDatabaseSchemaDefinition_() {
     { name: S.SUP_INV_ITEMS, color: "#ea580c", headers: ["Sup_Inv_Item_ID", "Sup_Inv_ID", "Book_ID", "Ordered_Qty", "Received_Qty", "Variance_Qty", "Cover_Price_Invoiced", "Item_Discount_Pct_Invoiced", "Unit_Price_After_First_Disc", "Allocated_Volume_Disc_Per_Unit", "Actual_Unit_Net_Cost", "Total_Line_Net_Cost", "Matching_Flag", "Admin_Decision_Notes", "Damaged_Qty", "Price_Mismatch"] },
     { name: S.INVENTORY, color: "#15803d", headers: ["Trans_ID", "Trans_Timestamp", "Phase_ID", "Book_ID", "Batch_Ref_ID", "Movement_Type", "Qty_Change", "Unit_Actual_Cost", "Reference_Doc_ID", "Recorded_By", "Notes"] },
     { name: S.DELIVERY_RETURNS, color: "#16a34a", headers: ["Doc_ID", "Doc_Type", "Phase_ID", "Party_ID", "Trans_Date", "Book_ID", "Qty", "Unit_Price_Applied", "Total_Amount_Impact", "Return_Reason", "Handled_By", "Printed_Receipt_No", "Received_By", "Res_Item_ID"] },
-    { name: S.EMP_INVOICES, color: "#0f766e", headers: ["Emp_Inv_ID", "Phase_ID", "Emp_ID", "Res_ID", "Issue_Date", "Total_Allocated_Amount", "Total_Delivered_Amount", "Total_Returns_Credit", "Net_Final_Invoice_Amount", "Down_Payment_Required", "Installments_Count", "Total_Paid_Amount", "Remaining_Balance", "Payment_Plan_Type", "Invoice_Status", "Total_Cover_Amount", "Total_Savings", "Plan_Base_Date", "Credit_Balance"] },
+    { name: S.EMP_INVOICES, color: "#0f766e", headers: ["Emp_Inv_ID", "Phase_ID", "Emp_ID", "Res_ID", "Issue_Date", "Total_Allocated_Amount", "Total_Delivered_Amount", "Total_Returns_Credit", "Net_Final_Invoice_Amount", "Down_Payment_Required", "Installments_Count", "Total_Paid_Amount", "Remaining_Balance", "Payment_Plan_Type", "Invoice_Status", "Total_Cover_Amount", "Total_Savings", "Plan_Base_Date", "Credit_Balance", "Plan_Due_Dates", "Plan_Merged_With", "Plan_Schedule", "Plan_Exception"] },
     { name: S.INSTALLMENTS, color: "#0d9488", headers: ["Inst_ID", "Emp_Inv_ID", "Emp_ID", "Installment_No", "Due_Date", "Scheduled_Amount", "Paid_Amount", "Remaining_Inst_Amount", "Status", "Admin_Custom_Notes"] },
-    { name: S.EMP_PAYMENTS, color: "#059669", headers: ["Payment_ID", "Receipt_No", "Emp_ID", "Emp_Inv_ID", "Payment_Date", "Amount", "Payment_Method", "Transaction_Ref", "Collected_By", "Is_Voided", "Void_Reason", "Voided_By", "Payment_Type", "Idem_Key"] },
+    { name: S.EMP_PAYMENTS, color: "#059669", headers: ["Payment_ID", "Receipt_No", "Emp_ID", "Emp_Inv_ID", "Payment_Date", "Amount", "Payment_Method", "Transaction_Ref", "Collected_By", "Is_Voided", "Void_Reason", "Voided_By", "Payment_Type", "Idem_Key", "Group_No"] },
     { name: S.SUP_LEDGER, color: "#be123c", headers: ["Sup_Trans_ID", "Supplier_ID", "Phase_ID", "Trans_Date", "Trans_Type", "Reference_ID", "Debit_Amount", "Credit_Amount", "Payment_Channel", "Document_Ref", "Recorded_By", "Notes"] },
     { name: S.EXPENSES, color: "#9f1239", headers: ["Expense_ID", "Expense_Date", "Phase_ID", "Expense_Category", "Amount", "Beneficiary_Name", "Allocation_Method", "Receipt_Doc_No", "Recorded_By", "Notes"] },
     { name: S.AUDIT_TRAIL, color: "#475569", headers: ["Audit_ID", "Timestamp", "User_ID", "User_Role", "Module_Name", "Action_Performed", "Record_Primary_Key", "Before_State_JSON", "After_State_JSON"] },
@@ -232,45 +232,56 @@ const FinancialEngine = {
     };
   },
 
-  /**
-   * خطة السداد: مقدم (نسبة أو مبلغ) + أقساط شهرية متساوية، والقسط الأخير يحمل فرق التقريب.
-   * baseDate ثابت للفاتورة حتى لا تتحرك تواريخ الاستحقاق مع كل تحديث.
-   */
-  calculateInstallmentPlan: function(totalAmount, downPaymentType, downPaymentInput, installmentCount, baseDate) {
+  /** التقسيط دفعتان بلا مقدم؛ الزيادة عن ذلك استثناء من مدير المنظومة فقط */
+  PLAN_PARTS: 2,
+  PLAN_MAX_MONTHS: 12,
+  /** نوع خطة التقسيط: EQUAL أقساط متساوية · FIRST_FIXED قسط أول بمبلغ محدد والباقي بعده. القيم القديمة (مقدم نسبة/مبلغ) تُعامل كأقساط متساوية */
+  planType: function(type) { return type === "FIRST_FIXED" ? "FIRST_FIXED" : "EQUAL"; },
+
+  /** مواعيد شهرية: أول كل شهر بدءاً من الشهر التالي لـ baseDate */
+  monthlyDates: function(baseDate, count) {
+    const base = Util.parseDate(baseDate) || new Date(), out = [];
+    for (let i = 1; i <= count; i++) out.push(Utilities.formatDate(new Date(base.getFullYear(), base.getMonth() + i, 1), Util.tz(), "yyyy-MM-dd"));
+    return out;
+  },
+
+  /** الدفع مرة واحدة: كامل القيمة عند الاستلام */
+  cashPlan: function(totalAmount, baseDate) {
     const total = this.roundCurrency(Math.max(0, Util.num(totalAmount)));
-    const count = Math.max(1, parseInt(installmentCount, 10) || 1);
-    let downPayment;
-    if (downPaymentType === "PERCENTAGE") {
-      const pct = Math.min(100, Math.max(0, Util.num(downPaymentInput)));
-      downPayment = Math.min(total, this.roundUpEmployeePrice(total * pct / 100));
-    } else {
-      downPayment = this.roundCurrency(Math.min(total, Math.max(0, Util.num(downPaymentInput))));
-    }
-    const remainingAfterDown = this.roundCurrency(Math.max(0, total - downPayment));
-    const base = Util.parseDate(baseDate) || new Date();
-    const schedule = [];
-    if (downPayment > 0) {
-      schedule.push({ installmentNo: 0, label: count === 1 && remainingAfterDown === 0 && downPaymentType === "PERCENTAGE" && Util.num(downPaymentInput) >= 100 ? "السداد الكامل (عند الاستلام)" : "المقدم (عند الاستلام)", dueDate: Utilities.formatDate(base, Util.tz(), "yyyy-MM-dd"), amount: downPayment });
-    }
-    const baseInst = Math.floor(remainingAfterDown / count);
-    let allocated = 0;
-    for (let i = 1; i <= count; i++) {
-      const amt = (i === count) ? this.roundCurrency(remainingAfterDown - allocated) : baseInst;
-      allocated = this.roundCurrency(allocated + amt);
-      if (amt > 0) {
-        const due = new Date(base.getFullYear(), base.getMonth() + i, 1);
-        schedule.push({ installmentNo: i, label: "القسط رقم (" + i + ")", dueDate: Utilities.formatDate(due, Util.tz(), "yyyy-MM-dd"), amount: amt });
-      }
-    }
     return {
-      totalInvoiceAmount: total,
-      downPaymentType: downPaymentType,
-      downPaymentAmount: downPayment,
-      remainingToInstall: remainingAfterDown,
-      installmentCount: count,
-      averageInstallmentValue: Math.ceil(remainingAfterDown / count),
-      schedule: schedule
+      totalInvoiceAmount: total, planType: "CASH", downPaymentAmount: total, remainingToInstall: 0, installmentCount: 0, averageInstallmentValue: 0,
+      schedule: total > 0 ? [{ installmentNo: 0, label: "السداد الكامل (عند الاستلام)", dueDate: Utilities.formatDate(Util.parseDate(baseDate) || new Date(), Util.tz(), "yyyy-MM-dd"), amount: total }] : []
     };
+  },
+
+  /**
+   * خطة التقسيط بلا مقدم على مواعيد محددة (dates).
+   * FIRST_FIXED: القسط الأول = المبلغ المحدد (بحد أقصى الإجمالي) والباقي على ما بعده. القسط الأخير يحمل فرق التقريب.
+   */
+  installmentPlan: function(totalAmount, planType, firstAmount, dates) {
+    const total = this.roundCurrency(Math.max(0, Util.num(totalAmount))), type = this.planType(planType), k = Math.max(1, dates.length);
+    const amounts = [];
+    let left = total;
+    if (type === "FIRST_FIXED" && k > 1) { const f = this.roundCurrency(Math.min(total, Math.max(0, Util.num(firstAmount)))); amounts.push(f); left = this.roundCurrency(total - f); }
+    const n = k - amounts.length, each = Math.floor(left / n);
+    for (let i = 1; i <= n; i++) { const a = i === n ? left : each; amounts.push(a); left = this.roundCurrency(left - a); }
+    return {
+      totalInvoiceAmount: total, planType: type, downPaymentAmount: 0, remainingToInstall: total, installmentCount: k,
+      averageInstallmentValue: Math.ceil(total / k),
+      schedule: dates.map((d, i) => ({ installmentNo: i + 1, label: "القسط رقم (" + (i + 1) + ")", dueDate: d, amount: amounts[i] })).filter(x => x.amount > 0)
+    };
+  },
+
+  /** جدول استثنائي محفوظ [{d,a,p}] يُضبط على صافي الفاتورة الحالي: الزيادة على آخر قسط، والنقص يُخصم من الآخر */
+  fitSchedule: function(rows, totalAmount) {
+    const total = this.roundCurrency(Math.max(0, Util.num(totalAmount)));
+    const list = rows.map(r => ({ d: Util.str(r.d), a: this.roundCurrency(r.a), p: r.p ? 1 : 0 }));
+    let diff = this.roundCurrency(total - list.reduce((s, r) => s + r.a, 0));
+    if (diff > 0 && list.length) list[list.length - 1].a = this.roundCurrency(list[list.length - 1].a + diff);
+    for (let i = list.length - 1; diff < 0 && i >= 0; i--) { const cut = Math.min(list[i].a, -diff); list[i].a = this.roundCurrency(list[i].a - cut); diff = this.roundCurrency(diff + cut); }
+    let no = 0;
+    const schedule = list.map(r => { if (!r.p) no++; return { installmentNo: r.p ? 0 : no, label: r.p ? "المسدد قبل إعادة الجدولة" : "القسط رقم (" + no + ")", dueDate: r.d, amount: r.a }; }).filter(r => r.amount > 0);
+    return { totalInvoiceAmount: total, planType: "CUSTOM", downPaymentAmount: 0, remainingToInstall: total, installmentCount: no, averageInstallmentValue: no ? Math.ceil(total / no) : 0, schedule: schedule };
   }
 };
 
@@ -562,9 +573,9 @@ function seedInitialData_() {
     DB_Engine.insertRecordsBatch(S.SETTINGS, [
       st("INITIATIVE_TITLE", "مبادرة الكتب الخارجية المدرسية للعاملين", "STRING", "اسم المبادرة في الفواتير والتقارير"),
       st("UNIFIED_EMP_DISCOUNT_PCT", 16, "NUMBER", "نسبة الخصم الموحدة للموظف على جميع الكتب (%)"),
-      st("DEFAULT_INSTALLMENT_COUNT", 2, "NUMBER", "عدد الأقساط الافتراضي بعد المقدم"),
-      st("MAX_INSTALLMENT_COUNT", 4, "NUMBER", "أقصى عدد أقساط يختاره الموظف"),
-      st("MIN_DOWN_PAYMENT_PCT", 20, "NUMBER", "الحد الأدنى للمقدم عند التقسيط (%)"),
+      st("DEFAULT_INSTALLMENT_COUNT", 2, "NUMBER", "عدد أقساط التقسيط (دفعتان بلا مقدم)"),
+      st("MAX_INSTALLMENT_COUNT", 2, "NUMBER", "عدد دفعات التقسيط للموظف (الزيادة استثناء من المدير)"),
+      st("MIN_DOWN_PAYMENT_PCT", 0, "NUMBER", "غير مستخدم — التقسيط بلا مقدم"),
       st("MAX_QTY_PER_BOOK", 3, "NUMBER", "أقصى عدد نسخ من الكتاب الواحد للموظف في المرحلة"),
       st("ORG_NAME", "النقابة العامة بالدقهلية", "STRING", "اسم الجهة في الشاشات والمستندات"),
       st("PLATFORM_NAME", "منصة حجز الكتب المخفضة", "STRING", "اسم المنصة"),
@@ -575,7 +586,7 @@ function seedInitialData_() {
       st("ALLOW_RELATIVE_BOOKING", true, "BOOLEAN", "السماح للعضو بالحجز لأقاربه (تُحسب على العضو نفسه)"),
       st("MAX_RELATIVES", 5, "NUMBER", "أقصى عدد أقارب يحجز لهم العضو في المرحلة"),
       st("DEFAULT_CREDIT_LIMIT", 15000, "NUMBER", "الحد الائتماني الافتراضي للموظف (ج.م) إذا لم يُحدَّد له حد"),
-      st("REQUIRE_DOWN_PAYMENT_BEFORE_DELIVERY", true, "BOOLEAN", "منع التسليم قبل سداد المقدم (أو كامل القيمة للدفع الكامل)"),
+      st("REQUIRE_DOWN_PAYMENT_BEFORE_DELIVERY", true, "BOOLEAN", "منع التسليم قبل سداد كامل القيمة لمن اختار الكاش (التقسيط بلا مقدم)"),
       st("BLOCK_DELIVERY_IF_OVERDUE", true, "BOOLEAN", "منع التسليم لمن عليه أقساط متأخرة من مراحل سابقة"),
       st("EMP_RETURN_WINDOW_DAYS", 7, "NUMBER", "مدة قبول مرتجع الموظف بعد الاستلام (يوم)"),
       st("PICKUP_SCHEDULE", "", "STRING", "مواعيد الاستلام (JSON: المكان والأيام وجهات العمل لكل موعد)"),
@@ -736,6 +747,7 @@ const ACTION_ACL = {
   REFUND_EMPLOYEE_CREDIT: ["Finance"],
   TRANSFER_EMPLOYEE_CREDIT: ["Finance"],
   CUSTOMIZE_EMP_INSTALLMENTS: ["Finance"],
+  EXTEND_EMP_PLAN: [],                // المدير فقط: زيادة مدة السداد
   ADJUST_EMP_INVOICE: ["Finance"],
   DELETE_EMP_INVOICE: [],             // المدير فقط
   RECORD_SUPPLIER_PAYMENT: ["Finance"],
@@ -864,6 +876,7 @@ function callServerApi(action, payload, sessionToken) {
       case "REFUND_EMPLOYEE_CREDIT": return E.refundEmployeeCredit(session, payload);
       case "TRANSFER_EMPLOYEE_CREDIT": return E.transferEmployeeCredit(session, payload);
       case "CUSTOMIZE_EMP_INSTALLMENTS": return E.customizeEmployeeInstallments(session, payload);
+      case "EXTEND_EMP_PLAN": return E.extendEmployeePlan(session, payload);
       case "RECORD_SUPPLIER_PAYMENT": return E.recordSupplierPayment(session, payload);
       case "RECORD_INITIATIVE_EXPENSE": return E.recordInitiativeExpense(session, payload);
       case "CLOSE_CASH_DAY": return E.closeCashDay(session, payload);
@@ -1303,8 +1316,8 @@ const OperationsEngine = {
       activePhase: active, phases: phases,
       catalog: { grades: this.gradesList_(), schoolTypes: SYSTEM_CONFIG.CATALOG.SCHOOL_TYPES },
       settings: {
-        UNIFIED_EMP_DISCOUNT_PCT: settings.UNIFIED_EMP_DISCOUNT_PCT, MAX_INSTALLMENT_COUNT: settings.MAX_INSTALLMENT_COUNT,
-        MIN_DOWN_PAYMENT_PCT: settings.MIN_DOWN_PAYMENT_PCT, DEFAULT_INSTALLMENT_COUNT: settings.DEFAULT_INSTALLMENT_COUNT,
+        UNIFIED_EMP_DISCOUNT_PCT: settings.UNIFIED_EMP_DISCOUNT_PCT, MAX_INSTALLMENT_COUNT: FinancialEngine.PLAN_PARTS,
+        MIN_DOWN_PAYMENT_PCT: 0, DEFAULT_INSTALLMENT_COUNT: FinancialEngine.PLAN_PARTS,
         MAX_QTY_PER_BOOK: settings.MAX_QTY_PER_BOOK, CASH_ACCOUNT_HOLDER: settings.CASH_ACCOUNT_HOLDER,
         ALLOW_RELATIVE_BOOKING: settings.ALLOW_RELATIVE_BOOKING !== false && String(settings.ALLOW_RELATIVE_BOOKING) !== "false", MAX_RELATIVES: settings.MAX_RELATIVES || 5,
         PICKUP_SCHEDULE: this.myPickup_(active,empId,resItems), GRADE_TRACKS: this.gradeTracks_(),
@@ -1342,7 +1355,7 @@ const OperationsEngine = {
       books: this.sortBooks_(books),
       myReservations: DB_Engine.getAllRecords(S.RES_HEADER).filter(mine),
       myReservationItems: resItems.filter(mine),
-      myInvoices: DB_Engine.getAllRecords(S.EMP_INVOICES).filter(mine),
+      myInvoices: DB_Engine.getAllRecords(S.EMP_INVOICES).filter(mine).map(v => { if (!v.Plan_Exception) return v; let x = {}; try { x = JSON.parse(v.Plan_Exception); } catch (e) {} return Object.assign({}, v, { Plan_Exception: JSON.stringify({ at: x.at || "", months: x.months || 0 }) }); }), // سبب الاستثناء للإدارة فقط
       myInstallments: DB_Engine.getAllRecords(S.INSTALLMENTS).filter(mine),
       myPayments: DB_Engine.getAllRecords(S.EMP_PAYMENTS).filter(p => mine(p) && !Util.bool(p.Is_Voided))
     };
@@ -1676,54 +1689,37 @@ const OperationsEngine = {
 
       const method = Util.str(payload.paymentMethod) || "INSTALLMENT";
       Util.require(["INSTALLMENT", "CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "طريقة سداد غير معروفة.");
-      let downType = payload.downPaymentType === "FIXED" ? "FIXED" : "PERCENTAGE";
-      let downInput = Util.num(payload.downPaymentInput);
-      let instCount = parseInt(payload.installmentCount, 10) || settings.DEFAULT_INSTALLMENT_COUNT || 2;
+      // التقسيط: دفعتان بلا مقدم — متساويتان أو الأولى بمبلغ محدد. استثناء المدير (أكثر من شهرين) يبقى كما هو عند تعديل الحجز
+      let planType = FinancialEngine.planType(payload.downPaymentType);
+      let firstAmount = planType === "FIRST_FIXED" ? FinancialEngine.roundCurrency(payload.downPaymentInput) : 0;
+      const prevCount = existingHeader && existingHeader.Payment_Method_Selected === "INSTALLMENT" ? Util.num(existingHeader.Installment_Count) : 0;
+      let instCount = Math.max(FinancialEngine.PLAN_PARTS, prevCount);
       const warnings = [];
 
       let plan;
-      // الأسعار مخفية عن العضو في هذه المرحلة: لا تُفحص قيود المقدم/الحد الائتماني بمبالغ (تُراجَع عند إصدار الفاتورة النهائية)
+      // الأسعار مخفية عن العضو في هذه المرحلة: لا تُفحص المبالغ (تُراجَع عند إصدار الفاتورة النهائية)
       const hidePx = isEmpPortal && this.isPriceHidden_(phaseId);
-      if (method === "INSTALLMENT" && totalEmp > 0 && hidePx) {
-        const allowedH = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
-        Util.require(allowedH, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
-        const maxInstH = settings.MAX_INSTALLMENT_COUNT || 4;
-        Util.require(instCount >= 1 && instCount <= maxInstH, "عدد الأقساط المسموح من 1 إلى " + maxInstH + ".");
-        plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date);
-        const minDownH = FinancialEngine.roundUpEmployeePrice(totalEmp * (settings.MIN_DOWN_PAYMENT_PCT || 0) / 100);
-        if (plan.downPaymentAmount < minDownH) { downType = "PERCENTAGE"; downInput = settings.MIN_DOWN_PAYMENT_PCT || 0; plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date); }
-      } else if (method === "INSTALLMENT" && totalEmp === 0 && result.length > 0) {
-        const allowed0 = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
-        Util.require(allowed0, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
-        const maxInst0 = settings.MAX_INSTALLMENT_COUNT || 4;
-        Util.require(instCount >= 1 && instCount <= maxInst0, "عدد الأقساط المسموح من 1 إلى " + maxInst0 + ".");
-        if (downType === "FIXED" || downInput < (settings.MIN_DOWN_PAYMENT_PCT || 0)) { downType = "PERCENTAGE"; downInput = settings.MIN_DOWN_PAYMENT_PCT || 0; }
-        plan = FinancialEngine.calculateInstallmentPlan(0, downType, downInput, instCount, phase.Delivery_Start_Date);
-      } else if (method === "INSTALLMENT" && totalEmp > 0) {
-        const allowed = emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed);
-        Util.require(allowed, "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
-        const maxInst = settings.MAX_INSTALLMENT_COUNT || 4;
-        Util.require(instCount >= 1 && instCount <= maxInst, "عدد الأقساط المسموح من 1 إلى " + maxInst + ".");
-        const hasUnpriced = result.some(x => !Util.num(x.Unit_Emp_Price));
-        if (hasUnpriced && downType === "FIXED") {
-          const pct = Math.max(settings.MIN_DOWN_PAYMENT_PCT || 0, Math.min(100, Math.ceil((downInput / totalEmp) * 100)));
-          downType = "PERCENTAGE"; downInput = pct;
+      if (method === "INSTALLMENT" && result.length > 0) {
+        Util.require(emp.Installment_Allowed === "" ? true : Util.bool(emp.Installment_Allowed), "التقسيط غير متاح لهذا الموظف. اختر الدفع الكامل.");
+        const allPriced = !result.some(x => !Util.num(x.Unit_Emp_Price));
+        if (planType === "FIRST_FIXED" && (hidePx || !totalEmp)) { planType = "EQUAL"; firstAmount = 0; } // لا مبلغ يُحدَّد قبل ظهور السعر
+        if (planType === "FIRST_FIXED") {
+          Util.require(firstAmount > 0, "اكتب قيمة القسط الأول.");
+          Util.require(!allPriced || firstAmount < totalEmp, "القسط الأول (" + firstAmount + " ج.م) لازم يكون أقل من إجمالي الحجز (" + totalEmp + " ج.م) — أو اختر الدفع كاش.");
         }
-        plan = FinancialEngine.calculateInstallmentPlan(totalEmp, downType, downInput, instCount, phase.Delivery_Start_Date);
-        const minDown = FinancialEngine.roundUpEmployeePrice(totalEmp * (settings.MIN_DOWN_PAYMENT_PCT || 0) / 100);
-        Util.require(plan.downPaymentAmount >= minDown, "الحد الأدنى للمقدم " + (settings.MIN_DOWN_PAYMENT_PCT || 0) + "% أي " + minDown + " ج.م.");
+        plan = FinancialEngine.installmentPlan(totalEmp, planType, firstAmount, FinancialEngine.monthlyDates(phase.Delivery_Start_Date, instCount));
         // الحد الائتماني: المؤجل في هذا الحجز + المتبقي على الموظف من مراحل أخرى
         const limit = Util.num(emp.Max_Credit_Limit) || settings.DEFAULT_CREDIT_LIMIT || 0;
         const otherOpen = DB_Engine.getAllRecords(S.EMP_INVOICES)
           .filter(i => Util.str(i.Emp_ID) === empId && Util.str(i.Phase_ID) !== phaseId)
           .reduce((s, i) => s + Math.max(0, Util.num(i.Remaining_Balance)), 0);
-        if (limit > 0) {
+        if (limit > 0 && !hidePx) {
           Util.require(plan.remainingToInstall + otherOpen <= limit,
             "تجاوز الحد الائتماني (" + limit + " ج.م). المؤجل الحالي " + plan.remainingToInstall + " والمتبقي عليك من مراحل سابقة " + otherOpen + ".");
         }
       } else {
-        instCount = 0;
-        plan = FinancialEngine.calculateInstallmentPlan(totalEmp, "PERCENTAGE", 100, 1, phase.Delivery_Start_Date);
+        instCount = method === "INSTALLMENT" ? instCount : 0;
+        plan = FinancialEngine.cashPlan(totalEmp, phase.Delivery_Start_Date);
       }
       const overdue = this.overdueForEmployee_(empId, null);
       if (overdue > 0) warnings.push("عليك أقساط متأخرة بقيمة " + overdue + " ج.م من مراحل سابقة، وقد يُمنع التسليم حتى سدادها.");
@@ -1731,10 +1727,10 @@ const OperationsEngine = {
       const headerObj = {
         Res_ID: resId, Phase_ID: phaseId, Emp_ID: empId,
         Created_At: existingHeader ? existingHeader.Created_At : nowStr, Last_Modified_At: nowStr,
-        Payment_Method_Selected: method, Down_Payment_Type: method === "INSTALLMENT" ? downType : "PERCENTAGE",
-        // طريقة الدفع الفعلية (نقداً/إنستاباي/محفظة) — في التقسيط هي طريقة دفع المقدم والأقساط
+        Payment_Method_Selected: method, Down_Payment_Type: method === "INSTALLMENT" ? planType : "PERCENTAGE",
+        // طريقة الدفع الفعلية (نقداً/إنستاباي/محفظة) — في التقسيط هي طريقة دفع الأقساط
         Payment_Channel: ["CASH", "INSTAPAY", "WALLET"].indexOf(Util.str(payload.paymentChannel)) !== -1 ? Util.str(payload.paymentChannel) : (method !== "INSTALLMENT" ? method : Util.str(existingHeader && existingHeader.Payment_Channel)),
-        Down_Payment_Input: method === "INSTALLMENT" ? downInput : 100, Calculated_Down_Payment: plan.downPaymentAmount,
+        Down_Payment_Input: method === "INSTALLMENT" ? firstAmount : 100, Calculated_Down_Payment: plan.downPaymentAmount,
         Installment_Count: instCount, Installment_Value: method === "INSTALLMENT" ? plan.averageInstallmentValue : 0,
         Total_Cover_Value: FinancialEngine.roundCurrency(totalCover), Total_Emp_Value: totalEmp,
         Res_Status: result.length > 0 ? "Active" : "Cancelled",
@@ -3989,6 +3985,8 @@ const OperationsEngine = {
       const invs = DB_Engine.getAllRecords(S.EMP_INVOICES).filter(i => Util.str(i.Emp_ID) === empId && Util.num(i.Remaining_Balance) > 0.004);
       const targetInv = (payload.empInvId && invs.find(i => i.Emp_Inv_ID === Util.str(payload.empInvId))) || invs[invs.length - 1];
       Util.require(targetInv, "لا توجد فاتورة عليها متبقي حالياً لتسجيل التحويل عليها.");
+      const openTotal = FinancialEngine.roundCurrency(invs.reduce((s, i) => s + Util.num(i.Remaining_Balance), 0));
+      Util.require(amount <= openTotal + 0.001, "المبلغ أكبر من المتبقي عليك في كل المراحل (" + openTotal + " ج.م) — راجع المبلغ.");
       const emp = DB_Engine.getAllRecords(S.EMPLOYEES).find(e => Util.str(e.Emp_ID) === empId) || {};
       const claim = {
         id: "CLM-" + new Date().getTime(), empId: empId, empName: emp.Full_Name || empId, invId: targetInv.Emp_Inv_ID,
@@ -4011,7 +4009,7 @@ const OperationsEngine = {
       Util.require(claim.status === "Pending", "تمت مراجعة هذا الطلب بالفعل.");
       let receiptNo = "";
       if (decision === "Approved") {
-        const payRes = this.recordEmployeePayment(session, { empInvId: claim.invId, amount: claim.amount, paymentMethod: claim.method, transactionRef: claim.ref, autoSettleCredit: true });
+        const payRes = this.recordEmployeePayment(session, { empInvId: claim.invId, amount: claim.amount, paymentMethod: claim.method, transactionRef: claim.ref, autoSettleCredit: true, account: true });
         receiptNo = payRes.receiptNo || "";
       }
       claim.status = decision;
@@ -4358,7 +4356,7 @@ const OperationsEngine = {
       const t = totals.get(h.Res_ID);
       if (!t) return;
       const emp = FinancialEngine.roundCurrency(t.emp), instal = h.Payment_Method_Selected === "INSTALLMENT";
-      const plan = instal && emp ? FinancialEngine.calculateInstallmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, h.Installment_Count || 1, Util.today()) : null;
+      const plan = instal && emp ? FinancialEngine.installmentPlan(emp, h.Down_Payment_Type, h.Down_Payment_Input, FinancialEngine.monthlyDates(Util.today(), Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS)) : null;
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, {
         Total_Emp_Value: emp, Total_Cover_Value: FinancialEngine.roundCurrency(t.cover),
         Calculated_Down_Payment: plan ? plan.downPaymentAmount : emp, Installment_Value: plan ? plan.averageInstallmentValue : 0,
@@ -4457,6 +4455,28 @@ const OperationsEngine = {
   // فواتير الموظفين وجداول الأقساط
   // --------------------------------------------------------------------------
 
+  planRows_: function(json) {
+    try { const a = JSON.parse(Util.str(json) || "[]"); return Array.isArray(a) ? a.filter(r => r && r.d) : []; } catch (e) { return []; }
+  },
+
+  /**
+   * ترحيل المرحلة الجديدة على القسط المتبقي: لو على العضو أقساط لم يحن موعدها من مراحل سابقة
+   * تأخذ الفاتورة الجديدة نفس مواعيدها، فتُضاف قيمتها على القسط المتبقي بدل فتح مدة جديدة.
+   * الأقساط المتأخرة أو المستحقة قبل الاستلام لا يُضاف عليها (حتى لا يولد المبلغ الجديد متأخراً).
+   */
+  mergeTarget_: function(empId, base, invoices, installments) {
+    const mine = {};
+    invoices.forEach(i => { if (Util.str(i.Emp_ID) === empId && i.Payment_Plan_Type === "INSTALLMENT" && Util.num(i.Remaining_Balance) > 0.004) mine[Util.str(i.Emp_Inv_ID)] = 1; });
+    if (!Object.keys(mine).length) return null;
+    const dates = {}, invIds = {};
+    installments.forEach(x => {
+      const id = Util.str(x.Emp_Inv_ID), due = Util.str(x.Due_Date).slice(0, 10);
+      if (mine[id] && Util.num(x.Remaining_Inst_Amount) > 0.004 && due > base) { dates[due] = 1; invIds[id] = 1; }
+    });
+    const list = Object.keys(dates).sort();
+    return list.length ? { dates: list, invIds: Object.keys(invIds) } : null;
+  },
+
   syncEmployeeInvoicesForPhase_: function(phaseId) {
     const S = this.S();
     const phase = this.getPhase_(phaseId);
@@ -4495,9 +4515,19 @@ const OperationsEngine = {
       if (net === 0 && paid === 0 && (!old || h.Res_Status === "Cancelled")) return; // فاتورة محذوفة أو بلا قيمة
       const dsd = Util.str(phase.Delivery_Start_Date).slice(0, 10), base = (old && old.Plan_Base_Date) || (dsd && dsd > today ? dsd : today);
       const isInst = h.Payment_Method_Selected === "INSTALLMENT";
-      const plan = isInst
-        ? FinancialEngine.calculateInstallmentPlan(net, h.Down_Payment_Type, h.Down_Payment_Input, h.Installment_Count || 1, base)
-        : FinancialEngine.calculateInstallmentPlan(net, "PERCENTAGE", 100, 1, base);
+      // مواعيد الأقساط تُثبَّت على الفاتورة عند إصدارها فلا تتحرك مع أي سداد أو تعديل لاحق
+      let dates = isInst && old ? Util.str(old.Plan_Due_Dates).split(",").filter(Boolean) : [];
+      let merged = isInst && old && dates.length ? Util.str(old.Plan_Merged_With) : "";
+      const custom = isInst && old ? this.planRows_(old.Plan_Schedule) : [];
+      if (isInst && !dates.length) {
+        const count = Util.num(h.Installment_Count) || FinancialEngine.PLAN_PARTS;
+        const m = count > FinancialEngine.PLAN_PARTS ? null : this.mergeTarget_(empId, base, otherInv, otherInst);
+        dates = m ? m.dates : FinancialEngine.monthlyDates(base, count);
+        merged = m ? m.invIds.join(",") : "";
+      }
+      const plan = !isInst ? FinancialEngine.cashPlan(net, base)
+        : custom.length ? FinancialEngine.fitSchedule(custom, net)
+        : FinancialEngine.installmentPlan(net, h.Down_Payment_Type, h.Down_Payment_Input, dates);
       let remaining = FinancialEngine.roundCurrency(net - paid);
       const credit = remaining < 0 ? -remaining : 0;
       if (remaining < 0) remaining = 0;
@@ -4530,7 +4560,9 @@ const OperationsEngine = {
         Down_Payment_Required: plan.downPaymentAmount, Installments_Count: isInst ? plan.installmentCount : 0,
         Total_Paid_Amount: paid, Remaining_Balance: remaining, Payment_Plan_Type: h.Payment_Method_Selected, Invoice_Status: status,
         Total_Cover_Amount: FinancialEngine.roundCurrency(cover), Total_Savings: FinancialEngine.roundCurrency(cover - net),
-        Plan_Base_Date: base, Credit_Balance: credit
+        Plan_Base_Date: base, Credit_Balance: credit,
+        Plan_Due_Dates: isInst && net > 0 ? dates.join(",") : "", Plan_Merged_With: isInst && net > 0 ? merged : "",
+        Plan_Schedule: custom.length ? old.Plan_Schedule : "", Plan_Exception: custom.length ? (old.Plan_Exception || "") : ""
       });
     });
 
@@ -4544,7 +4576,7 @@ const OperationsEngine = {
 
   /**
    * تسليم بند واحد (resItemId) أو كل المتبقي لموظف في المرحلة (empId + phaseId) بإذن واحد.
-   * شروط: رصيد فعلي كافٍ، سداد المقدم، لا متأخرات سابقة — ويمكن للمدير التجاوز بسبب موثق.
+   * شروط: رصيد فعلي كافٍ، سداد كامل القيمة للكاش (التقسيط بلا مقدم)، لا متأخرات سابقة — ويمكن للمدير التجاوز بسبب موثق.
    */
   executeEmployeeDelivery: function(session, payload) {
     return DB_Engine.executeWithLock(() => {
@@ -4578,7 +4610,7 @@ const OperationsEngine = {
       }
       if (st.REQUIRE_DOWN_PAYMENT_BEFORE_DELIVERY && !force) {
         Util.require(Util.num(inv.Total_Paid_Amount) + 0.001 >= Util.num(inv.Down_Payment_Required),
-          (inv.Payment_Plan_Type === "INSTALLMENT" ? "لم يُسدَّد المقدم المطلوب" : "لم يُسدَّد كامل المبلغ (دفع كاش مرة واحدة)") + " قبل التسليم (" + inv.Down_Payment_Required + " ج.م، المسدد " + inv.Total_Paid_Amount + "). وجّه الموظف للخزينة أولاً.");
+          "لم يُسدَّد كامل المبلغ (دفع كاش مرة واحدة)" + " قبل التسليم (" + inv.Down_Payment_Required + " ج.م، المسدد " + inv.Total_Paid_Amount + "). وجّه الموظف للخزينة أولاً.");
       }
       if (st.BLOCK_DELIVERY_IF_OVERDUE && !force) {
         const od = this.overdueForEmployee_(empId, inv.Emp_Inv_ID);
@@ -4783,15 +4815,17 @@ const OperationsEngine = {
       const amount = FinancialEngine.roundCurrency(payload.amount);
       const method = Util.str(payload.paymentMethod) || "CASH";
       const ref = Util.str(payload.transactionRef);
+      const account = Util.bool(payload.account); // على حساب العضو كله: الأقدم استحقاقاً أولاً عبر كل المراحل
       // R03: معرّف ثابت لعملية التحصيل — إعادة الطلب نفسه (بعد انقطاع الرد) تعيد الإيصال الأول ولا تسجّل دفعة ثانية
       const idem = Util.str(payload.idemKey).slice(0, 80);
       if (idem) {
-        const prev = DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(p => Util.str(p.Idem_Key) === idem);
+        const same = DB_Engine.getAllRecords(S.EMP_PAYMENTS).filter(p => Util.str(p.Idem_Key) === idem), prev = same[0];
         if (prev) {
-          Util.require(Util.str(prev.Emp_Inv_ID) === invId && Math.abs(Util.num(prev.Amount) - amount) < 0.005 && prev.Payment_Method === method,
+          const all = FinancialEngine.roundCurrency(same.reduce((s, p) => s + Util.num(p.Amount), 0));
+          Util.require((same.length > 1 || account || Util.str(prev.Emp_Inv_ID) === invId) && Math.abs(all - amount) < 0.005 && prev.Payment_Method === method,
             "معرّف التحصيل مستخدم في دفعة أخرى بمبلغ أو فاتورة مختلفة — افتح نافذة تحصيل جديدة.");
-          return { success: true, duplicate: true, receiptNo: prev.Receipt_No, payment: prev, settledCredit: 0,
-            message: "التحصيل مسجّل بالفعل بإيصال رقم " + prev.Receipt_No + (Util.bool(prev.Is_Voided) ? " (ملغى)" : "") + " — لم تُسجَّل دفعة ثانية." };
+          return { success: true, duplicate: true, receiptNo: prev.Receipt_No, receipts: same.map(p => p.Receipt_No), payment: prev, settledCredit: 0,
+            message: "التحصيل مسجّل بالفعل بإيصال رقم " + same.map(p => p.Receipt_No).join(" + ") + (Util.bool(prev.Is_Voided) ? " (ملغى)" : "") + " — لم تُسجَّل دفعة ثانية." };
         }
       }
       Util.require(amount > 0, "قيمة الدفعة يجب أن تكون أكبر من صفر.");
@@ -4807,22 +4841,48 @@ const OperationsEngine = {
       let inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === invId);
       Util.require(inv, "فاتورة الموظف غير موجودة.");
       let settled = 0;
+      const openOf = () => DB_Engine.getAllRecords(S.EMP_INVOICES).filter(i => Util.str(i.Emp_ID) === Util.str(inv.Emp_ID) && Util.num(i.Remaining_Balance) > 0.004);
       if (Util.bool(payload.autoSettleCredit)) {
-        settled = this.autoSettleEmployeeCredit_(session, inv);
+        const targets = account ? openOf().sort((a, b) => String(a.Issue_Date || "").localeCompare(String(b.Issue_Date || ""))) : [inv];
+        targets.forEach(t => { settled = FinancialEngine.roundCurrency(settled + this.autoSettleEmployeeCredit_(session, t)); });
         if (settled > 0) inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === invId) || inv;
       }
-      Util.require(amount <= Util.num(inv.Remaining_Balance) + 0.001, "المبلغ أكبر من المتبقي على الفاتورة (" + inv.Remaining_Balance + " ج.م).");
-      const receiptNo = Counter.next("RECEIPT", "RCP");
-      const rec = {
-        Payment_ID: "PAY-" + new Date().getTime(), Receipt_No: receiptNo, Emp_ID: inv.Emp_ID, Emp_Inv_ID: invId, Payment_Date: Util.now(),
-        Amount: amount, Payment_Method: method, Transaction_Ref: method === "CASH" ? "نقدي بالخزينة" : (ref || "-"),
-        Collected_By: Util.actor(session), Is_Voided: false, Void_Reason: "", Voided_By: "", Payment_Type: "PAYMENT", Idem_Key: idem
-      };
-      DB_Engine.insertRecordsBatch(S.EMP_PAYMENTS, [rec]);
-      this.syncEmployeeInvoicesForPhase_(inv.Phase_ID);
-      DB_Engine.logAudit(session.userId, session.role, "Payments", "COLLECT", receiptNo, null, rec);
-      return { success: true, receiptNo: receiptNo, payment: rec, settledCredit: settled, message: (settled > 0 ? "تمت تسوية " + settled + " ج.م من رصيد الموظف السابق + " : "") + "تم تحصيل " + amount + " ج.م بإيصال رقم " + receiptNo + "." };
+      let parts = [{ inv: inv, amount: amount }];
+      if (account) {
+        const open = openOf(), total = FinancialEngine.roundCurrency(open.reduce((s, i) => s + Util.num(i.Remaining_Balance), 0));
+        Util.require(amount <= total + 0.001, "المبلغ أكبر من المتبقي على حساب العضو (" + total + " ج.م).");
+        parts = this.splitByDue_(open, amount);
+      } else Util.require(amount <= Util.num(inv.Remaining_Balance) + 0.001, "المبلغ أكبر من المتبقي على الفاتورة (" + inv.Remaining_Balance + " ج.م).");
+      const stamp = new Date().getTime(), recs = parts.map((p, k) => ({
+        Payment_ID: "PAY-" + stamp + (k ? "-" + (k + 1) : ""), Receipt_No: Counter.next("RECEIPT", "RCP"), Emp_ID: inv.Emp_ID, Emp_Inv_ID: p.inv.Emp_Inv_ID, Payment_Date: Util.now(),
+        Amount: p.amount, Payment_Method: method, Transaction_Ref: method === "CASH" ? "نقدي بالخزينة" : (ref || "-"),
+        Collected_By: Util.actor(session), Is_Voided: false, Void_Reason: "", Voided_By: "", Payment_Type: "PAYMENT", Idem_Key: idem, Group_No: ""
+      }));
+      if (recs.length > 1) recs.forEach(r => { r.Group_No = recs[0].Receipt_No; });
+      DB_Engine.insertRecordsBatch(S.EMP_PAYMENTS, recs);
+      const touched = {}; parts.forEach(p => touched[Util.str(p.inv.Phase_ID)] = 1);
+      Object.keys(touched).forEach(ph => this.syncEmployeeInvoicesForPhase_(ph));
+      recs.forEach(r => DB_Engine.logAudit(session.userId, session.role, "Payments", "COLLECT", r.Receipt_No, null, r));
+      const nos = recs.map(r => r.Receipt_No);
+      return { success: true, receiptNo: nos[0], receipts: nos, payment: recs[0], settledCredit: settled, message: (settled > 0 ? "تمت تسوية " + settled + " ج.م من رصيد الموظف السابق + " : "") + "تم تحصيل " + amount + " ج.م بإيصال رقم " + nos.join(" + ") + "." };
     });
+  },
+
+  /** يوزّع مبلغاً على فواتير العضو المفتوحة حسب أقرب استحقاق (يرجّع جزءاً واحداً لكل فاتورة) */
+  splitByDue_: function(open, amount) {
+    const RC = x => FinancialEngine.roundCurrency(x), by = {}, order = [], got = {};
+    open.forEach(i => by[Util.str(i.Emp_Inv_ID)] = i);
+    let left = RC(amount);
+    const take = (id, max) => {
+      const a = RC(Math.min(left, max, RC(Util.num(by[id].Remaining_Balance) - (got[id] || 0)))); if (a <= 0.004) return;
+      if (got[id] === undefined) order.push(id);
+      got[id] = RC((got[id] || 0) + a); left = RC(left - a);
+    };
+    DB_Engine.getAllRecords(this.S().INSTALLMENTS).filter(x => by[Util.str(x.Emp_Inv_ID)] && Util.num(x.Remaining_Inst_Amount) > 0.004)
+      .sort((a, b) => { const ka = Util.str(a.Due_Date) + "|" + by[a.Emp_Inv_ID].Issue_Date + "|" + a.Inst_ID, kb = Util.str(b.Due_Date) + "|" + by[b.Emp_Inv_ID].Issue_Date + "|" + b.Inst_ID; return ka < kb ? -1 : ka > kb ? 1 : 0; })
+      .forEach(x => take(Util.str(x.Emp_Inv_ID), Util.num(x.Remaining_Inst_Amount)));
+    Object.keys(by).forEach(id => take(id, left));
+    return order.map(id => ({ inv: by[id], amount: got[id] }));
   },
 
   voidEmployeePayment: function(session, payload) {
@@ -4840,6 +4900,13 @@ const OperationsEngine = {
       const phasesToSync = {};
       const inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === p.Emp_Inv_ID);
       if (inv) phasesToSync[inv.Phase_ID] = 1;
+      // دفعة واحدة وُزّعت على أكثر من فاتورة: تُلغى كلها معاً
+      const group = Util.str(p.Group_No), mates = group ? DB_Engine.getAllRecords(S.EMP_PAYMENTS).filter(x => Util.str(x.Group_No) === group && x.Payment_ID !== p.Payment_ID && !Util.bool(x.Is_Voided)) : [];
+      mates.forEach(x => {
+        DB_Engine.updateRecordByPK(S.EMP_PAYMENTS, "Payment_ID", x.Payment_ID, { Is_Voided: true, Void_Reason: "إلغاء مع " + p.Receipt_No + ": " + reason, Voided_By: Util.actor(session) });
+        const iv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => i.Emp_Inv_ID === x.Emp_Inv_ID); if (iv) phasesToSync[iv.Phase_ID] = 1;
+        DB_Engine.logAudit(session.userId, session.role, "Payments", "VOID", x.Receipt_No, x, { reason: reason, group: group });
+      });
       if (p.Payment_Method === "CREDIT" && (p.Payment_Type === "CREDIT_OUT" || p.Payment_Type === "CREDIT_IN")) {
         const pairNo = p.Payment_Type === "CREDIT_OUT" ? Util.str(p.Receipt_No).replace(/-OUT$/, "-IN") : Util.str(p.Receipt_No).replace(/-IN$/, "-OUT");
         const pair = pairNo !== p.Receipt_No ? DB_Engine.getAllRecords(S.EMP_PAYMENTS).find(x => x.Receipt_No === pairNo && !Util.bool(x.Is_Voided)) : null;
@@ -4851,7 +4918,7 @@ const OperationsEngine = {
       }
       Object.keys(phasesToSync).forEach(ph => this.syncEmployeeInvoicesForPhase_(ph));
       DB_Engine.logAudit(session.userId, session.role, "Payments", "VOID", p.Receipt_No, p, { reason: reason });
-      return { success: true, message: "تم إلغاء الإيصال " + p.Receipt_No + " وإعادة حساب رصيد الموظف." };
+      return { success: true, message: "تم إلغاء الإيصال " + [p.Receipt_No].concat(mates.map(x => x.Receipt_No)).join(" + ") + " وإعادة حساب رصيد الموظف." };
     });
   },
 
@@ -4956,19 +5023,89 @@ const OperationsEngine = {
       const h = DB_Engine.getAllRecords(S.RES_HEADER).find(r => Util.str(r.Res_ID) === Util.str(payload.resId));
       Util.require(h, "ملف الحجز غير موجود.");
       const method = Util.str(payload.paymentMethod) || h.Payment_Method_Selected;
-      const count = Math.max(1, parseInt(payload.installmentCount, 10) || 1);
-      Util.require(count <= 12, "أقصى عدد أقساط 12.");
+      Util.require(["INSTALLMENT", "CASH", "WALLET", "INSTAPAY", "PAYROLL"].indexOf(method) !== -1, "طريقة سداد غير معروفة.");
+      const inst = method === "INSTALLMENT", F = FinancialEngine;
+      const count = Math.max(1, parseInt(payload.installmentCount, 10) || F.PLAN_PARTS);
+      Util.require(!inst || count <= F.PLAN_MAX_MONTHS, "أقصى مدة " + F.PLAN_MAX_MONTHS + " شهراً.");
+      Util.require(!inst || count <= F.PLAN_PARTS || session.role === "Admin", "زيادة مدة السداد عن شهرين استثناء لمدير المنظومة فقط.");
+      const type = F.planType(payload.downPaymentType), first = type === "FIRST_FIXED" ? F.roundCurrency(payload.downPaymentInput) : 0;
+      const inv = DB_Engine.getAllRecords(S.EMP_INVOICES).find(i => Util.str(i.Res_ID) === Util.str(h.Res_ID));
+      const total = inv ? Util.num(inv.Net_Final_Invoice_Amount) : Util.num(h.Total_Emp_Value);
+      if (inst && type === "FIRST_FIXED") Util.require(first > 0 && (!total || first < total), "القسط الأول لازم يكون أكبر من صفر وأقل من قيمة الفاتورة (" + total + " ج.م).");
       const upd = {
-        Payment_Method_Selected: method,
-        Down_Payment_Type: payload.downPaymentType === "PERCENTAGE" ? "PERCENTAGE" : "FIXED",
-        Down_Payment_Input: Util.num(payload.downPaymentInput),
-        Installment_Count: method === "INSTALLMENT" ? count : 0,
-        Last_Modified_At: Util.nowPrecise()
+        Payment_Method_Selected: method, Down_Payment_Type: inst ? type : "PERCENTAGE", Down_Payment_Input: inst ? first : 100,
+        Calculated_Down_Payment: inst ? 0 : total, Installment_Count: inst ? count : 0, Installment_Value: inst ? Math.ceil(total / count) : 0, Last_Modified_At: Util.nowPrecise()
       };
       DB_Engine.updateRecordByPK(S.RES_HEADER, "Res_ID", h.Res_ID, upd);
+      // خطة جديدة لهذه الفاتورة بمواعيدها هي: يُلغى أي دمج أو جدولة استثنائية سابقة عليها
+      if (inv) DB_Engine.updateRecordByPK(S.EMP_INVOICES, "Emp_Inv_ID", inv.Emp_Inv_ID, {
+        Plan_Due_Dates: inst ? F.monthlyDates(inv.Plan_Base_Date || Util.today(), count).join(",") : "", Plan_Merged_With: "", Plan_Schedule: "", Plan_Exception: "" });
       this.syncEmployeeInvoicesForPhase_(h.Phase_ID);
       DB_Engine.logAudit(session.userId, session.role, "Installments", "CUSTOMIZE_PLAN", h.Res_ID, h, upd);
-      return { success: true, message: "تم تعديل خطة السداد: " + (method === "INSTALLMENT" ? "مقدم " + upd.Down_Payment_Input + " و" + count + " أقساط." : "دفع كامل.") };
+      return { success: true, message: "تم تعديل خطة السداد: " + (!inst ? "دفع كامل." : type === "FIRST_FIXED" ? "القسط الأول " + first + " ج.م والباقي على " + (count - 1) + " شهر." : count + " أقساط متساوية.") };
+    });
+  },
+
+  /**
+   * استثناء المدير: زيادة مدة سداد كل المتبقي على العضو (كل المراحل) حسب الدفعة التي يقدر عليها.
+   * payload: { empId, months } أو { empId, monthlyAmount } + startMonth (yyyy-MM، الافتراضي الشهر القادم) + reason. preview = عرض فقط.
+   * الفواتير تبقى مستقلة؛ كل دفعة شهرية تُوزَّع على الأقدم استحقاقاً أولاً.
+   */
+  extendEmployeePlan: function(session, payload) {
+    return DB_Engine.executeWithLock(() => {
+      const S = this.S(), F = FinancialEngine, RC = x => F.roundCurrency(x), empId = Util.str(payload.empId), preview = Util.bool(payload.preview);
+      const invs = DB_Engine.getAllRecords(S.EMP_INVOICES).filter(i => Util.str(i.Emp_ID) === empId && i.Payment_Plan_Type === "INSTALLMENT" && Util.num(i.Remaining_Balance) > 0.004);
+      Util.require(invs.length, "لا يوجد متبقٍ بالتقسيط على هذا العضو.");
+      const firstDue = {};
+      DB_Engine.getAllRecords(S.INSTALLMENTS).forEach(x => { if (Util.num(x.Remaining_Inst_Amount) > 0.004) { const k = Util.str(x.Emp_Inv_ID), d = Util.str(x.Due_Date); if (!firstDue[k] || d < firstDue[k]) firstDue[k] = d; } });
+      const keyOf = i => (firstDue[i.Emp_Inv_ID] || "9999") + "|" + Util.str(i.Issue_Date) + "|" + i.Emp_Inv_ID;
+      invs.sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1);
+      const total = RC(invs.reduce((s, i) => s + Util.num(i.Remaining_Balance), 0));
+
+      const monthly = RC(payload.monthlyAmount);
+      let months = parseInt(payload.months, 10) || 0;
+      if (monthly > 0) {
+        months = Math.ceil(RC(total / monthly) - 0.0001);
+        Util.require(months <= F.PLAN_MAX_MONTHS, "بدفعة " + monthly + " ج.م شهرياً المدة تبقى " + months + " شهراً — الحد الأقصى " + F.PLAN_MAX_MONTHS + ". أقل دفعة مناسبة " + Math.ceil(total / F.PLAN_MAX_MONTHS) + " ج.م.");
+      }
+      Util.require(months >= 1 && months <= F.PLAN_MAX_MONTHS, "حدد عدد الشهور من 1 إلى " + F.PLAN_MAX_MONTHS + " أو قيمة الدفعة الشهرية.");
+      const today = Util.today(), sm = Util.str(payload.startMonth).slice(0, 7);
+      Util.require(!sm || /^\d{4}-(0[1-9]|1[0-2])$/.test(sm), "شهر البداية غير صالح.");
+      const next = F.monthlyDates(today, 1)[0], start = sm ? sm + "-01" : next;
+      Util.require(start >= next, "أول قسط لازم يكون من الشهر القادم (" + next + ") أو بعده.");
+      Util.require(start <= F.monthlyDates(today, F.PLAN_MAX_MONTHS)[F.PLAN_MAX_MONTHS - 1], "شهر البداية بعيد — اختر شهراً خلال سنة.");
+      const y = Number(start.slice(0, 4)), mo = Number(start.slice(5, 7));
+      const dates = [start].concat(months > 1 ? F.monthlyDates(new Date(y, mo - 1, 1), months - 1) : []);
+      const each = monthly > 0 ? monthly : Math.floor(total / months);
+      let left = total;
+      const rows = dates.map((d, i) => { const a = i === months - 1 ? left : Math.min(each, left); left = RC(left - a); return { due: d, amount: a }; });
+
+      // توزيع الدفعات على الفواتير: الأقدم أولاً
+      const parts = {}; invs.forEach(i => parts[i.Emp_Inv_ID] = []);
+      let k = 0, need = RC(invs[0].Remaining_Balance);
+      rows.forEach(r => {
+        let a = r.amount;
+        while (a > 0.004 && k < invs.length) {
+          const t = Math.min(a, need); parts[invs[k].Emp_Inv_ID].push({ d: r.due, a: RC(t) });
+          a = RC(a - t); need = RC(need - t);
+          if (need <= 0.004 && ++k < invs.length) need = RC(invs[k].Remaining_Balance);
+        }
+      });
+      const out = { success: true, total: total, months: months, schedule: rows, invoices: invs.map(i => i.Emp_Inv_ID) };
+      if (preview) return Object.assign(out, { preview: true, message: "معاينة فقط" });
+
+      const reason = Util.str(payload.reason).slice(0, 200);
+      Util.require(reason, "اكتب سبب الاستثناء.");
+      const note = JSON.stringify({ by: Util.actor(session), at: Util.now(), months: months, reason: reason }), phases = {};
+      invs.forEach(i => {
+        const paid = RC(Util.num(i.Total_Paid_Amount)), list = parts[i.Emp_Inv_ID];
+        const sched = (paid > 0.004 ? [{ d: today, a: paid, p: 1 }] : []).concat(list);
+        DB_Engine.updateRecordByPK(S.EMP_INVOICES, "Emp_Inv_ID", i.Emp_Inv_ID, { Plan_Schedule: JSON.stringify(sched), Plan_Due_Dates: list.map(x => x.d).join(","), Plan_Exception: note });
+        phases[Util.str(i.Phase_ID)] = 1;
+      });
+      Object.keys(phases).forEach(p => this.syncEmployeeInvoicesForPhase_(p));
+      DB_Engine.logAudit(session.userId, session.role, "Installments", "EXTEND_PLAN", empId, { invoices: out.invoices, firstDue: invs.map(i => firstDue[i.Emp_Inv_ID] || "") }, { months: months, total: total, schedule: rows, reason: reason });
+      return Object.assign(out, { message: "تم مد السداد: " + total + " ج.م على " + months + " شهر بدءاً من " + rows[0].due + "." });
     });
   },
 

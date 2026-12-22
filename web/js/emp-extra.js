@@ -346,6 +346,15 @@ _wrap("/e/books", view => {
 if (typeof refreshCartViews === "function") { const _rcv = refreshCartViews; refreshCartViews = function () { const r = _rcv.apply(this, arguments); const el = document.getElementById("bookedKid"); if (el) { const h = bookedForKidHTML(); if (h) el.outerHTML = h; } return r; }; }
 
 // ---------------------------------------------------------------- مدفوعاتي: الحساب كله عبر كل المراحل
+/** جدول موحّد: المطلوب في كل موعد من كل المراحل مع بعض (يظهر لو فيه أكتر من فاتورة تقسيط عليها متبقي) */
+function planTotalHTML() {
+  const r = APP.emp, inv = {}; (r.myInvoices || []).filter(planIsInst).forEach(i => { inv[i.Emp_Inv_ID] = i; });
+  const open = Object.values(inv).filter(i => n(i.Remaining_Balance) > 0.004), ext = open.some(i => i.Plan_Exception); if (open.length < 2 && !ext) return "";
+  const phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id, today = cairoToday();
+  const g = instByDue((r.myInstallments || []).filter(i => inv[i.Emp_Inv_ID] && n(i.Remaining_Inst_Amount) > 0.004)); if (!g.length) return "";
+  return `<div class="rounded-2xl ring-2 ring-brand-200 bg-brand-50/40 p-3.5 mb-3"><b class="block text-[14.5px] text-brand-900">${ic("layers", "inline -mt-0.5")} المطلوب منك كل شهر</b><div class="text-[12px] text-slate-600">${ext ? "المسؤول مدّ لك مدة السداد 🤝" : "كل المراحل"}</div>
+    <ol class="mt-2 divide-y divide-brand-100">${g.map(o => `<li class="flex items-center gap-3 py-2"><div class="flex-1 min-w-0"><b class="num text-[13.5px] ${o.due < today ? "text-rose-600" : "text-slate-800"}">${esc(day(o.due))}</b>${o.due < today ? ` <span class="text-[11px] font-bold text-rose-600">متأخر</span>` : ""}<div class="text-[11.5px] text-slate-500 leading-snug">${o.rows.map(i => `${esc(phName(inv[i.Emp_Inv_ID].Phase_ID))}: ${fmt(i.Remaining_Inst_Amount)}`).join(" + ")}</div></div><b class="num text-[15px] text-brand-900 whitespace-nowrap">${moneyTxt(o.rem)}</b></li>`).join("")}</ol></div>`;
+}
 Router.add("/e/pay", view => {
   const r = APP.emp, invs = (r.myInvoices || []).slice(), phName = id => ((r.phases || []).find(p => p.Phase_ID === id) || {}).Phase_Name || id;
   const allInst = (r.myInstallments || []).slice().sort((a, b) => String(a.Due_Date).localeCompare(b.Due_Date));
@@ -353,8 +362,6 @@ Router.add("/e/pay", view => {
   const net = sum(invs, "Net_Final_Invoice_Amount"), paid = sum(invs, "Total_Paid_Amount");
   const acc = typeof empNetAccount === "function" ? empNetAccount() : { alayh: sum(invs, "Remaining_Balance"), lah: sum(invs, "Credit_Balance"), net: sum(invs, "Remaining_Balance") - sum(invs, "Credit_Balance"), netDue: Math.max(0, sum(invs, "Remaining_Balance") - sum(invs, "Credit_Balance")), netCredit: Math.max(0, sum(invs, "Credit_Balance") - sum(invs, "Remaining_Balance")) };
   const overdue = sum(allInst.filter(i => i.Status === "Overdue"), "Remaining_Inst_Amount");
-  const next = allInst.find(i => n(i.Remaining_Inst_Amount) > 0);
-  const netNextDue = next ? Math.max(0, Math.round((n(next.Remaining_Inst_Amount) - acc.lah) * 100) / 100) : 0;
   const instRow = (s, i) => { const st = s.Status === "Scheduled" ? (n(s.Remaining_Inst_Amount) ? "Scheduled" : "Paid") : s.Status;
     const dot = st === "Paid" ? "bg-emerald-500 text-white" : st === "Overdue" ? "bg-rose-500 text-white" : st === "Partial" ? "bg-amber-400 text-white" : "bg-white ring-2 ring-slate-200 text-slate-400";
     return `<li class="flex items-center gap-3 py-2"><span class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] shrink-0 ${dot}">${st === "Paid" ? ic("check") : i + 1}</span>
@@ -374,7 +381,7 @@ Router.add("/e/pay", view => {
     ${UI.kpi("متأخرات", money(overdue), { icon: "triangle-alert", tone: overdue ? "red" : "gray" })}
   </div>
   <div class="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
-    ${UI.section(`${ic("calendar-check", "text-brand-600")} الفواتير والأقساط`, "", invs.length ? byInv : Art.empty("wallet", "لسه مفيش فاتورة", "الفاتورة بتصدر لما كتبك تتجهّز للاستلام."))}
+    ${UI.section(`${ic("calendar-check", "text-brand-600")} الفواتير والأقساط`, "", invs.length ? planTotalHTML() + byInv : Art.empty("wallet", "لسه مفيش فاتورة", "الفاتورة بتصدر لما كتبك تتجهّز للاستلام."))}
     ${UI.section(`${ic("receipt", "text-brand-600")} إيصالات السداد`, pays.length ? `${pays.length} إيصال` : "", pays.length ? `<ul class="space-y-2.5">${pays.map(p => `<li class="flex items-center gap-3 rounded-2xl ring-1 ring-slate-100 p-3">
         <span class="w-11 h-11 rounded-xl ${n(p.Amount) < 0 ? "bg-sky-50 text-sky-600" : "bg-emerald-50 text-emerald-600"} flex items-center justify-center text-lg">${ic(p.Payment_Method === "CASH" ? "banknote" : "smartphone")}</span>
         <div class="flex-1 min-w-0"><div class="font-semibold text-slate-800 text-[14px]">${n(p.Amount) < 0 ? "رد رصيد" : "سداد"} · ${esc(ar(p.Payment_Method))}${isTrue(p.Is_Voided) ? ` <span class="text-rose-600 text-[11px]">(ملغى)</span>` : ""}</div><div class="text-[11.5px] text-slate-400 num truncate">${esc(p.Receipt_No)} · ${esc(dt(p.Payment_Date))} · ${esc(phName((invs.find(i => i.Emp_Inv_ID === p.Emp_Inv_ID) || {}).Phase_ID || ""))}</div></div>
@@ -501,7 +508,8 @@ on("printPerson", key => {
 
 // ================================================================ مدفوعاتي: أدوات السداد والمتابعة
 const payS = () => (APP.emp && APP.emp.settings) || {};
-const nextInst = () => (APP.emp.myInstallments || []).filter(i => n(i.Remaining_Inst_Amount) > 0).sort((a, b) => String(a.Due_Date).localeCompare(b.Due_Date))[0];
+/** القسط الجاي = كل المستحق في أقرب موعد من كل المراحل */
+const nextInst = () => { const g = instByDue(APP.emp.myInstallments).find(o => o.rem > 0.004); return g ? Object.assign({}, g.rows.find(i => n(i.Remaining_Inst_Amount) > 0), { Remaining_Inst_Amount: g.rem, Due_Date: g.due, _rows: g.rows }) : undefined; };
 const daysTo = d => Math.ceil((new Date(String(d).slice(0, 10) + "T12:00:00") - new Date()) / 864e5);
 const creditTotal = () => (APP.emp.myInvoices || []).reduce((s, i) => s + n(i.Credit_Balance), 0);
 
@@ -543,7 +551,7 @@ on("askRefund", () => {
   window.open(Brand.waLink(Brand.get().whatsapp || Brand.get().phone, msg), "_blank");
 });
 on("instIcs", () => {
-  const its = (APP.emp.myInstallments || []).filter(i => n(i.Remaining_Inst_Amount) > 0); if (!its.length) return toast("مفيش أقساط متبقية 🎉", "success");
+  const its = instByDue(APP.emp.myInstallments).filter(o => o.rem > 0.004).map(o => ({ Inst_ID: "due-" + o.due, Due_Date: o.due, Remaining_Inst_Amount: o.rem })); if (!its.length) return toast("مفيش أقساط متبقية 🎉", "success");
   const d8 = d => String(d).slice(0, 10).replace(/-/g, ""), now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const ev = its.map(i => ["BEGIN:VEVENT", "UID:" + i.Inst_ID + "@we-books", "DTSTAMP:" + now, "DTSTART;VALUE=DATE:" + d8(i.Due_Date), "SUMMARY:قسط مبادرة الكتب " + fmt(i.Remaining_Inst_Amount) + " ج.م",
     "BEGIN:VALARM", "TRIGGER:-P2D", "ACTION:DISPLAY", "DESCRIPTION:قسط الكتب بعد يومين", "END:VALARM", "END:VEVENT"].join("\r\n")).join("\r\n");
@@ -797,9 +805,9 @@ function cartAlerts() {
     out.push(["sky", "users", `«${esc(bookLbl(bm[id], id))}» في السلة لأكتر من فرد (${esc(who)}) — اتأكد إنك قاصد.`]); });
   // الحد الائتماني: المؤجل في هذا الحجز + المتبقي عليك من مراحل تانية
   const t = Emp.totals(), p = APP.plan || {};
-  if (!masked && p.method === "INSTALLMENT" && t.net > 0) { const pc = Emp.planCalc(t.net), deferred = Math.max(0, t.net - n(pc.down)),
+  if (!masked && p.method === "INSTALLMENT" && t.net > 0) { const deferred = t.net,
       other = (r.myInvoices || []).filter(i => i.Phase_ID !== APP.phaseId).reduce((s, i) => s + n(i.Remaining_Balance), 0), lim = n((r.employee || {}).creditLimit);
-    if (lim && deferred + other > lim) out.push(["rose", "triangle-alert", `المؤجل (<b class="num">${fmt(deferred)}</b>${other ? ` + <b class="num">${fmt(other)}</b> عليك من مراحل سابقة` : ""}) أكبر من حد التقسيط المسموح <b class="num">${fmt(lim)}</b> ج.م — زوّد المقدم أو قلّل الكتب أو ادفع نقداً.`]); }
+    if (lim && deferred + other > lim) out.push(["rose", "triangle-alert", `المؤجل (<b class="num">${fmt(deferred)}</b>${other ? ` + <b class="num">${fmt(other)}</b> عليك من مراحل سابقة` : ""}) أكبر من حد التقسيط المسموح <b class="num">${fmt(lim)}</b> ج.م — قلّل الكتب أو ادفع كاش.`]); }
   return out;
 }
 function cartPaySummary() { return ""; }
@@ -1048,21 +1056,12 @@ function wishlistCard() {
 ["/e/home", "/e/books"].forEach(p => _wrap(p, view => afterHead(view, wishlistCard(), 30)));
 
 // ================================================================ محاكي الميزانية والأقساط الذكي (مع خصم الرصيد الدائن تلقائياً)
-const SIM = { total: 0, method: "INSTALLMENT", downPct: 25, count: 3, m: null };
+const SIM = { total: 0, method: "INSTALLMENT", type: "EQUAL", first: 0, m: null };
 function simHTML() {
-  const s = (APP.emp && APP.emp.settings) || {};
-  const minPct = Math.max(0, n(s.MIN_DOWN_PAYMENT_PCT) || 25);
-  const maxCnt = Math.max(1, n(s.MAX_INSTALLMENT_COUNT) || 4);
   const acc = typeof empNetAccount === "function" ? empNetAccount() : { lah: 0 };
-  const tot = Math.max(0, n(SIM.total));
-  const inst = SIM.method === "INSTALLMENT";
-  const pct = Math.max(minPct, Math.min(90, n(SIM.downPct)));
-  const grossDown = inst ? Math.round(tot * pct / 100) : tot;
-  const creditUsed = Math.min(grossDown, acc.lah);
-  const netDown = Math.max(0, Math.round((grossDown - acc.lah) * 100) / 100);
-  const remAfterDown = inst ? Math.max(0, Math.round((tot - grossDown - Math.max(0, acc.lah - grossDown)) * 100) / 100) : 0;
-  const cnt = Math.max(1, Math.min(maxCnt, n(SIM.count) || 3));
-  const per = inst && cnt ? Math.ceil(remAfterDown / cnt) : 0;
+  const tot = Math.max(0, n(SIM.total)), inst = SIM.method === "INSTALLMENT", fixed = SIM.type === "FIRST_FIXED";
+  const creditUsed = Math.min(tot, n(acc.lah)), net = r2(tot - creditUsed);
+  const a1 = fixed ? Math.min(net, Math.max(0, n(SIM.first))) : Math.floor(net / 2), a2 = r2(net - a1);
   const bud = budgetGet("fam");
   const overBud = bud > 0 && tot > bud;
   return `<div class="space-y-3.5">
@@ -1073,18 +1072,16 @@ function simHTML() {
     </div>
     <div class="grid grid-cols-2 gap-2">
       <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${!inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='CASH';simRefresh()"><b class="block text-[13.5px]">كاش دفعة واحدة</b><span class="text-[11px] opacity-80">سداد كامل عند الاستلام</span></button>
-      <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='INSTALLMENT';simRefresh()"><b class="block text-[13.5px]">تقسيط شهري</b><span class="text-[11px] opacity-80">مقدم + أقساط مريحة</span></button>
+      <button type="button" class="rounded-2xl p-3 text-right ring-1 transition ${inst ? "bg-brand-700 text-white ring-brand-700" : "bg-white text-slate-800 ring-slate-200"}" onclick="SIM.method='INSTALLMENT';simRefresh()"><b class="block text-[13.5px]">تقسيط شهري</b><span class="text-[11px] opacity-80">دفعتين</span></button>
     </div>
     ${inst ? `<div class="rounded-2xl bg-brand-50/50 ring-1 ring-brand-100 p-3 space-y-3">
-      <div><div class="flex justify-between text-xs font-bold text-slate-700 mb-1"><span>نسبة المقدم</span><span class="num text-brand-700">${pct}% (${fmt(grossDown)} ج.م)</span></div>
-        <input type="range" min="${minPct}" max="80" step="5" value="${pct}" class="w-full accent-brand-700" oninput="SIM.downPct=Number(this.value);simRefresh()"></div>
-      <div><div class="text-xs font-bold text-slate-700 mb-1.5">عدد الأقساط الشهرية</div>
-        <div class="flex flex-wrap gap-1.5">${Array.from({ length: maxCnt }, (_, i) => i + 1).map(c => `<button type="button" class="chip !h-9 !w-11 justify-center" aria-pressed="${cnt === c}" onclick="SIM.count=${c};simRefresh()">${c}</button>`).join("")}</div></div>
+      <div class="seg grid-cols-2"><button type="button" aria-pressed="${!fixed}" onclick="SIM.type='EQUAL';simRefresh()">قسطين متساويين</button><button type="button" aria-pressed="${fixed}" onclick="SIM.type='FIRST_FIXED';SIM.first=SIM.first||Math.ceil(SIM.total/2);simRefresh()">الأول بمبلغ أحدده</button></div>
+      ${fixed ? `<div><label class="label">قيمة القسط الأول (ج.م)</label><input type="number" min="1" max="${net}" class="input !h-11 num font-bold" value="${a1}" onchange="SIM.first=Math.max(0,Number(this.value)||0);simRefresh()"></div>` : ""}
     </div>` : ""}
     <div class="hero rounded-2xl text-white p-4 space-y-2">
-      <div class="flex items-center justify-between text-xs text-brand-100"><span>${inst ? "صافي المقدم عند الاستلام" : "صافي المطلوب عند الاستلام"}</span><b class="text-xl num text-white">${fmt(netDown)} ج.م</b></div>
+      ${inst ? "" : `<div class="flex items-center justify-between text-xs text-brand-100"><span>صافي المطلوب عند الاستلام</span><b class="text-xl text-white"><span class="num">${fmt(net)}</span> ج.م</b></div>`}
       ${creditUsed > 0 ? `<div class="rounded-xl px-2.5 py-1.5 text-[11.5px] text-emerald-100 num" style="background:rgba(16,185,129,.28)">✓ تم خصم رصيدك الدائن الحالي (${fmt(creditUsed)} ج.م) تلقائياً</div>` : ""}
-      ${inst ? `<div class="flex items-center justify-between text-xs pt-2 border-t border-white/15"><span>ثم ${cnt} ${cnt > 2 ? "أقساط" : cnt === 2 ? "قسطين" : "قسط"} شهرياً</span><b class="text-base num text-gold-300">${fmt(per)} ج.م / شهر</b></div>` : ""}
+      ${inst ? [["القسط الأول", a1], ["القسط الثاني", a2]].map(r => `<div class="flex items-center justify-between text-xs pt-2 border-t border-white/15"><span>${r[0]}</span><b class="text-base text-gold-300"><span class="num">${fmt(r[1])}</span> ج.م</b></div>`).join("") : ""}
     </div>
     ${overBud ? `<div class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-xs text-rose-700 font-semibold num flex items-center gap-1.5">${ic("triangle-alert", "!w-4 !h-4 shrink-0")} المبلغ يتجاوز سقف ميزانيتك المحدد بـ ${fmt(tot - bud)} ج.م</div>` : bud > 0 ? `<div class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-xs text-emerald-700 font-semibold num flex items-center gap-1.5">${ic("circle-check", "!w-4 !h-4 shrink-0")} ضمن ميزانيتك المحددة (متبقي ${fmt(bud - tot)} ج.م من السقف)</div>` : ""}
   </div>`;
@@ -1093,10 +1090,8 @@ window.simRefresh = function () { if (SIM.m) SIM.m.body.innerHTML = simHTML(); }
 on("budgetSim", () => { if (priceMasked()) return toast("المحاكي يتاح بعد صدور الفاتورة النهائية وإظهار الأسعار", "info");
   if (Emp._wlM) { Emp._wlM.close(); Emp._wlM = null; }
   const wl = wlStats(), cartT = Emp.totals();
-  const s = (APP.emp && APP.emp.settings) || {};
   SIM.total = (Emp.open() && cartT.net > 0) ? Math.round(cartT.net) : (wl.net > 0 ? Math.round(wl.net) : (myKids().length ? myKids().length * 500 : 1000));
-  SIM.downPct = Math.max(25, n(s.MIN_DOWN_PAYMENT_PCT) || 25);
-  SIM.count = Math.min(n(s.MAX_INSTALLMENT_COUNT) || 4, n(s.DEFAULT_INSTALLMENT_COUNT) || 3);
+  SIM.type = "EQUAL"; SIM.first = 0;
   SIM.method = (APP.emp && APP.emp.employee && APP.emp.employee.installmentAllowed) ? "INSTALLMENT" : "CASH";
   SIM.m = UI.open(simHTML(), { title: "محاكي الميزانية والأقساط", sub: "احسب صافي ما ستدفعه بدقة مع خصم أي رصيد دائن لك" });
 });
@@ -1110,7 +1105,7 @@ _wrap("/e/me", view => {
   const wl = wlStats();
   const famGrp = view.querySelector("[data-me-fam]") || view.querySelector('[data-act="kidsEdit"]')?.parentElement;
   if (famGrp) {
-    famGrp.insertAdjacentHTML("beforeend", (priceMasked() ? "" : `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب المقدم والقسط الشهري وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`)
+    famGrp.insertAdjacentHTML("beforeend", (priceMasked() ? "" : `<button type="button" data-act="budgetSim" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">${ic("calculator")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">محاكي الميزانية والأقساط</b><span class="text-[12px] text-slate-500">احسب القسطين وصافي حسابك قبل الحجز</span></span>${ic("chevron-left", "text-slate-300")}</button>`)
       + (wl.count ? `<button type="button" data-act="wlOpen" class="w-full flex items-center gap-3 px-4 py-3.5 text-right hover:bg-slate-50"><span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">${ic("bookmark")}</span><span class="flex-1"><b class="block text-[14.5px] text-slate-900">قائمتي للمرحلة القادمة</b><span class="text-[12px] text-slate-500 num">${booksWord(wl.count)}${priceMasked() ? "" : ` · ${fmt(wl.net)} ج.م`}</span></span>${ic("chevron-left", "text-slate-300")}</button>` : ""));
   }
   if (totSave > 0) {
