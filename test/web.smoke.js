@@ -441,6 +441,16 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   const anyRc = w.eval('APP').adm.empPayments[0]; if (anyRc) await docOpen('printRcpt', anyRc.Receipt_No, /إيصال/, 'receipt');
   const anyRes = w.eval('APP').adm.resHeaders.find(h => h.Phase_ID === w.eval('APP').phaseId); if (anyRes) await docOpen('printResA', anyRes.Emp_ID, /طلب حجز كتب/, 'reservation request');
 
+  // الملفات المجمّعة: الحصر بلا قفل + كل الفواتير (نهائية ومبدئية)
+  const phaseWas = JSON.stringify(w.eval('APP').adm.phases);
+  const lastDoc = () => [...d.querySelectorAll('iframe')].pop(), dropDoc = () => lastDoc().closest('.fixed').remove(), secs = re => (lastDoc().srcdoc.match(re) || []).length;
+  await go('/a/dday'); await click('[data-act="invBundle"]'); const bf = dialog().querySelector('form').elements;
+  await click('[data-go]', dialog()); const want = w.eval("phaseRegister(APP.adm,APP.phaseId)").filter(x => x.inv).map(x => x.inv).filter(id => w.eval('invoiceData')(id).lines.some(l => Math.max(l.alloc, l.deliv) - l.ret > 0));
+  check(want.length > 0 && secs(/data-invoice="EINV/g) === want.length && /كشف تسليم الكتب/.test(lastDoc().srcdoc) && lastDoc().closest('.fixed').querySelector('[data-png]').style.display === 'none', 'all invoices in one file'); dropDoc();
+  bf.mode.value = 'prelim'; bf.mode.dispatchEvent(new w.Event('input', { bubbles: true })); bf.sheet.checked = false; await click('[data-go]', dialog());
+  check(secs(/data-invoice="RES/g) > 0 && /فاتورة مبدئية/.test(lastDoc().srcdoc) && !/insta-slot" data-amt/.test(lastDoc().srcdoc), 'preliminary invoices'); dropDoc(); await closeAll();
+  check(JSON.stringify(w.eval('APP').adm.phases) === phaseWas, 'bundles leave the phase untouched');
+
   await go('/a/alloc'); await click('[data-act="carry"]');
   check(dialog() && /مركز الترحيلات/.test(dialog().textContent), 'transfer centre'); await closeAll();
 

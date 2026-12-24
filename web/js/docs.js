@@ -201,13 +201,15 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     const split = order.length > 1 || (order.length === 1 && order[0]);
     const gradeOf = ls => { const c = {}; ls.forEach(l => { const g = Doc.shortGrade(l.grade || Doc.bk(l.code).Grade); if (g) c[g] = (c[g] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ""; };
     const hideGrade = split && order.every(k => new Set(grp[k].map(l => Doc.shortGrade(l.grade || Doc.bk(l.code).Grade)).filter(Boolean)).size <= 1);
-    const row = l => { const q = qOf(l); return `<tr><td class="c num">${++i}</td>${Doc.bookCells(l, false, hideGrade)}<td class="c num">${q}</td><td class="c num">${l.deliv - l.ret > 0 ? l.deliv - l.ret : "—"}</td><td class="l num">${Doc.money(l.price)}</td><td class="l num"><b>${Doc.money(q * n(l.price))}</b></td></tr>`; };
+    const row = l => { const q = qOf(l), np = d.prelim && !n(l.price); return `<tr><td class="c num">${++i}</td>${Doc.bookCells(l, false, hideGrade)}<td class="c num">${q}</td><td class="c num">${l.deliv - l.ret > 0 ? l.deliv - l.ret : "—"}</td>${np ? `<td class="c" colspan="2" style="color:#b45309;font-weight:700">جاري التسعير</td>` : `<td class="l num">${Doc.money(l.price)}</td><td class="l num"><b>${Doc.money(q * n(l.price))}</b></td>`}</tr>`; };
     const rows = order.map(k => { const ls = grp[k], c = ls.reduce((a, l) => a + qOf(l), 0), v = ls.reduce((a, l) => a + qOf(l) * n(l.price), 0), g = gradeOf(ls);
       return (split ? `<tr class="grp"><td colspan="8">${k ? "👦 " + esc(k) : "👤 العضو"}${g ? ` <span style="font-weight:600;opacity:.8">— ${esc(g)}</span>` : ""}<span style="float:left">${booksWord(c).replace(/^(\d+)/, '<span class="num">$1</span>')} · <span class="num">${Doc.money(v)}</span> ج.م</span></td></tr>` : "") + ls.map(row).join(""); }).join("")
       + (split ? `<tr class="tot-row"><td colspan="4" style="text-align:right;font-weight:800">الإجمالي${order.length > 1 ? ` (${order.length} ${order.length > 2 ? "أفراد" : "فردين"})` : ""}</td><td class="c num"><b>${lines.reduce((a, l) => a + qOf(l), 0)}</b></td><td></td><td></td><td class="l num"><b>${Doc.money(gross)}</b></td></tr>` : "");
     // فاتورة قصيرة ← ملخص الإجماليات في شريط مضغوط لتكفي صفحة A5 واحدة؛ الطويلة تبقى بالتفصيل
-    const rowsCount = lines.length + (split ? order.length + 1 : 0), compact = rowsCount <= 26;
-    const sched = (d.schedule || []).length ? `<table><thead><tr><th>القسط</th><th class="c">الاستحقاق</th><th class="l">القيمة</th><th class="l">المسدد</th><th class="c">الحالة</th></tr></thead><tbody>${d.schedule.map(s => `<tr><td>${esc(s.label)}</td><td class="c num">${esc(Doc.due(s.due, s.no, s.dl))}</td><td class="l num">${Doc.money(s.amount)}</td><td class="l num">${Doc.money(s.paid)}</td><td class="c"><span class="badge ${s.status === "Paid" ? "g" : s.status === "Overdue" ? "r" : ""}">${esc(ar(s.status))}</span></td></tr>`).join("")}</tbody></table>` : "";
+    const rowsCount = lines.length + (split ? order.length + 1 : 0), compact = d.prelim || rowsCount <= 40, unpriced = d.prelim ? lines.filter(l => !n(l.price)).reduce((s, l) => s + qOf(l), 0) : 0;
+    // مواعيد التقسيط: سطر واحد (المسدد منها عليه ✓) — يظهر طالما الفاتورة لم تُسدَّد بالكامل
+    const parts = planIsInst(d) && n(d.remaining) > 0.004 ? (d.schedule || []).filter(s => n(s.amount) > 0) : [];
+    const sched = parts.length ? `• الأقساط: ${parts.map(s => { const w = d.prelim ? s.dl : Doc.due(s.due, s.no, s.dl), left = r2(n(s.amount) - n(s.paid)); return `${esc(String(s.label).replace(/رقم \((\d+)\)/, "$1"))}${w ? ` (${esc(w)})` : ""} <b class="num">${Doc.money(s.amount)}</b> ج.م${left <= 0.004 ? " ✓ مسدد" : n(s.paid) > 0 ? ` — باقي <b class="num">${Doc.money(left)}</b>` : ""}`; }).join(" · ")}.<br>` : "";
     const invRem = n(d.remaining), priorCr = Math.max(0, n(d.priorCredit));
     const creditApplied = Math.min(invRem, priorCr);
     const netDue = Math.max(0, Math.round((invRem - priorCr) * 100) / 100);
@@ -216,20 +218,20 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
       ? `<div class="note" style="color:#047857;border-color:#a7f3d0;background:#ecfdf5">• تم خصم رصيدك السابق (<span class="num">${Doc.money(creditApplied)}</span> ج.م) من متبقي الفاتورة (<span class="num">${Doc.money(invRem)}</span> ج.م) — ${netDue > 0 ? `الصافي المطلوب سداده هو <b class="num">${Doc.money(netDue)} ج.م</b> فقط.` : `الفاتورة مغطاة بالكامل من رصيدك${netCreditLeft > 0 ? ` ويتبقى لك رصيد <b class="num">${Doc.money(netCreditLeft)} ج.م</b>` : ""}.`}</div>`
       : "";
     const invHead = hideGrade ? `<th class="c" style="width:11%">الكود</th><th style="width:22%">الناشر</th><th>المادة</th>` : Doc.bookHead;
-    return Doc.page(`${Doc.head("فاتورة بيع كتب", d.no, `<div style="margin-top:1mm"><span class="badge ${st[1]}">${esc(st[0])}</span></div>`)}
+    return Doc.page(`${Doc.head(d.prelim ? "فاتورة مبدئية" : "فاتورة بيع كتب", d.no, `<div style="margin-top:1mm"><span class="badge ${d.prelim ? "a" : st[1]}">${d.prelim ? "قبل التوريد" : esc(st[0])}</span></div>`)}
       <div class="meta"><div class="box"><h4>العميل</h4>${Doc.kv("الاسم", esc(d.emp.name))}${Doc.kv("الرقم الوظيفي", `<span class="num">${esc(d.emp.id)}</span>`)}${d.emp.dept ? Doc.kv("جهة العمل", esc(d.emp.dept)) : ""}</div>
         <div class="box"><h4>الفاتورة</h4>${Doc.kv("تاريخ الإصدار", `<span class="num">${esc(Doc.date(d.date))}</span>`)}${Doc.kv("المرحلة", esc(d.phase))}${Doc.kv("السداد", esc(planIsInst(d) ? "تقسيط" + (d.count === 2 ? " (قسطان)" : d.count > 1 ? " (" + d.count + " أقساط)" : "") : "كاش — مرة واحدة"))}</div></div>
       <table><thead><tr><th class="c" style="width:5%">#</th>${invHead}<th class="c" style="width:6%">الكمية</th><th class="c" style="width:6%">سُلّم</th><th class="l" style="width:10%">السعر</th><th class="l" style="width:11%">الإجمالي</th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="c sub">لا بنود</td></tr>`}</tbody></table>
       ${Doc.waitNote(d.lines)}
-      <div class="note" style="margin-top:1.5mm">• الأسعار مقرّبة لأقرب جنيه صحيح.${d.extended ? "<br>• مواعيد السداد ممدودة باستثناء من إدارة المبادرة." : d.merged ? "<br>• أُضيفت قيمة هذه الفاتورة على الأقساط المتبقية من مراحل سابقة في نفس مواعيدها." : ""}</div>
-      ${compact ? Doc.sumStrip([["قبل الخصم", cover, "m"], ["قيمة الكتب", gross], ["الصافي", net, "big"], ["المسدد", d.paid], ...(creditApplied > 0 ? [["متبقي الفاتورة", invRem], ["رصيد سابق (لك)", priorCr, "g"], ["صافي المطلوب", netDue, netDue ? "r" : "g"], ...(netCreditLeft > 0 ? [["يتبقى لك رصيد", netCreditLeft, "g"]] : [])] : [["المتبقي", invRem, invRem ? "r" : "g"]]), ...(n(d.credit) ? [["مستحق الرد", d.credit, "g"]] : []), ["وفّرت", cover - net, "g"]],
+      <div class="note" style="margin-top:1.5mm">${d.prelim ? `• فاتورة مبدئية حسب الحجز الحالي؛ الكميات والأسعار النهائية تُثبت بعد التوريد والتوزيع.<br>${unpriced ? `• الإجمالي للكتب المسعّرة فقط — باقي <b class="num">${unpriced}</b> نسخة «جاري التسعير».<br>` : ""}` : ""}${sched}• الأسعار مقرّبة لأقرب جنيه صحيح.${d.extended ? "<br>• مواعيد السداد ممدودة باستثناء من إدارة المبادرة." : d.merged ? "<br>• أُضيفت قيمة هذه الفاتورة على الأقساط المتبقية من مراحل سابقة في نفس مواعيدها." : ""}</div>
+      ${compact ? Doc.sumStrip([["قبل الخصم", cover, "m"], ["قيمة الكتب", gross], [unpriced ? "إجمالي المسعّر" : "الصافي", net, "big"], ...(d.prelim ? [] : [["المسدد", d.paid]]), ...(creditApplied > 0 ? [["متبقي الفاتورة", invRem], ["رصيد سابق (لك)", priorCr, "g"], ["صافي المطلوب", netDue, netDue ? "r" : "g"], ...(netCreditLeft > 0 ? [["يتبقى لك رصيد", netCreditLeft, "g"]] : [])] : d.prelim ? [] : [["المتبقي", invRem, invRem ? "r" : "g"]]), ...(n(d.credit) ? [["مستحق الرد", d.credit, "g"]] : []), ["وفّرت", cover - net, "g"]],
         esc(Doc.words(net))) : `
       <div class="tot"><div>${d.adj ? `<div class="note">• ${n(d.adj) < 0 ? "خصم" : "إضافة"} ${Doc.money(Math.abs(n(d.adj)))} ج.م: ${esc(d.adjReason || "")}</div>` : ""}</div>
         <div class="sum">${Doc.kv("قبل الخصم", `<span class="num sub">${Doc.money(cover)}</span>`)}${Doc.kv("قيمة الكتب", `<span class="num">${Doc.money(gross)}</span>`)}${d.adj ? Doc.kv(n(d.adj) < 0 ? "خصم" : "إضافة", `<span class="num">${Doc.money(d.adj)}</span>`) : ""}<div class="kv big"><span>الصافي (ج.م)</span><b class="num">${Doc.money(net)}</b></div>
           ${Doc.kv("المسدد", `<span class="num">${Doc.money(d.paid)}</span>`)}${creditApplied > 0 ? `${Doc.kv("متبقي الفاتورة", `<span class="num">${Doc.money(invRem)}</span>`)}${Doc.kv("رصيد سابق (لك)", `<span class="num" style="color:#047857">− ${Doc.money(priorCr)}</span>`)}<div class="kv" style="color:${netDue ? "#be123c" : "#047857"}"><span>صافي المطلوب</span><b class="num">${Doc.money(netDue)}</b></div>${netCreditLeft > 0 ? `<div class="kv save"><span>يتبقى لك رصيد</span><b class="num">${Doc.money(netCreditLeft)}</b></div>` : ""}` : `<div class="kv" style="color:${invRem ? "#be123c" : "#047857"}"><span>المتبقي</span><b class="num">${Doc.money(invRem)}</b></div>`}${n(d.credit) ? `<div class="kv save"><span>رصيد مستحق الرد</span><b class="num">${Doc.money(d.credit)}</b></div>` : ""}<div class="kv save"><span>وفّرت</span><b class="num">${Doc.money(cover - net)}</b></div></div></div>
       <div class="words">${esc(Doc.words(net))}</div>`}
       ${crNote}
-      <div class="pay-row">${netDue > 0.004 ? `<div class="insta-slot" data-amt="${Doc.money(netDue)}"></div>` : ""}<div class="sig"><div>المستلم</div><div>أمين الصندوق</div><div>مسؤول المبادرة</div></div></div>${Doc.foot(d.no)}`, d.status === "Paid_In_Full" ? "مسددة" : "", "", Doc.invDensity(rowsCount));
+      <div class="pay-row">${netDue > 0.004 && !d.prelim ? `<div class="insta-slot" data-amt="${Doc.money(netDue)}"></div>` : ""}<div class="sig"><div>المستلم</div><div>أمين الصندوق</div><div>مسؤول المبادرة</div></div></div>${Doc.foot(d.no)}`, d.prelim ? "مبدئية" : d.status === "Paid_In_Full" ? "مسددة" : "", "", Doc.invDensity(rowsCount));
   },
   /** إيصال: d = {no,date,emp,amount,method,ref,inv,net,remaining,collector,voided,voidReason} */
   receipt(d) {
@@ -256,6 +258,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   /** أمر توريد (A4) احترافي: مجمّع بالناشر (الأكثر حجزاً أولاً) ثم المادة ثم الصف، في عمودين يكمل أحدهما الآخر، بلا تكرار
    *  d = {no,date,phase,requester:{org,platform,name,phone},supplier:{name,contact,phone},lines:[{code,publisher,subject,part,grade,gradeRank,tracks,qty,pop}]} */
   purchaseOrder(d) {
+    const kind = d.live ? "حصر مبدئي" : "طلب توريد";
     const qty = d.lines.reduce((x, l) => x + n(l.qty), 0);
     const SUBJ = ["عربي", "اللغة العربية", "إنجليزي", "اللغة الإنجليزية", "رياضيات", "ماث", "علوم", "ساينس", "دراسات", "دين", "تربية دينية", "فرنساوي", "ألماني", "حاسب آلي", "تكنولوجيا", "أي سي تي", "مهارات"];
     const sr = x => { const k = SUBJ.indexOf(String(x || "").trim()); return k < 0 ? 99 : k; };
@@ -275,8 +278,8 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     const sumU = pubs.length + 12; if (left >= sumU) cols[cols.length - 1].push({ sum: 1 }); else if (left >= 7) cols[cols.length - 1].push({ sum: 2 }); // يستغل المساحة الفاضية فقط دون صفحة جديدة
     const sp = { name: "مكتبة الإيمان بالمنصورة", contact: "محمود العراقي", phone: "01550100025" }; // ثابت بطلب المستخدم (طلب التوريد فقط)
     const qr = (() => { try { const Q = window.qrcode; if (!Q) return ""; if (Q.stringToBytesFuncs && Q.stringToBytesFuncs["UTF-8"]) Q.stringToBytes = Q.stringToBytesFuncs["UTF-8"];
-      const q = Q(0, "M"); q.addData(`BEGIN:VCARD\nVERSION:3.0\nFN:${sp.contact}\nORG:${d.no}\nTEL;TYPE=CELL:${sp.phone}\nNOTE:طلب توريد ${d.no} · ${d.phase || ""} · ${d.lines.length} صنف · ${qty} نسخة\nEND:VCARD`); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (_) { return ""; } })();
-    const sumHTML = qrOnly => `${qrOnly ? "" : `<table class="pog pos"><colgroup><col style="width:8%"><col><col style="width:16%"><col style="width:16%"></colgroup><tbody><tr class="pub"><td colspan="4">ملخص الطلبية</td></tr><tr class="ch"><td>م</td><td>الناشر</td><td>الأصناف</td><td>النسخ</td></tr>
+      const q = Q(0, "M"); q.addData(`BEGIN:VCARD\nVERSION:3.0\nFN:${sp.contact}\nORG:${d.no}\nTEL;TYPE=CELL:${sp.phone}\nNOTE:${kind} ${d.no} · ${d.phase || ""} · ${d.lines.length} صنف · ${qty} نسخة\nEND:VCARD`); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (_) { return ""; } })();
+    const sumHTML = qrOnly => `${qrOnly ? "" : `<table class="pog pos"><colgroup><col style="width:8%"><col><col style="width:16%"><col style="width:16%"></colgroup><tbody><tr class="pub"><td colspan="4">${d.live ? "ملخص الحصر المبدئي" : "ملخص الطلبية"}</td></tr><tr class="ch"><td>م</td><td>الناشر</td><td>الأصناف</td><td>النسخ</td></tr>
       ${pubs.map((pb, k) => `<tr><td class="c num">${k + 1}</td><td>${esc(pb)}</td><td class="c num">${by[pb].l.length}</td><td class="c num q">${by[pb].q}</td></tr>`).join("")}
       <tr class="tt"><td></td><td>الإجمالي</td><td class="c num">${d.lines.length}</td><td class="c num">${qty}</td></tr></tbody></table>`}
       <div class="po-qr">${qr ? `<div class="qr">${qr}</div>` : ""}<div><b>للتواصل بخصوص الطلبية</b><div>${esc(sp.contact)}</div><div class="num">${esc(sp.phone)}</div><small>${qr ? "امسح الرمز لحفظ رقم المسؤول وبيانات الطلبية" : ""}</small><div class="num ref">${esc(d.no)}</div></div></div>`;
@@ -314,10 +317,10 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     </style>`;
     const pairs = []; for (let k = 0; k < cols.length; k += 2) pairs.push([cols[k], cols[k + 1] || []]);
     const top = `<div class="po-top"><div class="r"><b>${esc(sp.name || "")}</b>${sp.contact ? `<div>${esc(sp.contact)}</div>` : ""}${sp.phone ? `<div class="num">${esc(sp.phone)}</div>` : ""}</div>
-      <div class="l"><span>رقم الطلبية:</span><b class="num">${esc(d.no)}</b><span>المرحلة:</span><b>${esc(d.phase || "")}</b><span>تاريخ الطلبية:</span><b class="num">${esc(Doc.date(d.date))}</b><span>الإجمالي:</span><b><bdi class="num">${d.lines.length}</bdi> صنف · <bdi class="num">${qty}</bdi> نسخة</b></div></div>`;
+      <div class="l">${d.live ? `<span>نوع الكشف:</span><b>حصر مبدئي (الحجز لم يُقفل)</b>` : `<span>رقم الطلبية:</span><b class="num">${esc(d.no)}</b>`}<span>المرحلة:</span><b>${esc(d.phase || "")}</b><span>${d.live ? "حتى وقت" : "تاريخ الطلبية"}:</span><b class="num">${esc(d.live ? Doc.dateTime(new Date()) : Doc.date(d.date))}</b><span>الإجمالي:</span><b><bdi class="num">${d.lines.length}</bdi> صنف · <bdi class="num">${qty}</bdi> نسخة</b></div></div>`;
     return pairs.map((pr, pi) => Doc.page(`${css}${top}
       <div class="po-grid"><div>${colHTML(pr[0])}</div><div>${colHTML(pr[1])}</div></div>
-      <div class="po-pg num">${pairs.length > 1 ? `صفحة ${pi + 1} من ${pairs.length}` : ""}</div>`, "", "", "")).join("");
+      <div class="po-pg num">${pairs.length > 1 ? `صفحة ${pi + 1} من ${pairs.length}` : ""}</div>`, d.live ? "حصر مبدئي" : "", "", "")).join("");
   },
   /** فاتورة توريد مكتبة (A4): d = {ref,no,date,phase,status,supplier,volPct,volAmt,afterFirst,net,damaged,stated,variance,by,lines:[{code,name,ord,rec,dmg,cover,disc,unit,total,flag,mismatch}]} */
   supplierInvoice(d) {
@@ -434,8 +437,12 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
       .insta-slot{display:flex;align-items:center;gap:3mm;border:1.2px dashed #8b6fc0;border-radius:2.5mm;padding:1mm 2mm;margin:1mm 0 0;font-size:6.8pt;line-height:1.3;color:#4c4466;break-inside:avoid}.insta-slot .iq{width:21mm;height:21mm;flex:none}.insta-slot .iq svg{width:100%;height:100%}.insta-slot b{color:#3b1d63;font-size:8pt}.pay-row{margin-top:auto;display:flex;gap:3mm;align-items:flex-end}.pay-row .sig{flex:1;margin-top:0}.pay-row .insta-slot{flex:0 0 48%;margin:2mm 0 0}.vstamp.in .q{width:10mm!important;height:10mm!important}.insta-slot small{color:#8d84a3;display:block}
       .pgno{position:absolute;right:0;left:0;bottom:2mm;text-align:center;font-size:7.5pt;color:#6b5f86}@media print{.vstamp,.pgno{color:#000!important}.vstamp b{color:#000!important}}`;
     doc.head.appendChild(st);
+    // ملف مجمّع (فواتير/إيصالات/طلبات لأكثر من مكتبة): الترقيم لكل مستند وحده، لا على الملف كله
+    const codes = pages.map((pg, i) => pg.dataset.invoice || (Array.isArray(ref) ? ref[i] : ref) || ""), parts = {};
+    codes.forEach(c => { parts[c] = (parts[c] || 0) + 1; });
+    const seen = {};
     pages.forEach((pg, i) => {
-      const code=pg.dataset.invoice||(Array.isArray(ref)?ref[i]:ref);
+      const code = codes[i];
       let svg="";
       if(code && window.qrcode) {
         const q=window.qrcode(0,"M"); q.addData(Doc.verifyUrl(code)); q.make();
@@ -449,7 +456,20 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     if (slots.length && typeof instaQrSvg === "function") { const I = instaInfo(), q = await instaQrSvg(I.link);
       if (q) slots.forEach(sl => { sl.innerHTML = `<div class="iq">${q}</div><div><b>${sl.dataset.amt ? `ادفع المتبقي <span class="num">${esc(sl.dataset.amt)}</span> ج.م بإنستاباي` : "ادفع بإنستاباي"}</b><div>امسح الرمز من التطبيق أو حوّل على:</div><div class="num" dir="ltr">${esc(I.ipa)}</div></div>`; });
       else slots.forEach(sl => sl.remove()); } else slots.forEach(sl => sl.remove());
-    if (N > 1) { doc.querySelectorAll(".po-pg").forEach(x => x.remove()); pages.forEach((pg, i) => pg.insertAdjacentHTML("beforeend", `<div class="pgno">صفحة ${i + 1} من ${N}</div>`)); }
+    if (N > 1) { doc.querySelectorAll(".po-pg").forEach(x => x.remove()); pages.forEach((pg, i) => { const c = codes[i], k = seen[c] = (seen[c] || 0) + 1;
+      const t = [pg.dataset.seq ? `مسلسل ${pg.dataset.seq}` : "", parts[c] > 1 ? `صفحة ${k} من ${parts[c]}` : ""].filter(Boolean).join(" · ");
+      if (t) pg.insertAdjacentHTML("beforeend", `<div class="pgno">${t}</div>`); }); }
+  },
+  /** صفحة A5 أطول من الورقة: تُضغط (كثافة الصفوف ثم تصغير حتى 70%) لتبقى ورقة واحدة بدل ورقتين */
+  fitPages(doc) {
+    const H = 794, tall = [...doc.querySelectorAll("section.page")].filter(pg => pg.offsetHeight > H + 1);
+    tall.forEach(pg => {
+      for (const c of ["dense", "xdense"]) { if (pg.offsetHeight <= H + 1) return; if (pg.classList.contains("xdense")) break; pg.classList.remove("roomy", "dense"); pg.classList.add(c); }
+      if (pg.offsetHeight <= H + 1) return;
+      const at = z => { pg.style.zoom = z; pg.style.width = 148 / z + "mm"; pg.style.minHeight = 0; const h = pg.getBoundingClientRect().height; pg.style.minHeight = 209.8 / z + "mm"; return h <= H; };
+      for (let z = 0.96; z >= 0.7; z -= 0.04) if (at(Math.round(z * 100) / 100)) return;
+      pg.style.zoom = pg.style.width = pg.style.minHeight = ""; // طويلة فعلاً: تكمل على ورقة تانية بخط مقروء
+    });
   },
   verifyUrl(ref) { return location.href.replace(/[#?].*$/, "") + "#/v/" + encodeURIComponent(ref); },
   show(title, pagesHtml, opts) {
@@ -470,11 +490,12 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
     const fit = () => { const doc = fr.contentDocument; if (!doc || !doc.body) return; const pw = opts.landscape ? 1123 : size === "A4" ? 794 : 560; const z = Math.min(1, (fr.clientWidth - 12) / pw); doc.body.style.zoom = z; fr.style.height = Math.max(root.clientHeight - 60, doc.documentElement.scrollHeight * 1) + "px"; };
     const printBtn=root.querySelector("[data-pdf]");
     printBtn.disabled=true;
-    if(opts.batch || opts.landscape) root.querySelector("[data-png]").hidden=true;
+    if(opts.batch || opts.landscape) root.querySelector("[data-png]").style.display="none"; // .btn يلغي hidden
     fr.onload = async () => {
       try {
         await Doc.stamp(fr.contentDocument,opts.ref);
         await fr.contentDocument.fonts?.ready;
+        if (size === "A5" && !opts.landscape) Doc.fitPages(fr.contentDocument);
       } finally { printBtn.disabled=false; setTimeout(fit,150); }
     };
     fr.srcdoc = html;
