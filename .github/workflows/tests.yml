@@ -15,6 +15,6 @@ jobs:
       - name: تثبيت
         run: npm install --no-audit --no-fund
       - name: سيناريوهات منطق العمل
-        run: node test/scenarios.test.js && node test/plans.test.js && node test/prices-hidden.test.js && node test/books-pro.test.js
+        run: node test/scenarios.test.js && node test/bundles.test.js && node test/plans.test.js && node test/prices-hidden.test.js && node test/books-pro.test.js
       - name: اختبار الواجهة
         run: node test/web.smoke.js

@@ -51,6 +51,9 @@ Router.add("/a/reports", view => {
         <div class="flex-1 min-w-0"><h1 class="font-display font-bold text-[21px] leading-tight">التقارير والتصفية</h1><p class="text-[12.5px] text-white/75">${esc(phaseObj().Phase_Name || "")} · ${fmt(REPORTS.length)} تقرير جاهز للطباعة والتصدير</p></div></div>
       <div class="relative flex flex-wrap gap-1.5 mt-3">${cats.map(c => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white/12 ring-1 ring-white/20 px-2.5 py-1 text-[11.5px]"><span class="w-2 h-2 rounded-full ${REP_TONE[c].dot}"></span>${REP_TONE[c].n} <b class="num">${REPORTS.filter(r => (REP_CAT[r[0]] || "ana") === c).length}</b></span>`).join("")}</div>
     </section>
+    <div class="grid sm:grid-cols-2 gap-3 mb-4 no-print">
+      <button data-act="livePO" class="card p-3.5 flex items-center gap-3 text-right hover:ring-2 hover:ring-brand-300 transition"><span class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 text-[20px]">${ic("truck")}</span><span class="min-w-0"><b class="block text-[14px] text-slate-900">طلب المكتبة المجمّع الآن</b><span class="block text-[12px] text-slate-500">PDF بكل الكتب المحجوزة — من غير قفل المرحلة</span></span></button>
+      <button data-act="invBundle" class="card p-3.5 flex items-center gap-3 text-right hover:ring-2 hover:ring-brand-300 transition"><span class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-[20px]">${ic("receipt")}</span><span class="min-w-0"><b class="block text-[14px] text-slate-900">كل الفواتير في ملف واحد</b><span class="block text-[12px] text-slate-500">فاتورة لكل عضو + كشف تسليم للتوقيع</span></span></button></div>
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-[290px_1fr] items-start">
     <nav class="no-print lg:sticky lg:top-24 min-w-0">
       ${(() => { const core = REP_CORE.map(id => REPORTS.find(r => r[0] === id)).filter(Boolean), rest = REPORTS.filter(r => !REP_CORE.includes(r[0])), more = Rep.more || rest.some(r => r[0] === Rep.sel);
@@ -323,7 +326,7 @@ function phaseRegister(d,phaseId){
       method:Doc.methodAr(method),count:method==="INSTALLMENT"?n(inv?.Installments_Count??h.Installment_Count):0,
       down:inv?n(inv.Down_Payment_Required):pending?null:method==="INSTALLMENT"?0:value,
       net:inv?n(inv.Net_Final_Invoice_Amount):null,paid:inv?n(inv.Total_Paid_Amount):null,due:inv?n(inv.Remaining_Balance):null,credit:inv?n(inv.Credit_Balance):null,
-      inv:inv?.Emp_Inv_ID||"",pending,status:inv?.Invoice_Status||"pending"};
+      res:h.Res_ID,inv:inv?.Emp_Inv_ID||"",pending,status:inv?.Invoice_Status||"pending"};
   }).sort((a,b)=>a.dept.localeCompare(b.dept,"ar")||a.name.localeCompare(b.name,"ar"));
 }
 function registerPages(rows,phase,filters){
@@ -393,9 +396,73 @@ on("phasePrint",()=>{
   };
   el("[data-sheet]").onclick=()=>exportCSV("المستفيدون-"+phase(),registerCols.map(x=>x[1]).concat("رقم الفاتورة"),rows.map(r=>registerCols.map(([k])=>r[k]??"").concat(r.inv)));
   el("[data-bills]").onclick=()=>{
-    const idx=invoiceIndex(d);
-    const html=bills.map(r=>Doc.invoice(invoiceData(r.inv,idx)).replaceAll('<section class="page','<section data-invoice="'+esc(r.inv)+'" class="page')).join("");
-    Doc.show("فواتير "+phase()+" · "+fmt(bills.length),html,{batch:true});
+    const x=bundlePages(d,bills,{mode:"final"});
+    if(!x.count) return toast("الفواتير المختارة كلها بلا كتب مخصصة","info");
+    Doc.show("فواتير "+phase()+" · "+fmt(x.count),x.html,{batch:true});
+  };
+  reset();
+});
+
+// ---------------------------------------------------------------- كل الفواتير في ملف واحد (يوم التسليم)
+/** rows من phaseRegister ← {html,count,skipped}: فاتورة لكل عضو بمسلسل يطابق كشف التسليم. mode: final فواتير صادرة · prelim مبدئية من الحجز */
+function bundlePages(d, rows, o) {
+  const idx = invoiceIndex(d), all = rows.map(r => ({ r, x: o.mode === "prelim" ? prelimInvoiceData(r.res, idx) : r.inv ? invoiceData(r.inv, idx) : null })).filter(a => a.x);
+  const copies = x => x.lines.reduce((s, l) => s + Math.max(0, Math.max(l.alloc, l.deliv) - l.ret), 0);
+  const list = all.filter(a => copies(a.x) > 0); // فاتورة بلا كتب (لم يُخصَّص شيء أو رجعت كلها) لا تُطبع
+  const seq = o.sheet || list.length > 1;
+  const html = list.map((a, i) => Doc.invoice(a.x).replaceAll('<section class="page', `<section data-invoice="${esc(a.x.no)}"${seq ? ` data-seq="${i + 1}"` : ""} class="page`)).join("");
+  const sheet = o.sheet ? deliverySheet(list.map(a => ({ name: a.x.emp.name, id: a.x.emp.id, dept: a.x.emp.dept || "", q: copies(a.x), net: o.mode === "prelim" ? n(a.x.remaining) : n(a.r.net), due: n(a.x.remaining) })), o) : "";
+  return { html: sheet + html, count: list.length, skipped: all.length - list.length };
+}
+/** كشف تسليم A5 بنفس مسلسل الفواتير وخانة توقيع */
+function deliverySheet(list, o) {
+  const PER = 20, pages = [], pre = o.mode === "prelim";
+  for (let i = 0; i < list.length; i += PER) {
+    const part = list.slice(i, i + PER), last = i + PER >= list.length;
+    pages.push(Doc.page(`${Doc.head(pre ? "كشف الفواتير المبدئية" : "كشف تسليم الكتب", o.phase)}
+      <table class="dsheet"><thead><tr><th class="c" style="width:7%">م</th><th>العضو</th><th class="c" style="width:9%">النسخ</th><th class="c" style="width:14%">الصافي</th>${pre ? "" : `<th class="c" style="width:14%">المتبقي</th>`}<th class="c" style="width:24%">${pre ? "ملاحظات" : "توقيع المستلم"}</th></tr></thead><tbody>
+      ${part.map((x, k) => `<tr><td class="c num">${i + k + 1}</td><td><b>${esc(x.name)}</b><div class="sub"><span class="num">${esc(x.id)}</span>${x.dept ? " · " + esc(x.dept) : ""}</div></td><td class="c num">${fmt(x.q)}</td><td class="c num">${Doc.money(x.net)}</td>${pre ? "" : `<td class="c num">${x.due > 0.004 ? `<b>${Doc.money(x.due)}</b>` : "—"}</td>`}<td></td></tr>`).join("")}
+      ${last ? `<tr class="tot-row"><td></td><td><b>الإجمالي (${fmt(list.length)} عضو)</b></td><td class="c num"><b>${fmt(sum(list, "q"))}</b></td><td class="c num"><b>${Doc.money(sum(list, "net"))}</b></td>${pre ? "" : `<td class="c num"><b>${Doc.money(sum(list, "due"))}</b></td>`}<td></td></tr>` : ""}</tbody></table>
+      <div class="note" style="margin-top:auto">رقم «م» هو نفس المسلسل أسفل كل فاتورة. المبالغ بالجنيه.</div>${Doc.foot(o.phase)}`, "", "", "dense"));
+  }
+  return pages.join("");
+}
+on("invBundle", () => {
+  const d = APP.__real || A(), current = APP.__realPhase || APP.phaseId; if (!d.phases.length) return toast("أضف مرحلة أولاً", "info");
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`, sel = (k, t, o) => `<label class="text-xs font-bold">${t}<select class="input mt-1" name="${k}">${o}</select></label>`;
+  const m = UI.open(`<form class="grid grid-cols-1 sm:grid-cols-2 gap-3" onsubmit="return false">
+      ${sel("phase", "المرحلة", d.phases.slice().reverse().map(p => opt(p.Phase_ID, p.Phase_Name || p.Phase_ID)).join(""))}${sel("mode", "نوع الفواتير", "")}
+      ${sel("who", "مين؟", "")}${sel("dept", "جهة العمل", "")}
+      ${sel("sort", "ترتيب الفواتير", opt("dept", "جهة العمل ثم الاسم") + opt("name", "الاسم") + opt("id", "الرقم الوظيفي"))}
+      <label class="flex items-center gap-2 text-[13px] font-semibold sm:mt-6"><input type="checkbox" name="sheet" checked class="w-5 h-5 accent-brand-700"> كشف تسليم للتوقيع في أول الملف</label>
+    </form><div data-sum class="my-4"></div>
+    <button class="btn btn-primary w-full !h-12" data-go>${ic("printer")} <span></span></button><p class="text-xs text-slate-500 mt-3" data-note></p>`, { title: "كل الفواتير في ملف واحد", sub: "صفحة A5 لكل عضو — احفظه PDF أو اطبعه", wide: true });
+  const el = s => m.root.querySelector(s), f = el("form").elements; let src = [], rows = [];
+  if (d.phases.some(p => p.Phase_ID === current)) f.phase.value = current;
+  const name = () => f.phase.selectedOptions[0].textContent;
+  const left = r => { const p = src._items[r.res] || []; return p.reduce((s, i) => s + n(i.Allocated_Qty) - n(i.Delivered_Qty), 0); };
+  function render() {
+    const pre = f.mode.value === "prelim", w = f.who.value;
+    rows = src.filter(r => (pre || (r.inv && r.status !== "Cancelled")) && (!f.dept.value || r.dept === f.dept.value) && (!w || (w === "left" ? left(r) > 0 : w === "due" ? r.due > 0 : r.due <= 0)));
+    const by = f.sort.value; rows.sort((a, b) => by === "id" ? String(a.id).localeCompare(String(b.id), "en", { numeric: true }) : (by === "dept" ? a.dept.localeCompare(b.dept, "ar") : 0) || a.name.localeCompare(b.name, "ar"));
+    const pend = rows.filter(r => r.pending).length, hid = !pre && pxHiddenMap()[f.phase.value], hd = hid && hid.hidden && !hid.revealedAt;
+    el("[data-sum]").innerHTML = `<div class="grid grid-cols-3 gap-2">${UI.stat("فواتير", fmt(rows.length))}${UI.stat(pre ? "نسخ محجوزة" : "الصافي", pre ? fmt(sum(rows, "qty")) : money(sum(rows, "net")))}${UI.stat(pre ? "فيها كتب بلا سعر" : "المتبقي", pre ? fmt(pend) : money(sum(rows, "due")))}</div>`;
+    el("[data-go]").disabled = !rows.length; el("[data-go] span").textContent = rows.length ? `${pre ? "اعرض الفواتير المبدئية" : "اعرض كل الفواتير"} (${fmt(rows.length)})` : "لا فواتير بالاختيار ده";
+    el("[data-note]").textContent = pre ? "فواتير مبدئية حسب الحجز الحالي بعلامة «مبدئية» — لا تقفل المرحلة ولا تُصدر فواتير ولا تغيّر أي بيانات." : hd ? "تنبيه: أسعار المرحلة لسه مخفية عن الأعضاء — أصدر الفاتورة النهائية الأول قبل تسليم الورق." : "الفواتير الصادرة بعد التوزيع بآخر المدفوعات والمتبقي. الفواتير من غير كتب مخصصة لا تُطبع.";
+  }
+  function whoOpts() { f.who.innerHTML = opt("", "الكل") + (f.mode.value === "prelim" ? "" : opt("left", "لسه ما استلموش كل كتبهم") + opt("due", "عليهم متبقي") + opt("paid", "مسددين بالكامل")); }
+  function reset() {
+    src = phaseRegister(d, f.phase.value); src._items = groupBy(d.resItems.filter(i => i.Phase_ID === f.phase.value && !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward"), "Res_ID");
+    const issued = src.filter(r => r.inv && r.status !== "Cancelled").length;
+    f.mode.innerHTML = (issued ? opt("final", `نهائية — صادرة (${issued})`) : "") + opt("prelim", `مبدئية — من الحجز الحالي (${src.length})`);
+    f.dept.innerHTML = opt("", "الكل") + [...new Set(src.map(r => r.dept))].sort((a, b) => a.localeCompare(b, "ar")).map(x => opt(x, x)).join(""); whoOpts(); render();
+  }
+  el("form").oninput = e => { if (e.target === f.phase) return reset(); if (e.target === f.mode) whoOpts(); render(); };
+  el("[data-go]").onclick = () => {
+    const pre = f.mode.value === "prelim", x = bundlePages(d, rows, { mode: f.mode.value, sheet: f.sheet.checked, phase: name() });
+    if (!x.count) return toast("مفيش فواتير فيها كتب بالاختيار ده", "info");
+    if (x.skipped) toast(`${fmt(x.skipped)} فاتورة من غير كتب مخصصة — مش في الملف`, "info");
+    Doc.show(`${pre ? "فواتير مبدئية" : "فواتير"} ${name()} · ${fmt(x.count)}`, x.html, { batch: true });
   };
   reset();
 });

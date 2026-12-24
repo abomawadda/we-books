@@ -3223,18 +3223,16 @@ on("editSetting", async key => {
 // ============================================================ الحصر وطلب التوريد
 Router.add("/a/po", view => {
   if (noPhase(view)) return;
-  const d = A(), { b, s } = maps(), items = phaseItems(), agg = {};
-  items.forEach(i => { const x = agg[i.Book_ID] = agg[i.Book_ID] || { req: 0, emps: new Set() }; x.req += n(i.Requested_Qty); x.emps.add(i.Emp_ID); });
-  const live = Object.keys(agg).map(k => ({ id: k, req: agg[k].req, emps: agg[k].emps.size, free: d.stockMap[k] ? d.stockMap[k].free : 0 }));
+  const d = A(), { b } = maps(), live = liveDemand(d, APP.phaseId), noPx = live.filter(x => !x.priced).length;
   const snaps = d.poSnapshots.filter(p => p.Phase_ID === APP.phaseId);
   view.innerHTML = UI.pageHead("الحصر وطلب التوريد", "يُخصم المخزون الحر والنواقص المستحقة على المكتبة بعد نصيب المنتظرين من المراحل السابقة",
-    lockedBtn("GENERATE_PO_SNAPSHOT", `<button class="btn btn-gold btn-sm" data-act="freezePO">${ic("lock")} تجميد الحصر</button>`) + (snaps.length ? `<button class="btn btn-primary btn-sm" data-act="printPO">${ic("printer")} أمر التوريد PDF</button><button class="btn btn-outline btn-sm" data-act="exportPO">${ic("download")} تصدير طلب التوريد</button>` : ""))
+    (live.length ? `<button class="btn ${snaps.length ? "btn-outline" : "btn-primary"} btn-sm" data-act="livePO">${ic("printer")} حصر مجمّع الآن PDF</button><button class="btn btn-outline btn-sm" data-act="livePOx">${ic("download")} الحصر Excel</button>` : "") + lockedBtn("GENERATE_PO_SNAPSHOT", `<button class="btn btn-gold btn-sm" data-act="freezePO">${ic("lock")} تجميد الحصر</button>`) + (snaps.length ? `<button class="btn btn-primary btn-sm" data-act="printPO">${ic("printer")} أمر التوريد PDF</button><button class="btn btn-outline btn-sm" data-act="exportPO">${ic("download")} تصدير طلب التوريد</button>` : ""))
     + poDriftBox(poDrift(APP.phaseId))
-    + `<div class="grid grid-cols-3 gap-3 sm:gap-4 mb-4">${UI.kpi("كتب مختلفة", fmt(live.length), { icon: "library", tone: "brand" })}${UI.kpi("نسخ محجوزة", fmt(sum(live, "req")), { icon: "book-open", tone: "blue" })}${UI.kpi("المطلوب من المكتبة", fmt(sum(snaps, "Net_Order_To_Supplier_Qty")), { icon: "truck", tone: "green", foot: snaps.length ? "بعد التجميد" : "لم يُجمَّد بعد" })}</div>`
-    + UI.section(`${ic("clipboard-list", "text-brand-600")} الحجوزات الحالية`, "تجميع لحظي يتغير مع حجوزات الموظفين", UI.table([
+    + `<div class="grid grid-cols-3 gap-3 sm:gap-4 mb-4">${UI.kpi("كتب مختلفة", fmt(live.length), { icon: "library", tone: "brand" })}${UI.kpi("نسخ محجوزة", fmt(sum(live, "req")), { icon: "book-open", tone: "blue" })}${UI.kpi("المطلوب من المكتبة", fmt(snaps.length ? sum(snaps, "Net_Order_To_Supplier_Qty") : sum(live, "qty")), { icon: "truck", tone: "green", foot: snaps.length ? "بعد التجميد" : "لحظي قبل التجميد" })}</div>`
+    + UI.section(`${ic("clipboard-list", "text-brand-600")} الحجوزات الحالية`, "تجميع لحظي يتغير مع حجوزات الموظفين — الطباعة لا تقفل المرحلة" + (noPx ? ` · ${fmt(noPx)} كتاب لسه من غير سعر` : ""), UI.table([
       { t: "الكتاب", v: x => `<b>${esc(bookName(b, x.id))}</b><div class="text-[11.5px] text-slate-400">${esc(x.id)}</div>` },
-      { t: "عدد الموظفين", cls: "num", v: x => fmt(x.emps) }, { t: "النسخ المحجوزة", cls: "num", v: x => `<b>${fmt(x.req)}</b>` }, { t: "الرصيد الحر بالمخزن", cls: "num", v: x => fmt(x.free) }
-    ], live.sort((x, y) => y.req - x.req), { maxH: 380, empty: "لا حجوزات في المرحلة", emptyIcon: "clipboard-list" }))
+      { t: "عدد الموظفين", cls: "num", v: x => fmt(x.emps) }, { t: "النسخ المحجوزة", cls: "num", v: x => `<b>${fmt(x.req)}</b>` }, { t: "الرصيد الحر بالمخزن", cls: "num", v: x => fmt(x.free) }, { t: "المطلوب من المكتبة", cls: "num", v: x => `<b class="text-brand-800">${fmt(x.qty)}</b>` }
+    ], live, { maxH: 380, empty: "لا حجوزات في المرحلة", emptyIcon: "clipboard-list" }))
     + `<div class="h-4"></div>`
     + UI.section(`${ic("truck", "text-brand-600")} طلب التوريد المجمَّد`, "", UI.table([
       { t: "كود الكتاب", cls: "num", v: p => esc(p.Book_ID) },
@@ -3915,7 +3913,7 @@ Router.add("/a/dday", view => {
   const alloc = sum(items, "Allocated_Qty"), deliv = sum(items, "Delivered_Qty");
   const cashToday = d.empPayments.filter(p => !isTrue(p.Is_Voided) && day(p.Payment_Date) === today && String(p.Emp_Inv_ID || "").indexOf("-" + APP.phaseId + "-") > 0).reduce((s, p) => s + n(p.Amount), 0);
   const delToday = new Set(d.deliveryReturns.filter(x => x.Doc_Type === "EMP_DELIVERY" && x.Phase_ID === APP.phaseId && day(x.Trans_Date) === today).map(x => x.Party_ID)).size;
-  view.innerHTML = UI.pageHead("يوم التسليم", "ابحث برقم الموظف ← حصّل ما عليه ← سلّم كتبه")
+  view.innerHTML = UI.pageHead("يوم التسليم", "ابحث برقم الموظف ← حصّل ما عليه ← سلّم كتبه", `<button class="btn btn-outline btn-sm" data-act="invBundle">${ic("printer")} كل الفواتير في ملف</button>`)
     + `<div class="max-w-2xl mx-auto grid gap-3">
       <div class="input-icon">${ic("search")}<input id="ddq" class="input !h-14 !text-lg" inputmode="search" placeholder="رقم الموظف أو اسمه" value="${esc(Q.ddq || "")}" data-input="ddq" autocomplete="off"></div>
       <div id="ddRes">${Q.ddId ? ddCard(Q.ddId) : ddMatches()}</div></div><div class="h-5"></div>
@@ -3981,7 +3979,7 @@ Router.add("/a/collect", view => {
   if (noPhase(view)) return;
   const invs = A().empInvoices.filter(i => i.Phase_ID === APP.phaseId);
   const billed = sum(invs, "Net_Final_Invoice_Amount"), paid = sum(invs, "Total_Paid_Amount");
-  view.innerHTML = UI.pageHead("التحصيل والفواتير", "تحصيل الكاش والأقساط وإصدار الإيصالات",`<button class="btn btn-outline btn-sm" data-act="phasePrint">${ic("printer")} طباعة مجمعة</button>`)
+  view.innerHTML = UI.pageHead("التحصيل والفواتير", "تحصيل الكاش والأقساط وإصدار الإيصالات",`<button class="btn btn-outline btn-sm" data-act="invBundle">${ic("printer")} كل الفواتير في ملف</button><button class="btn btn-outline btn-sm" data-act="phasePrint">${ic("printer")} كشف المستفيدين</button>`)
     + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("فواتير المرحلة", money(billed), { icon: "receipt", tone: "brand", foot: invs.length + " فاتورة" })}${UI.kpi("المحصَّل", money(paid), { icon: "circle-check", tone: "green", pct: billed ? paid / billed * 100 : 0 })}${UI.kpi("المتبقي", money(sum(invs, "Remaining_Balance")), { icon: "hourglass", tone: "amber" })}${UI.kpi("كاش لم يُسدَّد", fmt(invs.filter(i => (n(i.Total_Paid_Amount) + empPriorCredit(i.Emp_ID, i.Emp_Inv_ID).total + 0.004) < n(i.Down_Payment_Required)).length), { icon: "circle-alert", tone: "red" })}</div>
     ${reviewPanel()}
     <section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qFin", Q.fin, "بحث بالموظف")}
@@ -4083,6 +4081,23 @@ function invoiceData(invId,idx=invoiceIndex(A())) {
     schedule: (idx.plans[i.Emp_Inv_ID]||[]).sort((a, c) => String(a.Due_Date).localeCompare(String(c.Due_Date))).map(x => ({ label: x.Admin_Custom_Notes || "قسط " + x.Installment_No, due: x.Due_Date, no: x.Installment_No, dl: x.Due_Label, amount: x.Scheduled_Amount, paid: x.Paid_Amount, status: x.Status })) };
 }
 on("printInvA", id => { const d = invoiceData(id); if (d) Doc.show("فاتورة " + id, Doc.invoice(d), { file: id, ref: id }); });
+/** القسطان المتوقعان لحجز لم تصدر فاتورته (نفس قاعدة الخادم: متساويان أو الأول بمبلغ محدد) */
+function resPlanRows(h, total) {
+  if (h.Payment_Method_Selected !== "INSTALLMENT" || !(total > 0)) return [];
+  const first = h.Down_Payment_Type === "FIRST_FIXED" ? Math.min(total, Math.max(0, n(h.Down_Payment_Input))) : Math.floor(total / 2);
+  return [{ label: "القسط الأول", when: "مع الاستلام", amount: r2(first) }, { label: "القسط الثاني", when: "الشهر اللي بعده", amount: r2(total - first) }].filter(x => x.amount > 0);
+}
+/** فاتورة مبدئية من الحجز الحالي قبل التوريد والتوزيع: نفس شكل الفاتورة النهائية بعلامة «مبدئية» */
+function prelimInvoiceData(resId, idx) {
+  const h = idx.headers[resId]; if (!h) return null;
+  const { b } = idx, emp = idx.e[h.Emp_ID] || {}, ph = idx.phases[h.Phase_ID] || {};
+  const lines = (idx.lines[resId] || []).filter(x => !String(x.Allocation_Status).startsWith("Cancelled") && x.Allocation_Status !== "Carried_Forward" && n(x.Requested_Qty) > 0)
+    .map(x => ({ code: x.Book_ID, name: bookName(b, x.Book_ID), grade: (b[x.Book_ID] || {}).Grade, ben: x.Beneficiary, req: n(x.Requested_Qty), alloc: n(x.Requested_Qty), deliv: 0, ret: 0, price: x.Unit_Emp_Price, cover: x.Unit_Cover_Price }));
+  const net = r2(lines.reduce((s, l) => s + l.alloc * n(l.price), 0)), plan = resPlanRows(h, net);
+  return { prelim: true, no: resId, date: cairoToday(), phase: ph.Phase_Name || h.Phase_ID, status: "", method: h.Payment_Method_Selected, count: plan.length,
+    emp: { name: emp.Full_Name || h.Emp_ID, id: h.Emp_ID, dept: emp.Department }, lines, adj: 0, paid: 0, remaining: net, credit: 0, priorCredit: 0,
+    schedule: plan.map(x => ({ label: x.label, dl: x.when, amount: x.amount, paid: 0, status: "Scheduled" })) };
+}
 /** طلب حجز موظف (A5) من بيانات الإدارة */
 on("printResA", empId => {
   const d = A(), h = d.resHeaders.find(x => x.Phase_ID === APP.phaseId && x.Emp_ID === empId); if (!h) return toast("لا حجز لهذا الموظف في المرحلة", "info");
@@ -4095,24 +4110,55 @@ on("printResA", empId => {
   Doc.show("طلب حجز " + h.Res_ID, Doc.reservation({ no: h.Res_ID, date: h.Created_At, phase: phaseObj().Phase_Name, status: h.Res_Status === "Cancelled" ? "ملغي" : "مؤكد",
     emp: { name: emp.Full_Name || empId, id: empId, dept: emp.Department, mobile: emp.Mobile },
     lines: Object.entries(lines).map(([k, q]) => { const bk = b[k.split(SEP)[0]] || {}; return { code: bk.Book_ID || k.split(SEP)[0], name: bk.Book_Name, grade: bk.Grade, ben: k.split(SEP)[1], qty: q, cover: bk.Cover_Price, price: bk.Emp_Selling_Price, ts: tsMap[k] || "" }; }),
-    plan: { method: h.Payment_Method_Selected, down: h.Calculated_Down_Payment, count: n(h.Installment_Count), per: h.Installment_Value } }), { file: h.Res_ID, ref: h.Res_ID });
+    plan: { method: h.Payment_Method_Selected, rows: resPlanRows(h, Object.entries(lines).reduce((s, [k, q]) => s + q * n((b[k.split(SEP)[0]] || {}).Emp_Selling_Price), 0)) } }), { file: h.Res_ID, ref: h.Res_ID });
 });
-/** أوامر التوريد للمكتبات (A4، صفحة لكل مكتبة) */
-on("printPO", async () => {
+/** صفحات طلب التوريد (A4، مجموعة صفحات لكل مكتبة): rows = [{id, sid, qty}] — live = حصر مبدئي بلا تجميد */
+async function poPages(d, phaseId, rows, live, date) {
   try { if (typeof qrLib === "function" && !window.qrcode) await Promise.race([qrLib(), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
-  const d = A(), { b, s } = maps(), snaps = d.poSnapshots.filter(p => p.Phase_ID === APP.phaseId && n(p.Net_Order_To_Supplier_Qty) > 0);
+  const b = by(d.books, "Book_ID"), ph = d.phases.find(p => p.Phase_ID === phaseId) || {}, gl = (d.catalog.grades || []).map(g => g.label);
+  const pop = {}; d.resItems.filter(i => i.Phase_ID === phaseId && !String(i.Allocation_Status).startsWith("Cancelled")).forEach(i => { pop[i.Book_ID] = (pop[i.Book_ID] || 0) + n(i.Requested_Qty); });
+  const bySup = {}; rows.forEach(r => (bySup[r.sid || "—"] = bySup[r.sid || "—"] || []).push(r));
+  return Object.keys(bySup).map(sid => { const no = "PO-" + phaseId + "-" + sid;
+    const html = Doc.purchaseOrder({ no: live ? "حصر مبدئي " + phaseId : no, live, date, phase: ph.Phase_Name || phaseId,
+      lines: bySup[sid].map(r => { const bk = b[r.id] || {}; return { code: r.id, publisher: bk.Publisher, subject: bk.Subject, part: bk.Book_Part, grade: Doc.shortGrade(bk.Grade), gradeRank: gl.indexOf(bk.Grade), tracks: String(bk.Tracks || "").replace(/،/g, " / "), qty: r.qty, pop: pop[r.id] || 0 }; }) });
+    return live ? html : html.replaceAll('<section class="page', `<section data-invoice="${esc(no)}" class="page`); }).join("");
+}
+on("printPO", async () => {
+  const snaps = A().poSnapshots.filter(p => p.Phase_ID === APP.phaseId && n(p.Net_Order_To_Supplier_Qty) > 0);
   if (!snaps.length) return toast("لا يوجد مطلوب من المكتبات في هذه المرحلة", "info");
-  const sm = d.settingsMap || {}, br = Brand.get(), gl = (d.catalog.grades || []).map(g => g.label);
-  const pop = {}; d.resItems.filter(i => i.Phase_ID === APP.phaseId && !String(i.Allocation_Status).startsWith("Cancelled")).forEach(i => { pop[i.Book_ID] = (pop[i.Book_ID] || 0) + n(i.Requested_Qty); });
-  const requester = { org: br.org, platform: br.platform, name: sm.PO_CONTACT_NAME || sm.CASH_ACCOUNT_HOLDER || APP.user.fullName, phone: sm.PO_CONTACT_PHONE || br.phone };
-  const bySup = {}; snaps.forEach(p => (bySup[p.Supplier_ID || "—"] = bySup[p.Supplier_ID || "—"] || []).push(p));
-  const pages = Object.keys(bySup).map(sid => { const sp = s[sid] || {}, lines = bySup[sid];
-    return Doc.purchaseOrder({ no: "PO-" + APP.phaseId + "-" + sid, date: (lines[0].Frozen_At || "").slice(0, 10), phase: phaseObj().Phase_Name, requester,
-      supplier: { name: sp.Supplier_Name || sid, contact: sp.Contact_Person, phone: sp.Phone },
-      lines: lines.map(p => { const bk = b[p.Book_ID] || {}; return { code: p.Book_ID, publisher: bk.Publisher, subject: bk.Subject, part: bk.Book_Part, grade: Doc.shortGrade(bk.Grade), gradeRank: gl.indexOf(bk.Grade), tracks: String(bk.Tracks || "").replace(/،/g, " / "), qty: n(p.Net_Order_To_Supplier_Qty), pop: pop[p.Book_ID] || 0 }; }) }); }).join("");
-  Doc.show("طلب التوريد · " + phaseObj().Phase_Name, pages, { size: "A4", file: "طلب-توريد-" + APP.phaseId, ref: "PO-" + APP.phaseId + "-" + Object.keys(bySup)[0] });
+  const pages = await poPages(A(), APP.phaseId, snaps.map(p => ({ id: p.Book_ID, sid: p.Supplier_ID, qty: n(p.Net_Order_To_Supplier_Qty) })), false, String(snaps[0].Frozen_At || "").slice(0, 10));
+  Doc.show("طلب التوريد · " + phaseObj().Phase_Name, pages, { size: "A4", file: "طلب-توريد-" + APP.phaseId });
 });
 
+/** الحصر المجمّع الآن بلا قفل ولا تجميد — نفس معادلة تجميد طلب التوريد على الخادم (generatePurchaseOrderSnapshot):
+ *  المطلوب = غير المخصَّص − المتاح من المخزن − النواقص المستحقة من طلبات سابقة (بعد نصيب منتظري المراحل الأخرى) */
+function liveDemand(d, phaseId) {
+  const bk = by(d.books, "Book_ID"), need = {}, prev = {}, owed = {}, emps = {}, booked = {};
+  d.resItems.filter(i => !String(i.Allocation_Status).startsWith("Cancelled") && i.Allocation_Status !== "Carried_Forward").forEach(i => {
+    const k = i.Book_ID, un = Math.max(0, n(i.Requested_Qty) - n(i.Allocated_Qty));
+    if (i.Phase_ID !== phaseId) { prev[k] = (prev[k] || 0) + un; return; }
+    need[k] = (need[k] || 0) + un; booked[k] = (booked[k] || 0) + n(i.Requested_Qty); if (n(i.Requested_Qty) > 0) (emps[k] = emps[k] || new Set()).add(i.Emp_ID);
+  });
+  d.poSnapshots.filter(p => p.Phase_ID !== phaseId && p.Line_Status === "Open").forEach(p => { owed[p.Book_ID] = (owed[p.Book_ID] || 0) + n(p.Outstanding_Qty); });
+  const main = (d.suppliers[0] || {}).Supplier_ID; // التجميد يربط كل الكتب بالمكتبة الرئيسية (الأولى)
+  return Object.keys(booked).filter(k => booked[k] > 0).map(k => {
+    const free = Math.max(0, n((d.stockMap[k] || {}).free)), w = prev[k] || 0;
+    const stock = Math.min(need[k], Math.max(0, free - w)), pend = Math.min(need[k] - stock, Math.max(0, (owed[k] || 0) - Math.max(0, w - free)));
+    return { id: k, sid: main || (bk[k] || {}).Supplier_ID, req: booked[k], emps: (emps[k] || new Set()).size, free, stock, pend, qty: need[k] - stock - pend, priced: n((bk[k] || {}).Emp_Selling_Price) > 0 };
+  }).sort((x, y) => y.req - x.req);
+}
+// من شاشة التقارير قد تكون البيانات المعروضة مدمجة من أكثر من مرحلة ⇒ نستخدم الأصل دائماً
+const liveCtx = () => ({ d: APP.__real || A(), ph: APP.__realPhase || APP.phaseId });
+on("livePO", async () => {
+  const { d, ph } = liveCtx(), rows = liveDemand(d, ph).filter(r => r.qty > 0);
+  if (!rows.length) return toast("مفيش كتب مطلوبة من المكتبة حالياً في المرحلة دي", "info");
+  Doc.show("حصر مجمّع مبدئي · " + ((d.phases.find(p => p.Phase_ID === ph) || {}).Phase_Name || ph), await poPages(d, ph, rows, true), { size: "A4", file: "حصر-مجمع-" + ph + "-" + cairoToday() });
+});
+on("livePOx", () => {
+  const { d, ph } = liveCtx(), b = by(d.books, "Book_ID");
+  exportCSV("حصر_مجمع_" + ph + "_" + cairoToday(), ["كود الكتاب", "الناشر", "المادة", "الجزء", "الصف", "الموظفون", "النسخ المحجوزة", "من المخزن", "نواقص مستحقة", "المطلوب من المكتبة", "سعر الغلاف"],
+    liveDemand(d, ph).map(r => { const x = b[r.id] || {}; return [r.id, x.Publisher, x.Subject, x.Book_Part, Doc.shortGrade(x.Grade), r.emps, r.req, r.stock, r.pend, r.qty, r.priced ? x.Cover_Price : "جاري التسعير"]; }));
+});
 
 // ============================================================ الإيصالات والخزينة
 Router.add("/a/cash", view => {
