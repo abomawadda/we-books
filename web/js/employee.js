@@ -1160,7 +1160,7 @@ on("bagOpen", () => { BAG.inline = false; BAG._for = ""; Emp.modePick = false;
       : `<div class="grid gap-2 w-full"><button type="button" class="btn btn-primary w-full" data-act="wlSaveBag">⭐ احفظ الشنطة لقائمتي القادمة</button><div class="text-[11.5px] text-slate-500 text-center">معاينة وتجهيز — تتحول لحجز بضغطة فور فتح المرحلة</div></div>` });
   bagRender();
 });
-on("bagQty", v => { const [i, id, d] = String(v).split("|"), r = BAG.rows[+i], mx = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3; if (!r.sel[id]) return; r.sel[id] = Math.min(mx, Math.max(1, r.sel[id] + +d)); bagRender(); if (navigator.vibrate) navigator.vibrate(6); });
+on("bagQty", async v => { const [i, id, d] = String(v).split("|"), r = BAG.rows[+i], mx = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3; if (!r.sel[id]) return; if (+d > 0 && !await dupAsk(ck(id, Emp.ben), r.sel[id] + +d)) return; r.sel[id] = Math.min(mx, Math.max(1, r.sel[id] + +d)); bagRender(); if (navigator.vibrate) navigator.vibrate(6); });
 on("bagPick", v => { const [i, id] = String(v).split("|"), r = BAG.rows[+i]; if (r.sel[id]) delete r.sel[id]; else r.sel[id] = 1; bagRender(); });
 on("bagAdd", () => {
   if (!Emp.open()) return toast("الحجز مغلق حالياً", "warning");
@@ -1984,9 +1984,10 @@ on("wgPick", v => {
   if (r.sel[id]) delete r.sel[id]; else r.sel[id] = 1;
   bagApplyRow(r); Emp.dirty = true; refreshCartViews(); wzSave(); Shell.rerender();
 });
-on("wgQty", v => {
+on("wgQty", async v => {
   const c = wgCtx(); if (!c) return;
   const [subj, id, d] = String(v).split("|"), r = BAG.rows.find(x => x.s === subj); if (!r || !r.sel[id]) return;
+  if (+d > 0 && !await dupAsk(ck(id, Emp.ben), r.sel[id] + +d)) return;
   r.sel[id] = Math.min(n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3, Math.max(1, r.sel[id] + +d));
   bagApplyRow(r); Emp.dirty = true; refreshCartViews(); Shell.rerender();
 });
@@ -2047,6 +2048,7 @@ function wzAfterMemberHTML() {
 function wzReviewHTML() {
   const lines = cartLines(), gs = resGroups(lines), t = Emp.totals(), ps = cartPriceStats(lines), maxQ = n(APP.emp.settings.MAX_QTY_PER_BOOK) || 3;
   return `<h1 class="font-display font-bold text-[21px] text-slate-900">${gTxt("مراجعة الحجز", "مراجعة الحجز")}</h1><p class="text-[13px] text-slate-500 mt-1 mb-3.5">${gTxt("راجع كتب كل فرد ويمكنك تعديل العدد أو حذف أي كتاب مباشرة قبل اختيار السداد.", "راجعي كتب كل فرد ويمكنكِ تعديل العدد أو حذف أي كتاب مباشرة قبل اختيار السداد.")}</p>
+    ${dupBoxHTML()}
     ${gs.length ? gs.map(g => `<section class="rounded-2xl ring-1 ring-slate-200 bg-white overflow-hidden mb-3">
       <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-brand-50/60"><span class="text-[22px]">${g.emoji}</span><div class="flex-1 min-w-0"><b class="block text-[14px] text-slate-900 truncate">${esc(g.title)}</b>${g.sub ? `<span class="text-[11.5px] text-brand-700 font-semibold">${esc(g.sub)}</span>` : ""}</div>
         <div class="text-left shrink-0"><b class="num text-[13.5px] text-brand-800">${groupPriceHTML(g)}</b><div class="text-[11px] text-slate-500">${booksWord(g.count)}</div></div></div>

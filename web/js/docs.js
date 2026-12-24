@@ -140,6 +140,15 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   pubRank() { const list = (APP.adm && APP.adm.books) || (APP.emp && APP.emp.books) || []; if (Doc._prSrc === list) return Doc._pr; const r = {}; list.forEach(b => { r[b.Publisher] = (r[b.Publisher] || 0) + 1 + n(b.Pop) * 3; }); Doc._prSrc = list; Doc._pr = r; return r; },
   sortLines(lines) { const r = Doc.pubRank(), k = l => { const b = Doc.bk(l.code); return [l.publisher || b.Publisher || "", l.subject || b.Subject || ""]; };
     return lines.slice().sort((x, y) => { const [px, sx] = k(x), [py, sy] = k(y); return (r[py] || 0) - (r[px] || 0) || px.localeCompare(py, "ar") || sx.localeCompare(sy, "ar"); }); },
+  /** نفس الكتاب لنفس الفرد وبنفس السعر = سطر واحد بالعدد الكلي (الحجز يقسمه لشرائح حسب وقت كل زيادة، وده للأسبقية فقط) */
+  mergeLines(lines) {
+    const m = new Map();
+    lines.forEach(l => { const k = JSON.stringify([l.code, l.ben || "", l.grp || "", n(l.price), n(l.cover)]), x = m.get(k), q = Math.max(n(l.alloc), n(l.deliv));
+      if (!x) return m.set(k, l.alloc === undefined ? { ...l } : { ...l, alloc: q });
+      if (l.alloc === undefined) { x.qty = n(x.qty) + n(l.qty); if (l.ts && (!x.ts || l.ts < x.ts)) x.ts = l.ts; return; }
+      x.req = n(x.req) + n(l.req); x.alloc += q; x.deliv = n(x.deliv) + n(l.deliv); x.ret = n(x.ret) + n(l.ret); if (x.choice !== l.choice) x.choice = ""; });
+    return [...m.values()];
+  },
   /** تنويه الكتب التي لم تصل (لا تدخل الفاتورة) وقرار العضو فيها */
   waitNote(lines) {
     const w = lines.filter(l => n(l.req) > Math.max(n(l.alloc), n(l.deliv)));
@@ -156,6 +165,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   reservation(d) {
     // التجميع: حسب الابن وصفه (l.grp) إن وُجد، وإلا حسب المستفيد
     const gk = l => l.grp !== undefined ? l.grp : (l.ben || "");
+    d = { ...d, lines: Doc.mergeLines(d.lines) };
     const groups = {}; Doc.sortLines(d.lines).forEach(l => (groups[gk(l)] = groups[gk(l)] || []).push(l));
     const byGrp = d.lines.some(l => l.grp !== undefined);
     const keys = byGrp ? Object.keys(groups) : ["", ...Object.keys(groups).filter(Boolean)].filter(k => groups[k]);
@@ -189,6 +199,7 @@ td.bk b { font-weight: 700; color: #3b1d63; } td.bk .ben { font-size: .78em; col
   },
   /** فاتورة: d = {no,date,phase,status,emp,lines:[{code,name,grade,ben,alloc,deliv,ret,price,cover}],adj,adjReason,paid,remaining,credit,down,method,schedule:[{label,due,amount,paid,rem,status}],payments:[{no,date,amount,method}]} */
   invoice(d) {
+    d = { ...d, lines: Doc.mergeLines(d.lines) };
     const lines = Doc.sortLines(d.lines.filter(l => Math.max(l.alloc, l.deliv) - l.ret > 0));
     const gross = lines.reduce((s, l) => s + (Math.max(l.alloc, l.deliv) - l.ret) * n(l.price), 0), cover = lines.reduce((s, l) => s + (Math.max(l.alloc, l.deliv) - l.ret) * n(l.cover), 0);
     const net = Math.max(0, gross + n(d.adj));
