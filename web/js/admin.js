@@ -4344,14 +4344,17 @@ function resRows() {
   const items = d.resItems.filter(i => i.Phase_ID === APP.phaseId);
   return d.resHeaders.filter(h => h.Phase_ID === APP.phaseId && (showCancelled ? h.Res_Status === "Cancelled" : h.Res_Status !== "Cancelled"))
     .map(h => { const its = items.filter(i => i.Res_ID === h.Res_ID && !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0);
-      return { h, pendingPrice:its.some(i=>!n(i.Unit_Emp_Price)), estimate:sum(its,i=>n(i.Requested_Qty)*n(i.Unit_Emp_Price)), emp: e[h.Emp_ID] || {}, copies: sum(its, "Requested_Qty"), books: new Set(its.map(i => i.Book_ID)).size, rel: [...new Set(its.map(i => i.Beneficiary).filter(Boolean))], delivered: sum(its, "Delivered_Qty") }; })
-    .filter(r => !q || (r.h.Emp_ID + (r.emp.Full_Name || "") + (r.emp.Department || "") + r.rel.join(" ")).toLowerCase().includes(q))
+      const cp = {}; its.forEach(i => { const k = i.Book_ID + SEP + (i.Beneficiary || ""); cp[k] = (cp[k] || 0) + n(i.Requested_Qty); });
+      return { h, dup: Object.values(cp).filter(q => q > 1).length, pendingPrice:its.some(i=>!n(i.Unit_Emp_Price)), estimate:sum(its,i=>n(i.Requested_Qty)*n(i.Unit_Emp_Price)), emp: e[h.Emp_ID] || {}, copies: sum(its, "Requested_Qty"), books: new Set(its.map(i => i.Book_ID)).size, rel: [...new Set(its.map(i => i.Beneficiary).filter(Boolean))], delivered: sum(its, "Delivered_Qty") }; })
+    .filter(r => Q.resF !== "d" || r.dup).filter(r => !q || (r.h.Emp_ID + (r.emp.Full_Name || "") + (r.emp.Department || "") + r.rel.join(" ")).toLowerCase().includes(q))
     .sort((a, b) => String(b.h.Last_Modified_At).localeCompare(String(a.h.Last_Modified_At)));
 }
 /** قائمة كتب الحجز المختصرة للموبايل: الكتاب · الصف · لمن · العدد + اسم المرحلة */
 function resBooksMini(h) {
-  const { b } = maps(), its = A().resItems.filter(i => i.Res_ID === h.Res_ID && !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0);
-  if (!its.length) return "";
+  const { b } = maps(), its0 = A().resItems.filter(i => i.Res_ID === h.Res_ID && !String(i.Allocation_Status).startsWith("Cancelled") && n(i.Requested_Qty) > 0);
+  if (!its0.length) return "";
+  const mg = {}; its0.forEach(i => { const k = i.Book_ID + SEP + (i.Beneficiary || ""), x = mg[k]; if (x) { x.Requested_Qty += n(i.Requested_Qty); x.Delivered_Qty += n(i.Delivered_Qty); } else mg[k] = { ...i, Requested_Qty: n(i.Requested_Qty), Delivered_Qty: n(i.Delivered_Qty) }; });
+  const its = Object.values(mg);
   const phN = (A().phases.find(p => p.Phase_ID === h.Phase_ID) || {}).Phase_Name || h.Phase_ID;
   return `<details class="group"><summary class="flex items-center justify-between cursor-pointer list-none"><span class="inline-flex items-center gap-1 rounded-md bg-brand-50 text-brand-800 px-1.5 py-0.5 text-[11px]">${ic("calendar-range", "!w-3 !h-3")} ${esc(phN)}</span><span class="text-[12px] text-brand-700">عرض ${fmt(its.length)} كتاب ▾</span></summary>
     <ul class="mt-1.5 divide-y divide-slate-200/70">${its.map(i => { const bk = b[i.Book_ID] || {}; return `<li class="flex items-start justify-between gap-2 py-1.5"><div class="min-w-0"><div class="text-[12.5px] font-semibold text-slate-800 leading-snug">${esc(bk.Book_Name || i.Book_ID)}${carriedTag(i)}</div><div class="text-[11px] text-slate-500 font-normal">${esc(i.Book_ID)} · ${esc(Doc.shortGrade(bk.Grade || ""))}${i.Beneficiary ? " · لـ " + esc(i.Beneficiary) : ""}</div></div><div class="text-left shrink-0 text-[12px]"><b>${fmt(i.Requested_Qty)}</b> نسخة${n(i.Delivered_Qty) ? `<div class="text-[10.5px] text-emerald-600 font-normal">سُلّم ${fmt(i.Delivered_Qty)}</div>` : n(i.Allocated_Qty) ? `<div class="text-[10.5px] text-sky-600 font-normal">مخصص ${fmt(i.Allocated_Qty)}</div>` : ""}</div></li>`; }).join("")}</ul></details>`;
@@ -4361,7 +4364,7 @@ function resTable() {
   return UI.table([
     { t: "الموظف", v: r => `<div class="flex items-center gap-2.5">${UI.avatar(r.emp.Full_Name || r.h.Emp_ID, "w-9 h-9 text-xs")}<div><div class="font-semibold text-slate-900">${empLink(r.h.Emp_ID, r.emp.Full_Name || r.h.Emp_ID)}</div><div class="text-[11.5px] text-slate-400"><span class="num">${esc(r.h.Emp_ID)}</span>${r.emp.Department ? " · " + esc(r.emp.Department) : ""}</div></div></div>` },
     { t: "الكتب", cardOnly: true, cardWide: true, v: r => resBooksMini(r.h) },
-    { t: "الكتب / النسخ", cls: "num", v: r => `${fmt(r.books)} / <b>${fmt(r.copies)}</b>` + (r.delivered ? `<div class="text-[11px] text-emerald-600">سُلّم ${fmt(r.delivered)}</div>` : "") },
+    { t: "الكتب / النسخ", cls: "num", v: r => `${fmt(r.books)} / <b>${fmt(r.copies)}</b>` + (r.dup ? `<div><span class="pill pill-amber" title="كتاب بأكتر من نسخة لنفس الفرد">نسخ مكررة: ${fmt(r.dup)}</span></div>` : "") + (r.delivered ? `<div class="text-[11px] text-emerald-600">سُلّم ${fmt(r.delivered)}</div>` : "") },
     { t: "قيمة الحجز", cls: "num", v: r => `<b>${r.estimate || !r.pendingPrice ? fmt(r.estimate) : "—"}</b>${r.pendingPrice ? '<div class="text-xs text-amber-700">بانتظار التسعير</div>' : ""}` },
     { t: "السداد", v: r => esc(ar(r.h.Payment_Method_Selected)) + (r.h.Payment_Method_Selected === "INSTALLMENT" && r.h.Payment_Channel ? " · " + esc(ar(r.h.Payment_Channel)) : "") + (n(r.h.Installment_Count) ? ` · ${r.h.Installment_Count} أقساط` : "") },
     { t: "للأقارب", v: r => r.rel.length ? r.rel.map(x => `<span class="pill pill-blue mb-0.5">${esc(x)}</span>`).join(" ") : `<span class="text-slate-300">—</span>` },
@@ -4378,7 +4381,7 @@ Router.add("/a/res", view => {
     + (() => { const dr = poDrift(APP.phaseId); return dr && (dr.rows.length || dr.changed.length) ? `<a href="#/a/po" class="mb-4 flex items-center gap-3 rounded-2xl bg-amber-50 ring-1 ring-amber-200 text-amber-900 p-3.5 text-sm">${ic("triangle-alert", "text-amber-500 text-lg")}<span class="flex-1">تغيّرت الحجوزات بعد تجميد طلب التوريد (${fmt(dr.changed.length)} موظف). راجع الفرق في صفحة الحصر.</span>${ic("chevron-left")}</a>` : (dr ? `<div class="mb-4 rounded-2xl bg-sky-50 ring-1 ring-sky-100 text-sky-900 p-3 text-[13px] flex gap-2">${ic("info", "mt-0.5")}طلب التوريد مُجمَّد؛ أي تعديل الآن يظهر تنبيهاً بالفرق في صفحة الحصر.</div>` : ""); })()
     + `<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">${UI.kpi("حجوزات سارية", fmt(act1.length), { icon: "notebook-pen", tone: "brand" })}${UI.kpi("النسخ", fmt(sum(its, "Requested_Qty")), { icon: "book-open", tone: "blue" })}${UI.kpi("نسخ للأقارب", fmt(sum(rel, "Requested_Qty")), { icon: "users", tone: "gray", foot: `${fmt(new Set(rel.map(i => i.Emp_ID + i.Beneficiary)).size)} قريب` })}${UI.kpi("ملغاة", fmt(all.length - act1.length), { icon: "ban", tone: "red" })}</div>
     <section class="card card-pad"><div class="flex flex-wrap items-center gap-3 mb-4">${searchBox("qRes", Q.res, "بحث بالموظف أو جهة العمل أو القريب")}
-      <div class="scroll-x !mx-0 !px-0">${[["", "السارية"], ["c", "الملغاة"]].map(f => `<button class="chip !h-9" data-act="resF" data-id="${f[0]}" aria-pressed="${(Q.resF || "") === f[0]}">${f[1]}</button>`).join("")}</div>
+      <div class="scroll-x !mx-0 !px-0">${[["", "السارية"], ["d", "نسخ مكررة"], ["c", "الملغاة"]].map(f => `<button class="chip !h-9" data-act="resF" data-id="${f[0]}" aria-pressed="${(Q.resF || "") === f[0]}">${f[1]}</button>`).join("")}</div>
       ${resRows().length ? `<button class="btn btn-ghost btn-sm" data-act="exportRes">${ic("download")} تصدير</button>` : ""}</div>
       <div id="resList">${resTable()}</div></section>`;
 });

@@ -127,6 +127,24 @@ const check = (cond, msg) => { if (!cond) throw new Error('CHECK FAILED: ' + msg
   check(/حجزك اتسجل|تم تسجيل حجزك/.test(d.body.textContent), 'reservation saved with success dialog');
   expectNoErrorToasts('reservation');
   await closeAll();
+  // زيادة كتاب محجوز: سؤال في كل طرق الحجز + تنبيه في السلة + رجوع لنسخة واحدة
+  {
+    const key = Object.keys(w.eval('APP').cart).find(k => k.startsWith('BK-101')), bid = key.split('|')[0], ben = key.split('|')[1] || '', cart = () => w.eval('APP').cart, E = w.eval('Emp'), BAGv = w.eval('BAG');
+    check(cart()[key] === 1 && !w.eval('dupBoxHTML()'), 'no duplicate notice for single copies');
+    const oldBen = E.ben; E.ben = ben; E._dupOk = {};
+    const row = () => { BAGv.rows = [w.eval('bagRow')('x', [E.bookMap()[bid]], { [bid]: 1 })]; return BAGv.rows[0]; };
+    let r = row(); w.eval('ACTIONS').bagQty(`0|${bid}|1`); await settle();
+    check(dialog() && /حجزته قبل كده/.test(dialog().textContent) && r.sel[bid] === 1, 'bag asks before adding a booked copy');
+    await closeAll(); await settle(); check(r.sel[bid] === 1, 'declined: bag count unchanged');
+    r = row(); w.eval('ACTIONS').bagQty(`0|${bid}|1`); await settle(); await ok(); await settle();
+    check(r.sel[bid] === 2, 'accepted: bag count increased');
+    w.eval('ACTIONS').cartInc(key); await settle(); check(cart()[key] === 2, 'asked once per book');
+    check(/نسخة واحدة/.test(w.eval('dupBoxHTML()')), 'duplicate notice before confirming');
+    w.eval('ACTIONS').dupOne('*'); await settle(); check(cart()[key] === 1 && !w.eval('dupBoxHTML()'), 'back to one copy');
+    E.ben = oldBen; BAGv.rows = []; E.resetCart(); await closeAll();
+    const m = w.eval('Doc').mergeLines([{ code: 'A', ben: 'س', req: 1, alloc: 1, deliv: 1, ret: 0, price: 10, cover: 12 }, { code: 'A', ben: 'س', req: 2, alloc: 0, deliv: 0, ret: 0, price: 10, cover: 12 }, { code: 'A', ben: 'ص', req: 1, alloc: 1, deliv: 0, ret: 0, price: 10, cover: 12 }, { code: 'A', ben: 'س', req: 1, alloc: 1, deliv: 0, ret: 0, price: 11, cover: 12 }]);
+    check(m.length === 3 && m[0].req === 3 && m[0].alloc === 1 && m[0].deliv === 1, 'invoice merges same book/member/price only');
+  }
   for (const r of ['/e/orders', '/e/pay', '/e/me', '/e/home']) { await go(r); check(view().length > 50, 'employee page ' + r); }
   await go('/e/orders'); check(/التوفير المتوقع|وفّرت/.test(view()), 'savings card');
   check(/إدارة طلبي/.test(view()) && d.querySelector('[data-act="empCancel"]'), 'manage order on orders');

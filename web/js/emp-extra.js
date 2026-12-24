@@ -274,16 +274,35 @@ on("discardDraft", async () => {
 // ---------------------------------------------------------------- نفس الكتاب لنفس الابن في نفس المرحلة: تنبيه لطيف قبل زيادة العدد
 const _cartIncBase = ACTIONS.cartInc;
 on("cartInc", async id => {
-  const key = keyFor(id), [bid, ben] = [bk(key), bn(key)];
+  if (!await dupAsk(keyFor(id), (APP.cart[keyFor(id)] || 0) + 1)) return;
+  return _cartIncBase(id);
+});
+/** زيادة كتاب محجوز بالفعل لنفس الفرد عن عدده المحفوظ (من أي طريقة حجز): تأكيد مرة واحدة لكل كتاب */
+async function dupAsk(key, want) {
+  const [bid, ben] = [bk(key), bn(key)];
   const saved = Emp.activeItems().filter(i => i.Book_ID === bid && (i.Beneficiary || "") === (ben || "")).reduce((s, i) => s + n(i.Requested_Qty), 0);
-  Emp._dupOk = Emp._dupOk || {};
-  if (saved > 0 && (APP.cart[key] || 0) >= saved && !Emp._dupOk[key]) {
+  Emp._dupOk = Emp._dupOk || {}; const okKey = key + "#" + saved;
+  if (saved > 0 && want > saved && !Emp._dupOk[okKey]) {
     const b = Emp.bookMap()[bid] || {};
     const yes = await UI.confirm({ title: "حجزته قبل كده 👀", message: `«${bookLbl(b, bid)}» محجوز${ben ? " لـ " + ben : ""} بالفعل (${booksWord(saved)}). عايز تزوّد نسخة كمان؟`, ok: "أيوه، زوّد نسخة", cancel: "لا، كفاية كده" });
-    if (!yes) return;
-    Emp._dupOk[key] = true;
+    if (!yes) return false;
+    Emp._dupOk[okKey] = true;
   }
-  return _cartIncBase(id);
+  return true;
+}
+/** تنبيه قبل التأكيد: كتب بأكتر من نسخة لنفس الفرد + زر يرجّعها نسخة واحدة */
+function dupBoxHTML() {
+  const ls = cartLines().filter(l => n(l.qty) > 1); if (!ls.length || !Emp.open()) return "";
+  const bm = Emp.bookMap();
+  return `<div class="dup-box mt-2 rounded-2xl bg-amber-50 ring-1 ring-amber-200 text-amber-900 p-3 mb-3 text-[12.5px]"><div class="flex gap-2">${ic("triangle-alert", "shrink-0 mt-0.5")}<span><b>${ls.length > 1 ? `${booksWord(ls.length).replace("كتاباً", "كتاب")} بأكتر من نسخة لنفس الفرد` : "كتاب بأكتر من نسخة لنفس الفرد"}</b> — لو قاصد، ${gTxt("كمّل", "كمّلي")} عادي.</span></div>
+    <ul class="mt-2 divide-y divide-amber-200">${ls.map(l => `<li class="flex items-center gap-2 py-1.5"><span class="flex-1 min-w-0 leading-snug"><b>${esc(bookLbl(bm[l.code], l.name))}</b> <span class="num font-bold">×${l.qty}</span>${l.ben ? `<span class="block text-[11.5px] text-amber-800">${esc(l.ben)}</span>` : ""}</span>
+      <button type="button" class="btn btn-outline btn-xs shrink-0" data-act="dupOne" data-id="${esc(l.key)}">نسخة واحدة</button></li>`).join("")}</ul>
+    ${ls.length > 1 ? `<button type="button" class="btn btn-outline btn-sm w-full mt-1.5" data-act="dupOne" data-id="*">خلّي الكل نسخة واحدة</button>` : ""}</div>`;
+}
+on("dupOne", id => {
+  const ks = id === "*" ? cartLines().filter(l => n(l.qty) > 1).map(l => l.key) : [id]; if (!ks.length) return;
+  ks.forEach(k => { if (APP.cart[k] > 1) APP.cart[k] = 1; }); Emp.dirty = true; BAG._for = "";
+  cartChanged(ks[0]); toast("بقت نسخة واحدة — أكّد الحجز عشان التعديل يتسجل", "success");
 });
 
 // ---------------------------------------------------------------- طلب مرتجع بعد الاستلام (خلال المدة) — يعتمده المسؤول
@@ -816,7 +835,7 @@ function cartAlerts() {
 function cartPaySummary() { return ""; }
 if (typeof cartHTML === "function") { const _cartHTML1 = cartHTML; cartHTML = function () {
   const html = _cartHTML1(); if (cartPostDelivery() || Emp._noList || !Emp.open()) return html;
-  const al = cartAlerts(), box = al.length ? `<div class="space-y-1.5 mb-3">${al.map(a => `<div class="rounded-xl bg-${a[0]}-50 ring-1 ring-${a[0]}-100 text-${a[0]}-800 px-3 py-2 text-[12.5px] flex gap-2">${ic(a[1], "shrink-0 mt-0.5")}<span>${a[2]}</span></div>`).join("")}</div>` : "";
+  const al = cartAlerts(), box = dupBoxHTML() + (al.length ? `<div class="space-y-1.5 mb-3">${al.map(a => `<div class="rounded-xl bg-${a[0]}-50 ring-1 ring-${a[0]}-100 text-${a[0]}-800 px-3 py-2 text-[12.5px] flex gap-2">${ic(a[1], "shrink-0 mt-0.5")}<span>${a[2]}</span></div>`).join("")}</div>` : "");
   if (!box) return html;
   const olEnd = html.indexOf("</ol>");
   return olEnd > 0 ? html.slice(0, olEnd + 5) + box + html.slice(olEnd + 5) : box + html;
